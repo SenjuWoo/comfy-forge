@@ -123,6 +123,17 @@ foreach ($lane in $wanted) {
   Fail "capabilities lane '$lane' lacks a command or a ready flag"
 }
 
+# doctor: the health-check alias. Same machine-readable report as capabilities, and
+# it must exit 0 even with no backend, so a cold stack is data, not a failed command.
+$r = Invoke-Cli @('doctor')
+$doc = $null
+try { $doc = $r.Text | ConvertFrom-Json } catch { }
+if ($r.Exit -eq 0 -and $doc -and $doc.lanes -and $doc.version) {
+  Pass 'doctor exits 0 with the capabilities JSON (health-check alias)'
+} else {
+  Fail "doctor exit=$($r.Exit) is not a clean health report: $($r.Text.Trim())"
+}
+
 # --- 2. call graph: no call to a missing helper ------------------------------
 $files = @($cli) + @(Get-ChildItem (Join-Path $repo 'TOOLS') -Filter '*-lib.ps1' | ForEach-Object FullName)
 $defined = @{}

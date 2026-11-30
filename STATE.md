@@ -7,8 +7,17 @@ node packs, render from presets, and merge checkpoints into real, loadable files
 code: prompt to image, to game-ready 3D model, to song, with no window or manual
 server start, and a clean hand-off to Asset Forge.
 
-**NEXT ACTION** — none open for 0.11.0. Candidates: `-Tileable` with an SDXL model,
+**NEXT ACTION** — none open for 0.11.1. Candidates: `-Tileable` with an SDXL model,
 `trellis2` once its weights are installed, a clean-machine install.
+
+**2026-11-30 doctor alias (0.11.1)** — `image-stack.ps1 doctor` is a health-check
+alias for `capabilities`: the same one-JSON-object lane report, and it always exits
+0. A lane that is not ready (backend down) is data in the JSON, not a failed command,
+so an automated check that runs `doctor` no longer reads a cold stack as broken
+(`generate` starts the backend itself). New `TESTS/Test-CliSurface.ps1` case asserts
+`doctor` exits 0 with the capabilities JSON; `TOOLS/preflight.ps1` green before tag.
+Also made `TESTS/fixtures/backend_stub.py` start its loading window at first contact
+(not process start) so the `start waits...` assertion is not racy on a slow runner.
 
 **2026-11-25 presentation pass (docs and CI only, untagged, still 0.11.0)** — README
 rebuilt to the fleet layout with `docs/presentation/` (hero, social preview, three
@@ -46,7 +55,7 @@ mesh (zero tangents after decimation; field report filed in Asset Forge, reprodu
 `out/3d/repro-rune-axe-raw.glb`); the bundle should register a `comfy-3d` command
 (field report filed in the bundle).
 
-**Version** — see `VERSION` (0.11.0). Since 0.5.1 the tag, VERSION, changelog
+**Version** — see `VERSION` (0.11.1). Since 0.5.1 the tag, VERSION, changelog
 heading and STATE must agree exactly, enforced by `TESTS/Test-Release.ps1` and the
 `release-verify` workflow that runs on every tag.
 
@@ -122,7 +131,7 @@ PowerShell 7 beyond CI is also unverified; local checks run on 5.1.
 
 **Log** — dtype policy, transactional writer, dependency resolver, safe model
 publish, pinned node packs, live integration test, 0.10.0 audit fixes.
-**Build/run** — `TOOLS/image-stack.ps1 <status|capabilities|start|stop|install|presets|generate|merge|mcp>`; `python TOOLS/model3d.py`, `python TOOLS/music.py`.
+**Build/run** — `TOOLS/image-stack.ps1 <status|capabilities|doctor|start|stop|install|presets|generate|merge|mcp>`; `python TOOLS/model3d.py`, `python TOOLS/music.py`.
 **Logs** — backend started by comfy-forge: `%LOCALAPPDATA%\comfy-kit\logs\backend-*.log` (last 10 kept); record `%LOCALAPPDATA%\comfy-kit\backend.json`.
 **Last good release** — v0.11.0 (`e87acba`).
 **Live test** — `python TESTS/integration_live.py --url http://127.0.0.1:7821`

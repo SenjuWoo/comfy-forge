@@ -62,13 +62,29 @@ def glb(triangles=12):
 class State:
     def __init__(self, record, loading_seconds):
         self.record = record
-        self.ready_at = time.time() + loading_seconds
+        self.loading_seconds = loading_seconds
+        # The loading window starts at the first request, not at process start: a slow
+        # runner can spend more than `loading_seconds` importing before the web server
+        # answers, which would skip the "loading" state and make `start` look instant.
+        self.ready_at: "float | None" = None
         self.lock = threading.Lock()
         self.issued = set()      # SwarmUI image paths handed out
         self.uploads = set()     # names LoadImage may open
         self.prompts = {}        # prompt id -> graph
         self.count = 0
         self.missing = set(json.loads(os.environ.get("COMFY_FORGE_TEST_MISSING", "[]")))
+
+    @property
+    def ready(self):
+        # True once the loading window (started at first contact) has elapsed.
+        return self.ready_at is not None and time.time() >= self.ready_at
+
+    def mark_started(self):
+        # Idempotent: the first request anywhere starts the loading clock once.
+        if self.ready_at is None:
+            with self.lock:
+                if self.ready_at is None:
+                    self.ready_at = time.time() + self.loading_seconds
 
     def log(self, route, body):
         os.makedirs(self.record, exist_ok=True)
@@ -98,7 +114,7 @@ def object_info(state):
 
 
 class Handler(BaseHTTPRequestHandler):
-    state = None
+    state: "State | None" = None      # assigned in main() before the server serves
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *_):
@@ -117,6 +133,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         st = self.state
+        assert st is not None          # set in main() before the server serves
+        st.mark_started()
         url = urllib.parse.urlsplit(self.path)
         path = urllib.parse.unquote(url.path)
         query = urllib.parse.parse_qs(url.query)
@@ -155,6 +173,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         st = self.state
+        assert st is not None          # set in main() before the server serves
+        st.mark_started()
         path = urllib.parse.urlsplit(self.path).path
         raw = self.body()
         if path == "/upload/image":
@@ -188,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
             # A file named `busy` in the record folder stands for a render in flight.
             busy = 1 if os.path.exists(os.path.join(st.record, "busy")) else 0
             return self.reply({"status": {"waiting_gens": 0, "live_gens": busy},
-                               "backend_status": {"status": "running" if time.time() >= st.ready_at else "loading"}})
+                               "backend_status": {"status": "running" if st.ready else "loading"}})
         if route == "ListModels":
             return self.reply({"folders": [], "files": LORAS if body.get("subtype") == "LoRA" else CHECKPOINTS})
         if route == "TriggerRefresh":
@@ -198,7 +218,7 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=lambda: (time.sleep(0.3), os._exit(0)), daemon=True).start()
             return None
         if route == "GenerateText2Image":
-            if time.time() < st.ready_at:
+            if not st.ready:
                 return self.reply({"error": "No backends available!"})
             st.count += 1
             # SwarmUI names an image after its prompt; keep that so a non-ASCII prompt
