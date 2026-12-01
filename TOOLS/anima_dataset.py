@@ -1335,6 +1335,15 @@ def main_validate(argv: list[str]) -> int:
     return 0 if report["status"] == "PASS" else 2
 
 
+def tool_version() -> str:
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "VERSION"), encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        return "unknown"
+
+
 def main(argv: list[str] | None = None, tagger_factory=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     # A file name or tag the console code page cannot show must not end the run.
@@ -1357,6 +1366,7 @@ def main(argv: list[str] | None = None, tagger_factory=None) -> int:
         epilog="Other commands: `inspect --images DIR` reports on a source folder; "
                "`validate PATH` checks a finished folder or archive. "
                "Exit codes: 0 clean, 1 archive does not match, 2 something was left out or failed.")
+    ap.add_argument("--version", action="version", version="comfy-forge " + tool_version())
     ap.add_argument("--images", required=True, help="source folder (read-only)")
     ap.add_argument("--out", default=None,
                     help="output dataset folder (default: <images>/anima-dataset)")

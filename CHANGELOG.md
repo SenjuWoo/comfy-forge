@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.11.3 - clean `--version` for every command
+
+Fixed:
+- `comfy-forge --version` printed a PowerShell parameter-binding error instead of the
+  version. `image-stack.ps1` now answers `--version` (also `-Version`) with
+  `comfy-forge <VERSION>` and exit 0. `comfy-music`, `comfy-3d` and `comfy-dataset`
+  (`music.py`, `model3d.py`, `anima_dataset.py`) accept `--version` too, with the same
+  line. `TESTS/Test-CliSurface.ps1` asserts all four.
+
+Checked, unchanged: HaDeS-Anima-Suite and RES4LYF pins, `comfyui-mcp` 0.52.206 and the
+  workflow actions are current upstream.
+
 ## v0.11.2 - maintainer audit: fixes, one copy of each helper
 
 Fixed (broken or untrue before):

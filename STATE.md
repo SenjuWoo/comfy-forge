@@ -14,6 +14,11 @@ Live note: this machine no longer has `woomixAnima_v175`, the default checkpoint
 `integration_live.py` and `test_mcp_handshake.py --workflow`; run them with
 `--checkpoint woomixAnima_v180`.
 
+**0.11.3 (2026-12-01)** - `--version` works for all four commands (`image-stack.ps1`,
+`music.py`, `model3d.py`, `anima_dataset.py`); test in `Test-CliSurface.ps1`. Pins re-checked
+current (HaDeS 3c0a603, RES4LYF cb2c312, comfyui-mcp 0.52.206, actions). ComfyUI 0.46.0 still
+not adopted (SwarmUI's bundled backend is 0.45.0).
+
 **Released 2026-12-01** — tag `v0.11.2` = `c70be0c` (PR #50, squash). `ci` and
 `release-verify` green on that SHA; published source archive byte-identical to the
 tagged blobs (104 files); Dependabot, code-scanning and secret-scanning alerts 0
