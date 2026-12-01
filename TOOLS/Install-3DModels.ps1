@@ -1,10 +1,10 @@
 # Installs the weights for the 3D workflows shipped in presets/3d/.
 # Nothing is downloaded without -Download; -WhatIf shows the exact list first.
 #
-#   powershell -File TOOLS/Install-3DModels.ps1 -WhatIf
-#   powershell -File TOOLS/Install-3DModels.ps1 -Set idol
-#   powershell -File TOOLS/Install-3DModels.ps1 -Set trellis2   # stock TRELLIS.2 path
-#   powershell -File TOOLS/Install-3DModels.ps1 -Set all         # idol + pixal3d
+#   powershell -ExecutionPolicy Bypass -File TOOLS/Install-3DModels.ps1 -WhatIf
+#   powershell -ExecutionPolicy Bypass -File TOOLS/Install-3DModels.ps1 -Set idol
+#   powershell -ExecutionPolicy Bypass -File TOOLS/Install-3DModels.ps1 -Set trellis2   # stock TRELLIS.2 path
+#   powershell -ExecutionPolicy Bypass -File TOOLS/Install-3DModels.ps1 -Set all         # idol + pixal3d
 #
 # License per file (as listed on the model cards): Idol = Apache-2.0,
 # Pixal3D / TRELLIS.2 / TripoSplat = MIT. BiRefNet (background removal) is a small

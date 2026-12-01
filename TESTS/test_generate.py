@@ -236,6 +236,19 @@ def run(b):
     seed = (last_json(text) or {}).get("seed")
     check(code == 0 and isinstance(seed, int) and seed >= 0 and b.requests()[-1]["seed"] == seed,
           "a random seed is chosen here and reported, so the render can be repeated", text)
+    # SwarmUI's file names repeat (a restarted backend counts from the start again).
+    # An earlier image and sidecar with the next name must survive the next render.
+    taken = os.path.join(b.out, f"{len(b.requests()) + 1:04d}-0-keep.png")
+    for path, data in ((taken, b"earlier image"), (taken + ".json", b'{"earlier": true}')):
+        with open(path, "wb") as fh:
+            fh.write(data)
+    code, text = b.cli("generate", "-Prompt", "keep", "-Out", b.out, "-Json")
+    new = ((last_json(text) or {}).get("files") or [""])[0]
+    check(code == 0 and open(taken, "rb").read() == b"earlier image"
+          and open(taken + ".json", "rb").read() == b'{"earlier": true}'
+          and os.path.isfile(new) and os.path.isfile(new + ".json")
+          and os.path.normcase(new) != os.path.normcase(taken),
+          "an image already in -Out is never overwritten; the new one gets a free name", f"{new} {text}")
 
     # --- model resolution -------------------------------------------------------
     before = len(b.requests())

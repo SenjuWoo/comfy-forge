@@ -6,7 +6,7 @@ comfy-forge is the generative lane for an agent that can only write text and cod
 
 ```text
 powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 capabilities   one JSON object: every lane, ready or not, the command for each
-powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 doctor         health-check alias for capabilities: same JSON, always exits 0
+powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 doctor         health-check alias for capabilities: same JSON, always exits 0 (an internal failure is an "error" field)
 powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 status         the same for a person
 powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 --help         every verb and option
 ```

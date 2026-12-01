@@ -52,9 +52,9 @@
   Weights: TOOLS\Install-3DModels.ps1 and TOOLS\Install-MusicModels.ps1, both opt-in.
 
 .EXAMPLE
-  powershell -File TOOLS\image-stack.ps1 status
-  powershell -File TOOLS\image-stack.ps1 generate -Prompt "neon rain city" -Preset "Anima - Author Daily (Euler + SGM)"
-  powershell -File TOOLS\image-stack.ps1 merge -Donors "a.safetensors","b.safetensors" -Weights 0.85,0.75
+  powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 status
+  powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 generate -Prompt "neon rain city" -Preset "Anima - Author Daily (Euler + SGM)"
+  powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 merge -Donors "a.safetensors","b.safetensors" -Weights 0.85,0.75
 #>
 [CmdletBinding()]
 param(
@@ -111,15 +111,16 @@ $BoundParams = $PSBoundParameters                 # inside a function that name 
 $Root = Split-Path -Parent $PSScriptRoot          # repo root (this file lives in TOOLS\)
 . (Join-Path $PSScriptRoot 'mirror-lib.ps1')      # hard-link/copy primitives
 . (Join-Path $PSScriptRoot 'node-pack-lib.ps1')   # node-pack state + clone guard
+. (Join-Path $PSScriptRoot 'comfy-root-lib.ps1')  # ComfyUI candidate folders, Asset Forge locator
 # Standalone by default; a record left by the old bundle path is still honoured.
 # COMFY_FORGE_STATE_DIR moves the whole state folder (install record, backend
 # record, logs); the tests use it so they never read or write the real one.
 $StateDir = if ($env:COMFY_FORGE_STATE_DIR) { $env:COMFY_FORGE_STATE_DIR } else { Join-Path $env:LOCALAPPDATA 'comfy-kit' }
-$StatePath = Join-Path $StateDir 'anima-swarmui.json'
-if (-not $env:COMFY_FORGE_STATE_DIR -and -not (Test-Path -LiteralPath $StatePath)) {
-  $legacyState = Join-Path $env:LOCALAPPDATA 'Ultimate-AI-Starter-Bundle\anima-swarmui.json'
-  if (Test-Path -LiteralPath $legacyState) { $StatePath = $legacyState }
-}
+# The install record: the first of comfy-root-lib.ps1's places that exists (so the
+# installers and this script always read the same file), else where install writes it.
+$recordPaths = @(Get-InstallRecordPaths)
+$StatePath = @($recordPaths | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1)[0]
+if (-not $StatePath) { $StatePath = Join-Path $StateDir 'anima-swarmui.json' }
 $BackendStatePath = Join-Path $StateDir 'backend.json'
 
 function Invoke-Native([string]$Exe, [object[]]$Arguments) {
@@ -138,7 +139,11 @@ function Invoke-Native([string]$Exe, [object[]]$Arguments) {
 }
 
 function Say($Message) { Write-Host $Message }
-function Fail($Message) { Write-Host "error  $Message" -ForegroundColor Red; exit 1 }
+function Fail($Message) {
+  # doctor must exit 0 whatever happens, so there a refusal becomes an error it reports.
+  if ($script:DoctorMode) { throw $Message }
+  Write-Host "error  $Message" -ForegroundColor Red; exit 1
+}
 function Ok($Message) { Write-Host "ok     $Message" -ForegroundColor Green }
 function Note($Message) { Write-Host "..     $Message" }
 
@@ -161,9 +166,23 @@ function Test-Frontend {
          (Test-Path -LiteralPath (Join-Path $Root 'models'))
 }
 
+function Read-InstallRecord {
+  # The installer's record, read once per run. A half-written or hand-edited file
+  # used to end every verb (doctor included) with a ConvertFrom-Json traceback; now
+  # it counts as "no record" and the reason is kept for status and capabilities.
+  if ($script:InstallRecordRead) { return $script:InstallRecord }
+  $script:InstallRecordRead = $true
+  $script:InstallRecord = $null
+  $script:InstallRecordError = $null
+  if (-not (Test-Path -LiteralPath $StatePath)) { return $null }
+  try { $script:InstallRecord = Get-Content -LiteralPath $StatePath -Raw -ErrorAction Stop | ConvertFrom-Json }
+  catch { $script:InstallRecordError = $_.Exception.Message }
+  return $script:InstallRecord
+}
+
 function Get-Frontends {
-  if (-not (Test-Path -LiteralPath $StatePath)) { return @() }
-  $state = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json
+  $state = Read-InstallRecord
+  if (-not $state) { return @() }
   return @($state.frontends | Where-Object { Test-Frontend -Kind $_.kind -Root $_.root })
 }
 
@@ -179,15 +198,8 @@ function Get-ComfyRoot {
   if ($comfy) { return $comfy.root }
   if ($env:COMFYUI_ROOT -and (Test-Path -LiteralPath $env:COMFYUI_ROOT)) { return $env:COMFYUI_ROOT }
   # Standalone installs (portable, venv or plain checkout) are not in the state
-  # file, so look in the usual places before giving up.
-  $candidates = @(
-    (Join-Path $HOME 'ComfyUI'),
-    (Join-Path $HOME 'Documents\ComfyUI'),
-    'C:\ComfyUI',
-    'C:\ComfyUI_windows_portable\ComfyUI',
-    'D:\ComfyUI'
-  )
-  foreach ($c in $candidates) {
+  # file, so look in the usual places before giving up. One list, in comfy-root-lib.ps1.
+  foreach ($c in @(Get-ComfyCandidateRoots)) {
     if (Test-Frontend -Kind 'ComfyUI' -Root $c) { return $c }
   }
   return $null
@@ -558,6 +570,9 @@ function Convert-PresetParams($paramMap) {
 function Show-Status {
   Say '== image stack status =='
   $swarm = Get-SwarmRoot
+  if ($script:InstallRecordError) {
+    Write-Host ("warning  install record {0} is unreadable ({1}); run image-stack.ps1 install to write it again" -f $StatePath, $script:InstallRecordError) -ForegroundColor Yellow
+  }
   $comfy = Get-ComfyRoot
   if ($swarm) { Ok "SwarmUI  $swarm" } else { Note 'SwarmUI  not found (run install once it exists)' }
   $cp = Get-ComfyUIPort
@@ -638,21 +653,6 @@ function Show-3D {
   else { Note '3d       image-to-3D weights not installed (TOOLS\Install-3DModels.ps1 -WhatIf shows the list)' }
 }
 
-function Resolve-AssetForgeRoot {
-  # The same two places TOOLS\game-ready.ps1 looks; $null instead of an error.
-  $candidates = @($env:ASSETFORGE_ROOT, (Join-Path (Split-Path -Parent $Root) 'Asset-Forge'))
-  foreach ($c in $candidates) {
-    if (-not $c) { continue }
-    try {
-      if (Test-Path -LiteralPath ([IO.Path]::Combine($c, 'src', 'assetforge', 'data', 'recipes', 'mesh-gameready.json'))) {
-        return (Resolve-Path -LiteralPath $c).Path
-      }
-    }
-    catch { }
-  }
-  return $null
-}
-
 # Everything `status` says, as one JSON object an agent can read: each lane, whether
 # it is ready, the command that runs it and the command that fixes what is missing.
 function Show-Capabilities {
@@ -681,13 +681,19 @@ function Show-Capabilities {
   [string[]]$musicReady = @(); if ($music) { $musicReady = @($music.Ready) }
   [string[]]$model3dReady = @(); if ($model3d) { $model3dReady = @($model3d.Ready) }
   [string[]]$checkpoints = @($checkpoints)
-  $forge = Resolve-AssetForgeRoot
+  $forge = Resolve-AssetForgeRoot $Root
   $node = (Test-CommandExists 'node') -and (Test-CommandExists 'npx')
 
   $report = [ordered]@{
     tool    = 'comfy-forge'
     version = (Get-Content -LiteralPath (Join-Path $Root 'VERSION') -Raw).Trim()
     root    = $Root
+    install_record = [ordered]@{
+      path     = $StatePath
+      present  = [bool](Test-Path -LiteralPath $StatePath)
+      readable = -not [bool]$script:InstallRecordError
+      error    = $script:InstallRecordError
+    }
     backend = [ordered]@{
       swarmui                = [ordered]@{ root = $swarm; running = $swarmUp; url = $(if ($swarmUp) { "http://127.0.0.1:$port" } else { $null }) }
       comfyui                = [ordered]@{ root = $comfy; running = [bool]$cp; url = $(if ($cp) { "http://127.0.0.1:$cp" } else { $null }) }
@@ -1368,7 +1374,15 @@ function Invoke-Generate {
   }
   $files = @(); $seeds = @(); $index = 0
   foreach ($rel in $r.images) {
-    $file = Join-Path $Out (Split-Path -Leaf $rel)
+    # SwarmUI's names repeat across restarts and days; an earlier image (and its
+    # sidecar) in -Out is never overwritten. Same rule as model3d.py and music.py.
+    $leaf = Split-Path -Leaf $rel
+    $file = Join-Path $Out $leaf
+    $n = 1
+    while ((Test-Path -LiteralPath $file) -or (Test-Path -LiteralPath ($file + '.json'))) {
+      $file = Join-Path $Out ('{0}-{1}{2}' -f [IO.Path]::GetFileNameWithoutExtension($leaf), $n, [IO.Path]::GetExtension($leaf))
+      $n++
+    }
     # SwarmUI returns paths like "View/local/raw/<date>/<file>.png"; older
     # builds return the bare "local/raw/..." path. Handle both.
     $viewPath = if ($rel -like 'View/*') { $rel } else { "View/$rel" }
@@ -1625,7 +1639,18 @@ switch ($Verb) {
   # always exits 0. A lane being not-ready (backend down) is data in the JSON, not a
   # failed command, so an automated check that runs `doctor` does not read a cold
   # stack as broken. `generate` starts the backend on its own.
-  'doctor'   { Show-Capabilities }
+  'doctor'   {
+    # "Always exits 0" holds even when the report itself cannot be built: the
+    # failure is one JSON object with an error field, not a traceback.
+    $script:DoctorMode = $true
+    try { Show-Capabilities }
+    catch {
+      Write-Output (ConvertTo-AsciiJson ([ordered]@{
+            tool = 'comfy-forge'; root = $Root; error = $_.Exception.Message
+            note = 'doctor could not build the capabilities report; run image-stack.ps1 status for details' }))
+    }
+    exit 0
+  }
   'start'    { Start-Backend }
   'stop'     { Stop-Backend }
   'install'  { Invoke-Install }
