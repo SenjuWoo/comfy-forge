@@ -610,6 +610,10 @@ function Show-Status {
   Show-Requirements
   Show-Music
   Show-3D
+  $gpu = Get-GpuForgeState
+  if ($gpu.available) {
+    Ok ("gpu      {0}: core {1:+0;-0;0} MHz, memory {2:+0;-0;0} (NVML), power limit {3} W  (GPU-Forge: gpuforge preset list)" -f $gpu.card, [int]$gpu.core_offset_mhz, [int]$gpu.mem_offset_nvml, $gpu.power_limit_w)
+  }
 }
 
 # Music (ACE-Step 1.5) and 3D (Pixal3D, TRELLIS.2, Idol): read-only. Which variants
@@ -654,6 +658,41 @@ function Show-3D {
   if (-not $state) { return }
   if ($state.Ready.Count) { Ok ("3d       image to 3D ready: {0}  (TOOLS\model3d.ps1)" -f ($state.Ready -join ', ')) }
   else { Note '3d       image-to-3D weights not installed (TOOLS\Install-3DModels.ps1 -WhatIf shows the list)' }
+}
+
+function Get-GpuForgeState {
+  # Read-only: what GPU-Forge (`gpuforge`, a separate owner forge) reports about the
+  # card - clock offsets and power limit - plus the commands that change speed. Never
+  # applies anything: presets and the tensor unlock need elevation or reboots, which
+  # are the operator's. COMFY_FORGE_GPUFORGE names the command (tests), 'none' turns
+  # the probe off. $null fields when gpuforge is absent or does not answer.
+  $cmd = $env:COMFY_FORGE_GPUFORGE
+  if ($cmd -eq 'none') { $cmd = $null }
+  elseif (-not $cmd) { $found = Get-Command gpuforge -ErrorAction SilentlyContinue | Select-Object -First 1; if ($found) { $cmd = $found.Source } }
+  $state = [ordered]@{
+    available = $false; command = $cmd; card = $null; core_offset_mhz = $null; mem_offset_nvml = $null
+    power_limit_w = $null; power_default_w = $null; error = $null
+    notes = @('music time is mostly the ACE-Step LM planning pass, which is launch-bound: clock presets move it by a few percent at most',
+      'image diffusion is compute-bound (near the power limit); the RTX 40 tensor unlock (gpuforge unlock: FP16/BF16 tensor rate) is the one GPU change that can raise it - untested here, and it needs Secure Boot off',
+      'the biggest saving for a batch is keeping the backend running between jobs (image-stack.ps1 start once; stop at the end)')
+    status = 'gpuforge oc status'; presets = 'gpuforge preset list'; unlock = 'gpuforge unlock check'
+  }
+  if (-not $cmd) { return $state }
+  $r = Invoke-Native $cmd @('oc', 'status')
+  try {
+    $j = $r.Text | ConvertFrom-Json
+    if ($j.ok -and $j.data) {
+      $state.available = $true
+      $state.card = [string]$j.data.identity.name
+      $state.core_offset_mhz = $j.data.core_offset.offset
+      $state.mem_offset_nvml = $j.data.mem_offset_nvml.offset
+      $state.power_limit_w = $j.data.power.limit_w
+      $state.power_default_w = $j.data.power.default_w
+    }
+    else { $state.error = (@($j.errors | ForEach-Object { $_.message }) -join '; ') }
+  }
+  catch { $state.error = "gpuforge oc status did not print JSON (exit $($r.Code))" }
+  return $state
 }
 
 # Everything `status` says, as one JSON object an agent can read: each lane, whether
@@ -756,6 +795,7 @@ function Show-Capabilities {
         fix     = $(if ($node) { $null } else { 'install Node.js 18 or newer' })
       }
     }
+    gpu         = (Get-GpuForgeState)
     not_covered = @('training', 'uploads', 'sound effects and voice (Asset Forge: audio-sfx, audio-voice)', 'rigging and animation',
       'video generation')
   }

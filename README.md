@@ -56,7 +56,7 @@ powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 status
 
 `-ExecutionPolicy Bypass` is there because Windows blocks local scripts by default; every command in these docs uses it.
 
-Updating is `git pull` plus `install` again; what comfy-forge puts on a machine, and how to remove it, is in [docs/UPDATING.md](docs/UPDATING.md).
+Where render time goes, and what speeds it up (including GPU-Forge), is in [docs/SPEED.md](docs/SPEED.md). Updating is `git pull` plus `install` again; what comfy-forge puts on a machine, and how to remove it, is in [docs/UPDATING.md](docs/UPDATING.md).
 
 | Need | Detail |
 |---|---|

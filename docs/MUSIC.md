@@ -103,7 +103,7 @@ The guidance below follows ACE-Step's own songwriting and inference guides.
   `--time-signature` (4 for most music, 3 for a waltz, 6 for a swing feel) steer the plan; they are
   not hard constraints. `--language` takes the codes the node lists (`en`, `ja`, `zh`, `ko`, `es`,
   `fr`, ...); anything else is refused before a render.
-* `--no-audio-codes` skips the language-model planning pass: faster, and the node documents it as lower quality.
+* `--no-audio-codes` skips the language-model planning pass: faster, and the node documents it as lower quality. Measured: that pass is 70-85 % of a take (a 120 s song took 10-45 s with it, 3.5-9 s without); see [SPEED.md](SPEED.md).
 * `--steps`, `--cfg`, `--shift` override the variant's values. Leave them alone unless you are comparing.
 * `--format flac|mp3|opus` (mp3 defaults to quality V0, opus to 128k). `aio` and `xl-sft` default to FLAC, the rest to MP3.
 

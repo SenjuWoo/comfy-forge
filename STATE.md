@@ -25,6 +25,18 @@ tagged blobs (104 files); Dependabot, code-scanning and secret-scanning alerts 0
 open. Local preflight before the PR: 27 passed, 0 failed, 0 unverified (RELEASE:
 ELIGIBLE) with a live backend.
 
+**2026-12-01 speed (0.12.0)** — asked whether GPU-Forge can speed up image and music
+generation. Measured (RTX 4080 SUPER, warm backend): 120 s `aio` song 10-45 s, LM
+planning pass 70-85 % of it (3.5-9 s with `--no-audio-codes`), GPU at ~140 W / 88 % in
+that pass (launch-bound, so clock presets and the tensor unlock barely move it); Anima
+1024 image 13-16 s at ~290 W (compute-bound); backend cold start ~49 s. SwarmUI already
+passes `--fast fp16_accumulation cublas_ops`. The logon preset (`daily`, +135/+1000) is
+already applied; `ai-image` adds 45 MHz core (~1.5 %), not worth an elevation per job.
+Done: read-only `gpu` object in `capabilities`/`doctor` from `gpuforge oc status`,
+`docs/SPEED.md`, field report to Asset Forge (it cold-starts and stops a backend per
+job). Not verified: the tensor unlock with comfy-forge (needs Secure Boot off; the
+operator keeps it on for anti-cheat games).
+
 **2026-12-01 maintainer audit (0.11.2)** — fixes from a full audit (`PLAN.md` F01-F12):
 an unreadable install record no longer crashes every verb and `doctor` really always
 exits 0; `generate` never overwrites an earlier image; `COMFY_FORGE_STATE_DIR` is
@@ -85,7 +97,7 @@ the axe mesh (field report filed in Asset Forge, reproducer
 `out/3d/repro-rune-axe-raw.glb`). The bundle's `comfy-3d` command has since been
 registered (it runs `TOOLS\model3d.ps1`).
 
-**Version** — see `VERSION` (0.11.2). Since 0.5.1 the tag, VERSION, changelog
+**Version** — see `VERSION` (0.12.0). Since 0.5.1 the tag, VERSION, changelog
 heading and STATE must agree exactly, enforced by `TESTS/Test-Release.ps1` and the
 `release-verify` workflow that runs on every tag.
 

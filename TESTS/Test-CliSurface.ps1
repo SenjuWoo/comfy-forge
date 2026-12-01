@@ -153,6 +153,36 @@ if ($r.Exit -eq 0 -and $doc -and $doc.lanes -and $doc.version) {
   Fail "doctor exit=$($r.Exit) is not a clean health report: $($r.Text.Trim())"
 }
 
+# capabilities.gpu: read-only GPU-Forge state. A stand-in gpuforge prints the JSON the
+# real one does; 'none' turns the probe off; a broken one is an error field, never a crash.
+$gfDir = Join-Path ([IO.Path]::GetTempPath()) ('cf-gpuforge-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $gfDir -Force | Out-Null
+$savedGf = $env:COMFY_FORGE_GPUFORGE
+try {
+  $fake = Join-Path $gfDir 'gpuforge.cmd'
+  [IO.File]::WriteAllText($fake, "@echo {""ok"": true, ""command"": ""oc status"", ""data"": {""identity"": {""name"": ""Test GPU""}, ""core_offset"": {""offset"": 135}, ""mem_offset_nvml"": {""offset"": 1000}, ""power"": {""limit_w"": 352.0, ""default_w"": 320.0}}, ""errors"": []}`r`n")
+  $broken = Join-Path $gfDir 'broken.cmd'
+  [IO.File]::WriteAllText($broken, "@echo not json`r`n@exit /b 3`r`n")
+  $env:COMFY_FORGE_GPUFORGE = $fake
+  $g = $null; try { $g = (Invoke-Cli @('capabilities')).Text | ConvertFrom-Json } catch { }
+  if ($g -and $g.gpu.available -eq $true -and $g.gpu.card -eq 'Test GPU' -and $g.gpu.core_offset_mhz -eq 135 -and $g.gpu.mem_offset_nvml -eq 1000 -and $g.gpu.power_limit_w -eq 352) {
+    Pass 'capabilities reports the GPU-Forge card state (read-only)'
+  } else { Fail "capabilities gpu with a stand-in gpuforge: $($g.gpu | ConvertTo-Json -Compress)" }
+  $env:COMFY_FORGE_GPUFORGE = 'none'
+  $g = $null; try { $g = (Invoke-Cli @('capabilities')).Text | ConvertFrom-Json } catch { }
+  if ($g -and $g.gpu.available -eq $false -and -not $g.gpu.command -and $g.gpu.unlock) {
+    Pass 'capabilities without gpuforge says gpu.available false and still names the commands'
+  } else { Fail "capabilities gpu without gpuforge: $($g.gpu | ConvertTo-Json -Compress)" }
+  $env:COMFY_FORGE_GPUFORGE = $broken
+  $r = Invoke-Cli @('doctor'); $g = $null; try { $g = $r.Text | ConvertFrom-Json } catch { }
+  if ($r.Exit -eq 0 -and $g -and $g.gpu.available -eq $false -and $g.gpu.error) {
+    Pass 'a gpuforge that prints no JSON is an error field, and doctor still exits 0'
+  } else { Fail "doctor with a broken gpuforge: exit=$($r.Exit) $($r.Text.Trim())" }
+} finally {
+  $env:COMFY_FORGE_GPUFORGE = $savedGf
+  Remove-Item -LiteralPath $gfDir -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 # An unreadable install record (a half-written or hand-edited anima-swarmui.json)
 # used to crash every verb with a ConvertFrom-Json traceback, doctor included. Now it
 # is reported: status says so and exits 0, doctor puts it in the JSON and exits 0.
