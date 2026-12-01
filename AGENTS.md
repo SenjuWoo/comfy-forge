@@ -41,6 +41,8 @@ Every generating command ends with one JSON line and writes a `.json` sidecar be
 
 Exit codes: `image-stack.ps1` 0 done, 1 refused or failed. `model3d.py` and `music.py` 0 done, 1 failed, 2 bad arguments, 3 no backend. `model3d.py --game-ready` exits 1 when only the game-ready step failed; the closing line still names the model that was made.
 
+`capabilities.gpu` is GPU-Forge's read-only view of the card (offsets, power limit) and the speed notes; comfy-forge never changes clocks or the unlock. Time budget and speed levers: `docs/SPEED.md` (batch jobs: `start` once, `stop` at the end).
+
 Nobody looks at the picture, the mesh or the song for you. Open the file before you call it good.
 
 ## Image work

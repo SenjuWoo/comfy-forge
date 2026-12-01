@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.12.0 - speed: measured time budget, GPU-Forge view of the card
+
+- `capabilities` and `doctor` gain a `gpu` object: GPU-Forge's read-only view of the
+  card (`card`, `core_offset_mhz`, `mem_offset_nvml`, `power_limit_w`,
+  `power_default_w`), its commands (`status`, `presets`, `unlock`) and three measured
+  speed notes. Read through `gpuforge oc status` (~0.4 s); `available: false` when
+  GPU-Forge is not installed, an `error` field when it does not answer.
+  `COMFY_FORGE_GPUFORGE` names the command, `none` turns the probe off. `status`
+  prints one `gpu` line. comfy-forge never changes clocks, presets or the unlock.
+- `docs/SPEED.md`: where render time goes, measured on an RTX 4080 SUPER. Backend cold
+  start ~49 s; a warm Anima 1024 image 13-16 s (compute-bound, ~290 W); a warm 120 s
+  `aio` song 10-45 s, of which the LM planning pass is 70-85 % (3.5-9 s with
+  `--no-audio-codes`). What helps, biggest first: keep the backend running across a
+  batch, `--no-audio-codes` where the planned structure is not needed, then GPU compute
+  (the tensor unlock is the GPU-Forge change that targets image sampling; untested here).
+- SwarmUI already launches ComfyUI with `--fast fp16_accumulation cublas_ops`; nothing
+  to add there.
+- New `Test-CliSurface.ps1` cases: GPU state read from a stand-in `gpuforge`, probe
+  off, and a broken `gpuforge` that leaves `doctor` at exit 0.
+
 ## v0.11.3 - clean `--version` for every command
 
 Fixed:

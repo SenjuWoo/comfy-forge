@@ -79,3 +79,17 @@ Ranked by cost: broken or untrue first, then overlap and fragile, then untidy.
 - Remote branches left from merged work (`audit-0.10.0`, `forge-0.11.0`,
   `mcp-workflow-checkpoint`, `state-0.10.0-released`): each tip was its merged PR's
   head; deleted 2026-12-01 at the operator's request.
+
+# PLAN - 0.12.0: speed (GPU-Forge integration)
+
+| ID | Task | Status | Depends on | Verify | Evidence |
+|---|---|---|---|---|---|
+| S01 | Measure where image and music time goes (cold start, warm image, warm song with and without the LM pass, GPU power and use per phase) | complete | - | `file:docs/SPEED.md` | live runs 2026-12-01 on the reference card: start 49 s; image 13-16 s at ~290 W; song 10-45 s, 3.5-9 s with `--no-audio-codes`; LM pass ~140 W / 88 % |
+| S02 | `capabilities`/`doctor` `gpu` object from `gpuforge oc status` (read-only), `status` line | pending | S01 | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TESTS/Test-CliSurface.ps1` | - |
+| S03 | `docs/SPEED.md`, links from README, MUSIC.md, AGENTS.md; field report to Asset Forge (per-job cold start) | pending | S01 | `file:docs/SPEED.md` | - |
+| S04 | 0.12.0: VERSION, CHANGELOG, STATE; preflight; PR; tag; release-verify; release | pending | S02 S03 | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS/preflight.ps1` | - |
+
+Decisions: comfy-forge does not apply GPU presets or the unlock. A preset needs an
+elevation prompt per write (bad for unattended jobs) and the `ai-image` preset is ~1.5 %
+over the logon preset already applied; the unlock needs Secure Boot off and reboots,
+the operator's decision. The probe is read-only and optional.
