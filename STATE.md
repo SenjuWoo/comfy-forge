@@ -123,8 +123,6 @@ heading and STATE must agree exactly, enforced by `TESTS/Test-Release.ps1` and t
 - `image-stack.ps1 install` on a clean machine (standalone ComfyUI included).
 - ComfyUI 0.46 once SwarmUI's backend is updated: rerun `test_nodepack_compat.py`,
   `integration_live.py` and the 3D/music checks, then update `verified_on` in the lock.
-- Remote branches from merged work (`audit-0.10.0`, `forge-0.11.0`,
-  `mcp-workflow-checkpoint`, `state-0.10.0-released`) can be deleted on request.
 
 **Unverified** — the standalone (non-SwarmUI) ComfyUI install on a clean
 machine. The code paths exist and are exercised on this machine, but no clean

@@ -76,6 +76,6 @@ Ranked by cost: broken or untrue first, then overlap and fragile, then untidy.
   `TOOLS/Ensure-AnimaSwarmUI.ps1:16`; `.EXAMPLE` blocks in `image-stack.ps1`,
   `music.ps1`, `model3d.ps1`, `dataset.ps1`, `game-ready.ps1`;
   `config/dependencies.lock.json` `python_packages`; `WORKSPACE_OWNERSHIP.md`.
-- Remote branches left from merged work: `audit-0.10.0`, `forge-0.11.0`,
-  `mcp-workflow-checkpoint`, `state-0.10.0-released`. Deleting them is a public
-  change; left for the operator.
+- Remote branches left from merged work (`audit-0.10.0`, `forge-0.11.0`,
+  `mcp-workflow-checkpoint`, `state-0.10.0-released`): each tip was its merged PR's
+  head; deleted 2026-12-01 at the operator's request.
