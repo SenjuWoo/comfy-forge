@@ -56,6 +56,8 @@ powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 status
 
 `-ExecutionPolicy Bypass` is there because Windows blocks local scripts by default; every command in these docs uses it.
 
+Updating is `git pull` plus `install` again; what comfy-forge puts on a machine, and how to remove it, is in [docs/UPDATING.md](docs/UPDATING.md).
+
 | Need | Detail |
 |---|---|
 | Windows PowerShell | 5.1 (built in); PowerShell 7 runs in CI |
@@ -267,7 +269,7 @@ flowchart TD
 - **Thin orchestrator.** `image-stack.ps1` finds what is installed and calls the owner: model download is `Ensure-AnimaSwarmUI.ps1`, merge math is `merge_anima.py`, mesh optimisation is AssetForge. [docs/MAINTAINERS.md](docs/MAINTAINERS.md) maps who owns what.
 - **The templates are what runs.** The 3D and music graphs are the shipped template files, converted to API format at run time; tests fail if the generator drifts from them.
 - **Pinned bytes.** Model files are pinned by size and SHA-256, node packs by commit (`config/dependencies.lock.json`); `status` reports drift and resets nothing.
-- **Owned writes only.** A merge never overwrites a model it did not create and removes everything it made on failure; a download keeps a replaced checkpoint as a backup; `mcp -Write` keeps the rest of your agent config.
+- **Owned writes only.** A merge never overwrites a model it did not create and removes everything it made on failure; a download keeps a replaced checkpoint as a backup; `mcp -Write` keeps the rest of your agent config; `generate`, `model3d.py` and `music.py` never overwrite an earlier result in the output folder.
 
 ## What's in the box
 

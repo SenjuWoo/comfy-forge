@@ -13,7 +13,9 @@
   the same bytes.
 
   Also copies the SwarmUI presets next to the install for import, and writes an
-  installed-state record under LOCALAPPDATA\Ultimate-AI-Starter-Bundle.
+  installed-state record under %LOCALAPPDATA%\comfy-kit (-StateDir or
+  COMFY_FORGE_STATE_DIR moves it; an older record under
+  %LOCALAPPDATA%\Ultimate-AI-Starter-Bundle keeps being used where it exists).
 
   A quiet no-op when neither frontend is found, so it is safe to run from
   Ensure-Tools on machines that do not use a image front end.
@@ -50,6 +52,9 @@ if (Test-Path -LiteralPath $common) {
   function Write-UabsBad([string]$m)   { Write-Host ("  XX  " + $m) -ForegroundColor Red }
   function Get-UabsStateRoot {
     if ($StateDir) { return $StateDir }
+    # The override image-stack.ps1 and the weight installers honour too: `install`
+    # runs this script without -StateDir, so it has to read the variable itself.
+    if ($env:COMFY_FORGE_STATE_DIR) { return $env:COMFY_FORGE_STATE_DIR }
     $base = $env:LOCALAPPDATA; if (-not $base) { $base = $env:TEMP }
     # comfy-forge owns its own state. An existing record from the old bundle path
     # keeps being read there, so upgrades do not lose the model/download state.

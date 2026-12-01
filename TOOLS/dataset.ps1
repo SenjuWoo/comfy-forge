@@ -16,23 +16,10 @@
   Exit codes: 0 clean, 1 archive does not match, 2 something was left out or failed.
 
 .EXAMPLE
-  powershell -File TOOLS\dataset.ps1 inspect --images "D:\shots"
-  powershell -File TOOLS\dataset.ps1 build --images "D:\shots" --mode convert --trigger mychar --zip mychar.zip
-  powershell -File TOOLS\dataset.ps1 validate mychar.zip
+  powershell -ExecutionPolicy Bypass -File TOOLS\dataset.ps1 inspect --images "D:\shots"
+  powershell -ExecutionPolicy Bypass -File TOOLS\dataset.ps1 build --images "D:\shots" --mode convert --trigger mychar --zip mychar.zip
+  powershell -ExecutionPolicy Bypass -File TOOLS\dataset.ps1 validate mychar.zip
 #>
 $ErrorActionPreference = 'Stop'
-$script = Join-Path $PSScriptRoot 'anima_dataset.py'
-$python = $null
-foreach ($name in @($env:COMFY_FORGE_PYTHON, 'python', 'python3', 'py')) {
-  if (-not $name) { continue }
-  $found = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($found) { $python = $found.Source; break }
-}
-if (-not $python) {
-  Write-Host 'error  Python 3.10 or newer was not found. Install it, or set COMFY_FORGE_PYTHON to python.exe.' -ForegroundColor Red
-  exit 3
-}
-$forward = @($args)
-if ($forward.Count -eq 0) { $forward = @('--help') }
-& $python $script @forward
-exit $LASTEXITCODE
+. (Join-Path $PSScriptRoot 'py-launch.ps1')
+Invoke-ForgePython (Join-Path $PSScriptRoot 'anima_dataset.py') $args

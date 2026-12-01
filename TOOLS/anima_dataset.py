@@ -106,7 +106,7 @@ class Tagger:
         onnx_path, csv_path = find_model_files(name)
         if not os.path.isfile(onnx_path):
             raise SystemExit(
-                "tagger weights not found: %s\nrun: powershell -File TOOLS/Install-Tagger.ps1 -Name %s"
+                "tagger weights not found: %s\nrun: powershell -ExecutionPolicy Bypass -File TOOLS/Install-Tagger.ps1 -Name %s"
                 % (onnx_path, name))
         self.name = name
         self.session = ort.InferenceSession(

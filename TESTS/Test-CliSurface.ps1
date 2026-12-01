@@ -134,6 +134,58 @@ if ($r.Exit -eq 0 -and $doc -and $doc.lanes -and $doc.version) {
   Fail "doctor exit=$($r.Exit) is not a clean health report: $($r.Text.Trim())"
 }
 
+# An unreadable install record (a half-written or hand-edited anima-swarmui.json)
+# used to crash every verb with a ConvertFrom-Json traceback, doctor included. Now it
+# is reported: status says so and exits 0, doctor puts it in the JSON and exits 0.
+$badState = Join-Path ([IO.Path]::GetTempPath()) ('cf-badstate-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $badState -Force | Out-Null
+$savedState = $env:COMFY_FORGE_STATE_DIR; $savedPorts = $env:COMFY_FORGE_PROBE_PORTS; $savedSwarm = $env:SWARMUI_ROOT
+try {
+  [IO.File]::WriteAllText((Join-Path $badState 'anima-swarmui.json'), '{not json')
+  $env:COMFY_FORGE_STATE_DIR = $badState
+  $env:COMFY_FORGE_PROBE_PORTS = '1'
+  $env:SWARMUI_ROOT = ''
+  $r = Invoke-Cli @('doctor')
+  $doc = $null
+  try { $doc = $r.Text | ConvertFrom-Json } catch { }
+  if ($r.Exit -eq 0 -and $doc -and $doc.lanes -and $doc.install_record.readable -eq $false -and $doc.install_record.error) {
+    Pass 'doctor exits 0 and reports an unreadable install record in the JSON'
+  } else {
+    Fail "doctor with an unreadable install record: exit=$($r.Exit) $($r.Text.Trim())"
+  }
+  $r = Invoke-Cli @('status')
+  if ($r.Exit -eq 0 -and $r.Text -match 'install record' -and $r.Text -notmatch 'ConvertFrom-Json') {
+    Pass 'status exits 0 and names the unreadable install record'
+  } else {
+    Fail "status with an unreadable install record: exit=$($r.Exit) $($r.Text.Trim())"
+  }
+} finally {
+  $env:COMFY_FORGE_STATE_DIR = $savedState; $env:COMFY_FORGE_PROBE_PORTS = $savedPorts; $env:SWARMUI_ROOT = $savedSwarm
+  Remove-Item -LiteralPath $badState -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# The three Python launchers share TOOLS\py-launch.ps1; each must still forward its
+# arguments untouched (a param block would swallow --out) and pass the exit code on.
+$launchTmp = Join-Path ([IO.Path]::GetTempPath()) ('cf-launch-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.json')
+try {
+  foreach ($l in @(@{ File = 'music.ps1'; Args = @('build', '--tags', 'test', '--out', $launchTmp) },
+                   @{ File = 'model3d.ps1'; Args = @('build', '--image', 'x.png', '--out', $launchTmp) },
+                   @{ File = 'dataset.ps1'; Args = @('--help') })) {
+    Remove-Item -LiteralPath $launchTmp -Force -ErrorAction SilentlyContinue
+    $ErrorActionPreference = 'Continue'
+    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo "TOOLS\$($l.File)") @($l.Args) 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    $ok = $code -eq 0 -and ($l.File -eq 'dataset.ps1' -or (Test-Path -LiteralPath $launchTmp))
+    if ($ok) { Pass "$($l.File) forwards its arguments and exit code" } else { Fail "$($l.File) exit=$code $($out.Trim())" }
+  }
+  $ErrorActionPreference = 'Continue'
+  $null = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'TOOLS\music.ps1') generate --bpm notanumber 2>&1
+  $code = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
+  if ($code -eq 2) { Pass 'a launcher passes the tool''s own exit code on (2 = bad arguments)' } else { Fail "music.ps1 bad argument exit=$code, expected 2" }
+} finally { Remove-Item -LiteralPath $launchTmp -Force -ErrorAction SilentlyContinue }
+
 # --- 2. call graph: no call to a missing helper ------------------------------
 $files = @($cli) + @(Get-ChildItem (Join-Path $repo 'TOOLS') -Filter '*-lib.ps1' | ForEach-Object FullName)
 $defined = @{}

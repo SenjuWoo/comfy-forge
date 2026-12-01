@@ -39,7 +39,7 @@ def missing_drive():
 
 
 def run(script, local_appdata, extra_env=None, args=("-WhatIf",)):
-    env = {k: v for k, v in os.environ.items() if k not in ("SWARMUI_ROOT", "COMFYUI_ROOT")}
+    env = {k: v for k, v in os.environ.items() if k not in ("SWARMUI_ROOT", "COMFYUI_ROOT", "COMFY_FORGE_STATE_DIR")}
     env["LOCALAPPDATA"] = local_appdata
     env.update(extra_env or {})
     r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
@@ -83,6 +83,23 @@ def main():
                   "%s: the SwarmUI named by the install record is found (%s)" % (script, out.strip()[-160:]))
             check("would get" in out and "nothing was downloaded" in out, "%s: -WhatIf lists files and fetches none" % script)
         check(not any(files for _r, _d, files in os.walk(models)), "no file was written into the models folder")
+
+        # 3. COMFY_FORGE_STATE_DIR moves the record for the installers as it does for
+        # image-stack.ps1; %LOCALAPPDATA% (empty here) is then not the place to look.
+        moved = os.path.join(tmp, "moved state")
+        os.makedirs(moved)
+        with open(os.path.join(moved, "anima-swarmui.json"), "w", encoding="utf-8") as fh:
+            json.dump({"schema": 1, "frontends": [{"kind": "SwarmUI", "root": swarm}]}, fh)
+        for script in INSTALLERS:
+            code, out = run(script, empty, {"COMFY_FORGE_STATE_DIR": moved})
+            check(code == 0 and os.path.dirname(models) in out,
+                  "%s: the install record in COMFY_FORGE_STATE_DIR is read (%s)" % (script, out.strip()[-160:]))
+
+        # 4. One list of standalone ComfyUI folders: image-stack.ps1 uses the root
+        # library's, so the two cannot drift apart (the portable folder was missing).
+        stack = open(os.path.join(REPO, "TOOLS", "image-stack.ps1"), encoding="utf-8").read()
+        check("comfy-root-lib.ps1" in stack and "Get-ComfyCandidateRoots" in stack and "'C:\\ComfyUI'" not in stack,
+              "image-stack.ps1 takes its ComfyUI candidates from comfy-root-lib.ps1")
 
     print("INSTALLERS: %s" % ("PASS" if not fail else "%d FAILED" % fail))
     return 1 if fail else 0

@@ -47,7 +47,7 @@
       "verified": "2026-11-14: checked out at this SHA on ComfyUI 0.45.0; RES4LYF imports clean (no removed-API call sites, see TESTS/test_nodepack_compat.py); SwarmKSampler + beta57 rendered a real 512x512 image with woomixAnima_v180."
     }
   ],
-  "python_packages": [
+  "npm_packages": [
     {
       "name": "comfyui-mcp",
       "version": "0.52.206",

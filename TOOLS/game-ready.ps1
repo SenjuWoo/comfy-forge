@@ -3,9 +3,9 @@
 # finds that repo and copies the primary GLB back. A .spz splat is not a mesh.
 # Default budget game fails above 20000 triangles. A 700000 sculpt does not ship.
 #
-#   powershell -File TOOLS\game-ready.ps1 -Input model.glb
-#   powershell -File TOOLS\game-ready.ps1 -Input model.glb -Budget hero
-#   powershell -File TOOLS\game-ready.ps1 -Input model.glb -Budget accessory
+#   powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Input model.glb
+#   powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Input model.glb -Budget hero
+#   powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Input model.glb -Budget accessory
 
 [CmdletBinding()]
 param(
@@ -22,20 +22,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-function Resolve-AssetForge {
-  $candidates = @()
-  if ($env:ASSETFORGE_ROOT) { $candidates += $env:ASSETFORGE_ROOT }
-  $repoParent = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-  $candidates += (Join-Path $repoParent 'Asset-Forge')
-  foreach ($candidate in $candidates) {
-    if (-not $candidate) { continue }
-    $marker = Join-Path $candidate 'src\assetforge\data\recipes\mesh-gameready.json'
-    if (Test-Path -LiteralPath $marker) {
-      return (Resolve-Path -LiteralPath $candidate).Path
-    }
-  }
-  throw 'Asset Forge with mesh-gameready was not found. Set ASSETFORGE_ROOT to that folder.'
-}
+. (Join-Path $PSScriptRoot 'comfy-root-lib.ps1')   # Resolve-AssetForgeRoot, shared with image-stack.ps1
 
 if (-not (Test-Path -LiteralPath $InputPath)) { throw "input not found: $InputPath" }
 $item = Get-Item -LiteralPath $InputPath
@@ -47,7 +34,8 @@ if (-not $Out) {
   $Out = Join-Path $item.DirectoryName ($item.BaseName + '-gameready.glb')
 }
 
-$forge = Resolve-AssetForge
+$forge = Resolve-AssetForgeRoot (Split-Path -Parent $PSScriptRoot)
+if (-not $forge) { throw 'Asset Forge with mesh-gameready was not found. Set ASSETFORGE_ROOT to that folder.' }
 $repo = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $repo 'out\gameready'
 New-Item -ItemType Directory -Force -Path $project | Out-Null

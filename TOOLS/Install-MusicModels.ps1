@@ -1,10 +1,10 @@
 # Installs the ACE-Step 1.5 weights that the music workflows in presets/music/ load.
 # Nothing is downloaded without a real run; -WhatIf prints the exact list first.
 #
-#   powershell -File TOOLS/Install-MusicModels.ps1 -WhatIf
-#   powershell -File TOOLS/Install-MusicModels.ps1 -Set aio          # one 9.3 GB file
-#   powershell -File TOOLS/Install-MusicModels.ps1 -Set turbo        # split files, 0.6B + 1.7B encoders
-#   powershell -File TOOLS/Install-MusicModels.ps1 -Set xl-sft       # best quality, needs the 4B encoder
+#   powershell -ExecutionPolicy Bypass -File TOOLS/Install-MusicModels.ps1 -WhatIf
+#   powershell -ExecutionPolicy Bypass -File TOOLS/Install-MusicModels.ps1 -Set aio          # one 9.3 GB file
+#   powershell -ExecutionPolicy Bypass -File TOOLS/Install-MusicModels.ps1 -Set turbo        # split files, 0.6B + 1.7B encoders
+#   powershell -ExecutionPolicy Bypass -File TOOLS/Install-MusicModels.ps1 -Set xl-sft       # best quality, needs the 4B encoder
 #
 # Source: Hugging Face Comfy-Org/ace_step_1.5_ComfyUI_files (apache-2.0 per the
 # model card). Every file is checked against its published byte size before it is

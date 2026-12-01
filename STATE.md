@@ -7,8 +7,25 @@ node packs, render from presets, and merge checkpoints into real, loadable files
 code: prompt to image, to game-ready 3D model, to song, with no window or manual
 server start, and a clean hand-off to Asset Forge.
 
-**NEXT ACTION** — none open for 0.11.1. Candidates: `-Tileable` with an SDXL model,
-`trellis2` once its weights are installed, a clean-machine install.
+**NEXT ACTION** — 0.11.2 maintainer audit in progress on branch `audit-0.11.2`:
+fix F01-F09 in `PLAN.md` (corrupt install record crashes `doctor`, `generate`
+overwrites, `COMFY_FORGE_STATE_DIR` half-honoured, three duplicated helpers, docs),
+then the live layer and the release.
+
+**2026-12-01 maintainer audit (0.11.2)** — fixes from a full audit (`PLAN.md` F01-F12):
+an unreadable install record no longer crashes every verb and `doctor` really always
+exits 0; `generate` never overwrites an earlier image; `COMFY_FORGE_STATE_DIR` is
+honoured by `install` and the weight installers too; ComfyUI candidates, install-record
+paths and the Asset Forge locator exist once (`comfy-root-lib.ps1`); the three Python
+launchers share `py-launch.ps1`; `release-verify` pins Python 3.13; update/uninstall
+written down in `docs/UPDATING.md`. Pins checked current (HaDeS, RES4LYF, comfyui-mcp,
+actions). Incident during the work: the first (red) run of the new installer
+state-folder test wrote a temp SwarmUI path into this machine's real install record
+(`%LOCALAPPDATA%\Ultimate-AI-Starter-Bundle\anima-swarmui.json`). Its `frontends`
+entry was restored to the SwarmUI folder and `ran_at` to its previous value; the
+`verified` map was untouched. The test now also redirects `LOCALAPPDATA`.
+Not verified: ComfyUI 0.46.0 (released upstream 2026-11-18); this machine runs
+SwarmUI's bundled 0.45.0, the operator's install, which is not upgraded from here.
 
 **2026-11-30 doctor alias (0.11.1)** — `image-stack.ps1 doctor` is a health-check
 alias for `capabilities`: the same one-JSON-object lane report, and it always exits
@@ -50,12 +67,12 @@ woomixAnima_v180` PASS; Asset Forge `comfy-generate` job SUCCEEDED through this 
 `stop` refused while two jobs were rendering.
 Not verified: `-Tileable` with an SDXL model (none installed), `trellis2` (weights not
 installed), standalone ComfyUI start outside the stub test, PowerShell 7 beyond CI.
-Open, owned elsewhere: Asset Forge `mesh-gameready` failed its own GLB-014 on the axe
-mesh (zero tangents after decimation; field report filed in Asset Forge, reproducer
-`out/3d/repro-rune-axe-raw.glb`); the bundle should register a `comfy-3d` command
-(field report filed in the bundle).
+Owned elsewhere, at the time: Asset Forge `mesh-gameready` failed its own GLB-014 on
+the axe mesh (field report filed in Asset Forge, reproducer
+`out/3d/repro-rune-axe-raw.glb`). The bundle's `comfy-3d` command has since been
+registered (it runs `TOOLS\model3d.ps1`).
 
-**Version** — see `VERSION` (0.11.1). Since 0.5.1 the tag, VERSION, changelog
+**Version** — see `VERSION` (0.11.2). Since 0.5.1 the tag, VERSION, changelog
 heading and STATE must agree exactly, enforced by `TESTS/Test-Release.ps1` and the
 `release-verify` workflow that runs on every tag.
 
@@ -96,9 +113,10 @@ heading and STATE must agree exactly, enforced by `TESTS/Test-Release.ps1` and t
 **Next**
 
 - `image-stack.ps1 install` on a clean machine (standalone ComfyUI included).
-- Leftover, deliberately not touched: an unreachable `if ($LASTEXITCODE -eq 0)` /
-  `else` pair in `Install-MissingRequirements` after the clone-failure `continue`
-  (harmless).
+- ComfyUI 0.46 once SwarmUI's backend is updated: rerun `test_nodepack_compat.py`,
+  `integration_live.py` and the 3D/music checks, then update `verified_on` in the lock.
+- Remote branches from merged work (`audit-0.10.0`, `forge-0.11.0`,
+  `mcp-workflow-checkpoint`, `state-0.10.0-released`) can be deleted on request.
 
 **Unverified** — the standalone (non-SwarmUI) ComfyUI install on a clean
 machine. The code paths exist and are exercised on this machine, but no clean
@@ -131,8 +149,8 @@ PowerShell 7 beyond CI is also unverified; local checks run on 5.1.
 
 **Log** — dtype policy, transactional writer, dependency resolver, safe model
 publish, pinned node packs, live integration test, 0.10.0 audit fixes.
-**Build/run** — `TOOLS/image-stack.ps1 <status|capabilities|doctor|start|stop|install|presets|generate|merge|mcp>`; `python TOOLS/model3d.py`, `python TOOLS/music.py`.
+**Build/run** — no build step. `TOOLS/image-stack.ps1 <status|capabilities|doctor|start|stop|install|presets|generate|merge|mcp>`; `python TOOLS/model3d.py`, `python TOOLS/music.py`, `python TOOLS/anima_dataset.py`. Gate: `powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS/preflight.ps1`. The installed commands (`comfy-forge`, `comfy-3d`, `comfy-music`, `comfy-dataset`) run this checkout.
 **Logs** — backend started by comfy-forge: `%LOCALAPPDATA%\comfy-kit\logs\backend-*.log` (last 10 kept); record `%LOCALAPPDATA%\comfy-kit\backend.json`.
-**Last good release** — v0.11.0 (`e87acba`).
+**Last good release** — v0.11.1 (`155e210`; `ci` and `release-verify` green on it).
 **Live test** — `python TESTS/integration_live.py --url http://127.0.0.1:7821`
 (use the backend's actual port; SwarmUI increments it when one is busy).

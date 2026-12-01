@@ -1,8 +1,8 @@
 # Installs the WD14 v3 image taggers used by TOOLS/anima_dataset.py.
 # Weights are Apache-2.0 and land outside the repository, so nothing here is committed.
 #
-#   powershell -File TOOLS/Install-Tagger.ps1            # default: eva02 (best quality)
-#   powershell -File TOOLS/Install-Tagger.ps1 -Name swinv2
+#   powershell -ExecutionPolicy Bypass -File TOOLS/Install-Tagger.ps1            # default: eva02 (best quality)
+#   powershell -ExecutionPolicy Bypass -File TOOLS/Install-Tagger.ps1 -Name swinv2
 #
 [CmdletBinding()]
 param(

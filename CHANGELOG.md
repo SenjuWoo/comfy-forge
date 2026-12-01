@@ -1,5 +1,43 @@
 # Changelog
 
+## v0.11.2 - maintainer audit: fixes, one copy of each helper
+
+Fixed (broken or untrue before):
+- An unreadable install record (`anima-swarmui.json`, half-written or hand-edited) no
+  longer ends every verb with a `ConvertFrom-Json` traceback. `status` names it and
+  carries on; `capabilities`/`doctor` report it under `install_record` (`readable`,
+  `error`). `doctor` now really always exits 0: anything that stops the report is
+  one JSON object with an `error` field.
+- `generate` never overwrites an earlier image or its `.json` sidecar in `-Out`;
+  a repeated SwarmUI file name gets `-1`, `-2`, ... like `model3d.py` and `music.py`.
+- `COMFY_FORGE_STATE_DIR` now moves the state folder for every script: `install`
+  (`Ensure-AnimaSwarmUI.ps1`) and the 3D/music weight installers used to read and
+  write `%LOCALAPPDATA%` regardless, so one run could read one install record and
+  write another.
+
+One copy of each helper (overlaps removed):
+- ComfyUI candidate folders, install-record paths and the Asset Forge locator live
+  in `TOOLS/comfy-root-lib.ps1` only. `image-stack.ps1` had its own drifted list
+  (it missed `~\ComfyUI_windows_portable\ComfyUI`) and its own state-path logic;
+  `game-ready.ps1` had its own Asset Forge search.
+- `music.ps1`, `model3d.ps1` and `dataset.ps1` share `TOOLS/py-launch.ps1`; they stay
+  parameter-less entry points with the same names, arguments and exit codes.
+
+Gates and docs:
+- `release-verify.yml` pins Python 3.13 like `ci.yml`, so the tag gate tests the
+  interpreter the PR gate tested.
+- New tests: unreadable install record (`Test-CliSurface.ps1`), no overwrite
+  (`test_generate.py`), state folder honoured by `install` and the weight installers
+  (`Test-AnimaInstall.ps1`, `test_installers.py`, the installer case now also points
+  `LOCALAPPDATA` at a scratch folder so it can never touch a real record), launcher
+  forwarding and exit codes (`Test-CliSurface.ps1`).
+- `docs/UPDATING.md`: how to update comfy-forge itself and what to remove to
+  uninstall it. Script help examples pass `-ExecutionPolicy Bypass`. The lock lists
+  `comfyui-mcp` under `npm_packages` (it is not a Python package). STATE, PLAN and
+  WORKSPACE_OWNERSHIP brought up to date.
+- Checked current, no bump: HaDeS-Anima-Suite and RES4LYF pins are their upstream
+  heads, `comfyui-mcp` 0.52.206 is npm latest, the action pins are latest.
+
 ## v0.11.1 - doctor health-check alias
 
 - `image-stack.ps1 doctor` is a health-check alias for `capabilities`: the same

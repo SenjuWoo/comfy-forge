@@ -1,3 +1,41 @@
+# Updating and uninstalling comfy-forge
+
+## Updating comfy-forge itself
+
+comfy-forge runs from its checkout; nothing is copied elsewhere. To update:
+
+```powershell
+git -C "<comfy-forge>" pull
+powershell -NoProfile -ExecutionPolicy Bypass -File "<comfy-forge>\TOOLS\image-stack.ps1" install
+powershell -NoProfile -ExecutionPolicy Bypass -File "<comfy-forge>\TOOLS\image-stack.ps1" doctor
+```
+
+`install` is safe to repeat: files already present with the right SHA-256 are not
+downloaded again, and a node pack is only cloned when it is missing. `doctor`
+prints one JSON object of every lane and always exits 0. To go back, check out the
+previous tag (`git checkout v0.11.1`) and run `install` again.
+
+## Uninstalling
+
+comfy-forge never removes a model, a node pack or a config entry on its own, so
+uninstalling is by hand. What it can have put on a machine, and where:
+
+| What | Where | Put there by |
+|---|---|---|
+| State: install record, backend record, logs, tagger weights (~1.8 GB) | `%LOCALAPPDATA%\comfy-kit\` (or `COMFY_FORGE_STATE_DIR`); older installs also `%LOCALAPPDATA%\Ultimate-AI-Starter-Bundle\anima-swarmui.json` | every verb, `install`, `Install-Tagger.ps1` |
+| Anima model files and presets | `<SwarmUI>\Models\...` and `<SwarmUI>\dlbackend\comfy\ComfyUI\models\...` (names in `presets/anima-manifest.json`) | `install` |
+| A replaced checkpoint kept as backup | next to the model, `*.replaced-<date>-<id>` | `install` |
+| Node packs `hades-anima-suite`, `RES4LYF` | `<ComfyUI>\custom_nodes\` | `install` |
+| Python modules for the merge and the node packs | the frontend's own python (`image-stack.ps1 python`) | `install` |
+| 3D and music weights | `<ComfyUI>\models\...` (lists: `Install-3DModels.ps1 -WhatIf`, `Install-MusicModels.ps1 -WhatIf`) | the weight installers with `-Set` |
+| Merged checkpoints | `<SwarmUI>\Models\Stable-Diffusion\Anima\Anima-4way-*.safetensors`, linked or copied into ComfyUI's `checkpoints` or `diffusion_models` | `merge` |
+| A `comfyui` MCP entry, plus a backup of the file | the agent config named with `mcp -Write -Agent` | `mcp -Write` |
+| Renders | `<comfy-forge>\out\` and any `-Out` / `--out` folder | `generate`, `model3d.py`, `music.py` |
+
+Stop a backend comfy-forge started first (`image-stack.ps1 stop`), then delete what
+you no longer want from that table and finally the checkout. Restart SwarmUI after
+removing node packs so its sampler list is read again.
+
 # Updating comfy-forge's external dependencies
 
 Every external node pack is pinned by commit in `config/dependencies.lock.json`.

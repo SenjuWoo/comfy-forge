@@ -42,6 +42,23 @@ Check ($LASTEXITCODE -eq 0) 'offline run exits 0'
 Check ($out -match 'offline mode, not downloaded') 'offline says the file was skipped'
 Check (@(Get-ChildItem -LiteralPath $swarm -Recurse -Filter '*.part' -ErrorAction SilentlyContinue).Count -eq 0) 'offline wrote no partial file'
 
+# 4b. COMFY_FORGE_STATE_DIR moves the record for the installer too, not only for
+# image-stack.ps1: `install` runs this script without -StateDir, so before 0.11.2 an
+# isolated state folder was read by one and written by the other.
+# LOCALAPPDATA is pointed at a scratch folder as well, so an installer that ignores
+# the variable writes there and fails this check instead of replacing the machine's
+# real install record (which is what the first run of this check did).
+$envState = Join-Path $fx 'env state'
+$fakeAppData = Join-Path $fx 'appdata'; New-Item -ItemType Directory -Force -Path $fakeAppData | Out-Null
+$savedEnv = $env:COMFY_FORGE_STATE_DIR; $savedAppData = $env:LOCALAPPDATA
+try {
+  $env:COMFY_FORGE_STATE_DIR = $envState
+  $env:LOCALAPPDATA = $fakeAppData
+  $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Offline -SwarmUIRoot $swarm 2>&1 | Out-String
+  Check ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $envState 'anima-swarmui.json'))) 'COMFY_FORGE_STATE_DIR receives the install record'
+  Check (@(Get-ChildItem -LiteralPath $fakeAppData -Recurse -Filter 'anima-swarmui.json' -ErrorAction SilentlyContinue).Count -eq 0) 'nothing is written under LOCALAPPDATA when the variable is set'
+} finally { $env:COMFY_FORGE_STATE_DIR = $savedEnv; $env:LOCALAPPDATA = $savedAppData }
+
 # 5. The module keeps its safety properties.
 $text = [IO.File]::ReadAllText($installer)
 Check ($text -notmatch "\@\('C','D','E'") 'no drive-letter scan loop'

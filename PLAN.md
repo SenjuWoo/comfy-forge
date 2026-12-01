@@ -1,55 +1,81 @@
-# PLAN - 0.11.0: every generative lane an agent needs, start to finish
+# PLAN - 0.11.2: maintainer audit (fixes, no new features)
 
-Goal: an agent that can only write text and code can get an image, a song or a
-game-ready 3D model out of comfy-forge with no human step, and Asset Forge can
-take each result. Fix what is broken on the way.
+Goal: everything comfy-forge claims is true, nothing is implemented twice, every
+dependency is current, and the release is proven on its own commit. Behaviour,
+names, formats and the `image-stack.ps1` parameter block (Asset Forge reads it as
+text) stay as they are unless changing them is the fix.
 
 Evidence format: `cmd:<command> @ <sha> exit=<n>`.
 
+Baseline (before any change, `155e210`): `TOOLS/preflight.ps1` 26 passed, 0 failed,
+1 unverified (MCP surface, no backend) - RELEASE: BLOCKED until the live layer runs.
+GitHub: `ci` and `release-verify` green on `155e210`; Dependabot, code-scanning and
+secret-scanning alerts 0 open; no open PRs or issues.
+
+Ranked by cost: broken or untrue first, then overlap and fragile, then untidy.
+
 | ID | Task | Status | Depends on | Verify | Evidence |
 |---|---|---|---|---|---|
-| T01 | `generate` picks a model SwarmUI actually has (the default named a file that is not in the model list, so a default render was refused) | complete | - | `cmd:python TESTS/test_generate.py` | cmd:python TESTS/test_generate.py @ 2b6a85c exit=0; live default render picked woomixAnima_v180 |
-| T02 | `comfy-forge --help` / `-h` work (the registered command failed on `--help`) | complete | - | `cmd:powershell -File TESTS/Test-CliSurface.ps1` | cmd:powershell -File TESTS/Test-CliSurface.ps1 @ 2b6a85c exit=0; `comfy-forge --help` exit 0 through the registered command |
-| T03 | `start` / `stop`: headless SwarmUI (or standalone ComfyUI), ready-wait, stop only what was started; `generate` starts it when it is down (`-NoStart` opts out) | complete | - | `cmd:python TESTS/test_generate.py` | cmd:python TESTS/test_generate.py @ 2b6a85c exit=0; live: SwarmUI auto-started (web 3 s, backend ~45 s) |
-| T04 | `generate` options: `-Negative`, `-InitImage` + `-Creativity`, `-Mask`, `-Lora`, `-Transparent`, `-Tileable`, `-Upscale`, `-Set k=v`, `-Json` closing line, `.json` sidecar per image | complete | T01 | `cmd:python TESTS/test_generate.py` | cmd:python TESTS/test_generate.py @ 2b6a85c exit=0; live: img2img, transparent (alpha), LoRA, upscale 768->1152, Japanese prompt |
-| T05 | `TOOLS/model3d.py` (+ `model3d.ps1`): `variants`, `check`, `build`, `generate` for pixal3d / pixal3d-multi / trellis2 / idol from the shipped templates; `--prompt` (text to image first); `--game-ready` (Asset Forge) | complete | T03 | `cmd:python TESTS/test_model3d.py` | cmd:python TESTS/test_model3d.py @ 2b6a85c exit=0; live: pixal3d 58 s, pixal3d-multi 64 s, idol 50 s, --prompt --game-ready 699,350->17,000 tris |
-| T06 | `capabilities` verb: one JSON report of every lane, what is ready and the command that fixes what is not | complete | T03 T05 | `cmd:powershell -File TESTS/Test-CliSurface.ps1` | cmd:powershell -File TESTS/Test-CliSurface.ps1 @ 2b6a85c exit=0 |
-| T07 | Cleanup: unreachable branch in `Install-MissingRequirements`; `help` names every tool | complete | - | `cmd:powershell -File TESTS/Test-CliSurface.ps1` | cmd:powershell -File TESTS/Test-CliSurface.ps1 @ 2b6a85c exit=0 |
-| T08 | Tests wired into `preflight.ps1`, `ci.yml`, `release-verify.yml` | complete | T01-T07 | `cmd:powershell -File TOOLS/preflight.ps1` | cmd:powershell -File TOOLS/preflight.ps1 @ 2b6a85c exit=0 (27 passed, 0 failed, 0 unverified) |
-| T09 | Live proof on this machine: default render, img2img, transparent, text to 3D to game-ready, multi-view, music regression, Asset Forge `comfy-generate` | complete | T01-T06 | `file:STATE.md` | file:STATE.md @ 2b6a85c; also integration_music PASS, integration_live PASS, test_mcp_handshake --workflow PASS, Asset Forge comfy-generate SUCCEEDED |
-| T10 | Docs, AGENTS.md, VERSION 0.11.0, CHANGELOG, STATE; field reports for Asset Forge and the bundle | complete | T09 | `cmd:powershell -File TESTS/Test-Release.ps1` | cmd:powershell -File TESTS/Test-Release.ps1 @ 2b6a85c exit=0 |
-| T11 | PR, CI green on the SHA, merge, tag `v0.11.0`, `release-verify` green, alerts queried | complete | T10 | `cmd:gh run list` | cmd:gh run view 44201933913 (ci) @ e87acba exit=0; cmd:gh run view 44202742261 (release-verify) @ e87acba exit=0; archive 95/95 blobs identical; alerts dependabot 0, secret 0, code scanning 404 |
+| F01 | An unreadable install record (`anima-swarmui.json`) crashes every verb with a PowerShell traceback, and `doctor` - documented "always exits 0" - exits 1. Read it tolerantly, say so in `status`, report it in the `capabilities`/`doctor` JSON, and make `doctor` exit 0 on any internal error (with an `error` field) | pending | - | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TESTS/Test-CliSurface.ps1` | - |
+| F02 | `generate` overwrites an image and its `.json` sidecar that already exist in `-Out` under the same name (`model3d.py` and `music.py` never overwrite). Give each download a free name | pending | - | `cmd:python TESTS/test_generate.py` | - |
+| F03 | `COMFY_FORGE_STATE_DIR` moves the state folder for `image-stack.ps1` only: `install` (`Ensure-AnimaSwarmUI.ps1`) and the 3D/music weight installers (`comfy-root-lib.ps1`) still read/write `%LOCALAPPDATA%`, so one run reads one install record and writes another | pending | - | `cmd:python TESTS/test_installers.py` | - |
+| F04 | Overlap: ComfyUI root discovery exists twice and has drifted (`image-stack.ps1` `Get-ComfyRoot` lacks the `~\ComfyUI_windows_portable\ComfyUI` candidate `comfy-root-lib.ps1` has). One candidate list in `comfy-root-lib.ps1`, used by both | pending | F03 | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TESTS/Test-CliSurface.ps1` | - |
+| F05 | Overlap: the Asset Forge locator exists twice (`image-stack.ps1` `Resolve-AssetForgeRoot`, `game-ready.ps1` `Resolve-AssetForge`). One function in `comfy-root-lib.ps1` | pending | F04 | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TESTS/Test-CliSurface.ps1` | - |
+| F06 | Overlap: `music.ps1`, `model3d.ps1` and `dataset.ps1` carry the same Python-finding launcher body. One helper (`TOOLS/py-launch.ps1`), the three stay param-less entry points (the bundle registers them by path) | pending | - | `cmd:python TESTS/test_dataset_pipeline.py` | - |
+| F07 | Fragile: `release-verify.yml` runs on the runner's default Python while `ci.yml` pins 3.13, so the tag gate can test a different interpreter than the PR gate | pending | - | `file:.github/workflows/release-verify.yml` | - |
+| F08 | Untrue docs: STATE says last good is v0.11.0 (v0.11.1 is tagged and green), lists a fixed field report and a removed "unreachable branch" as open; `Ensure-AnimaSwarmUI.ps1` help names the old state folder; script help examples use plain `powershell -File` (refused by the default execution policy); the lock lists the npm `comfyui-mcp` under `python_packages`; WORKSPACE_OWNERSHIP repeats template lines (twice "Read-only inputs", twice "Recovery", Nexus/Skyrim text) | pending | F01-F07 | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TESTS/Test-Release.ps1` | - |
+| F09 | Docs gap: no way to update comfy-forge itself or uninstall it is written down (what it puts on a machine: state folder, node packs, pip modules, model files, MCP entry) | pending | - | `file:docs/UPDATING.md` | - |
+| F10 | Version 0.11.2: VERSION, CHANGELOG, STATE, README | pending | F01-F09 | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TESTS/Test-Release.ps1` | - |
+| F11 | Live layer on this machine: backend started headless, `integration_live.py`, `test_mcp_handshake.py --workflow`, one `generate` opened and looked at, preflight RELEASE: ELIGIBLE, backend stopped | pending | F10 | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS/preflight.ps1` | - |
+| F12 | PR, `test` green on the head, squash, tag `v0.11.2` on the merge SHA, `release-verify` green, release, archive bytes vs blobs, alerts, local install = tagged tree, `comfy-forge doctor` | pending | F11 | `cmd:gh run list` | - |
 
 ## Decisions
 
-- Images stay on SwarmUI's API. SwarmUI builds the right graph for Anima, FLUX,
-  SDXL and Z-Image from one parameter map; rebuilding 42 presets as ComfyUI graphs
-  would be a second implementation to keep in step. The gap was reaching it without
-  a human, so the fix is `start`, not a new renderer.
-- 3D runs the shipped template itself, converted to API format at run time. The
-  generation lock (`presets/3d/generation.json`) keeps guarding the widgets; no
-  second copy of the graph exists to drift.
-- Switch nodes with a constant input are folded before submission, so the branch
-  not taken (stock TRELLIS.2, whose weights are optional) is never validated.
-- `generate` starts the backend when it is down and leaves it running; `stop`
-  ends only a backend this tool started. `-NoStart` keeps the old fail-fast.
-- Asset Forge is not edited from here. Its side (a `comfy-3d` recipe, the new
-  flags) goes to its `FIELD-REPORTS.md`; the `comfy-3d` command name goes to the bundle's.
-- Game-ready stays Asset Forge's (`mesh-gameready`); `--game-ready` only calls it.
+- Pins are current (checked 2026-12-01): HaDeS-Anima-Suite `3c0a603` and RES4LYF
+  `cb2c312` are their repositories' heads; `comfyui-mcp` 0.52.206 is npm latest;
+  `actions/checkout` v7.0.1 and `actions/setup-python` v7.1.0 are latest. No bump.
+- ComfyUI 0.46.0 is out upstream; the reference backend here is SwarmUI's bundled
+  ComfyUI 0.45.0. The installed backend is a read-only input of this repo, so it is
+  not upgraded from here; 0.46 stays UNVERIFIED until the operator updates SwarmUI.
+- Left on purpose: `TESTS/workflow_to_api.py` and `model3d.template_to_api` look like
+  two converters, but the shipped merge/generate workflows (frontend 1.57.6) carry no
+  widget metadata in `inputs`, so they need the explicit widget table; the 3D
+  templates carry it. Different input formats, not duplication.
+- Left on purpose: `model3d.py` imports its backend helpers from `music.py`. That is
+  reuse of one implementation, not a second one; moving it is a taste refactor.
+- Left on purpose: the PowerShell and Python backend probes both exist because the
+  CLIs are in two languages; they share the port list contract
+  (`COMFY_FORGE_PROBE_PORTS`, 8188 + 7820-7832) and both are tested.
+- Suspected, not changed: `generate` without `-Out` writes to `<repo>\out`, while
+  `model3d.py`/`music.py` without `--out` write to `.\out\<lane>` under the current
+  folder. Documented as such; changing a default would move files callers expect.
+- Coverage: `image-stack.ps1`, `model3d.py`, the backend half of `music.py`, the
+  wrappers, `game-ready.ps1`, `comfy-root-lib.ps1`, the workflows/CI and the docs
+  were read line by line. `anima_dataset.py`, `merge_anima.py`, `mirror-lib.ps1`,
+  `model-install-lib.ps1`, `Ensure-AnimaSwarmUI.ps1` and the weight installers were
+  read at their delete/overwrite paths only (`prune_stale`, the staged publish and
+  rollback) and are otherwise covered by their own suites, which pass.
 
-- `-Upscale` sends `refinermethod=PostApply`, `refinercontrolpercentage=0.4` and `refinerupscalemethod=pixel-lanczos` unless the preset or `-Set` gives them: SwarmUI's refiner stage (where the resize happens) needs all three, and the factor alone rendered at the base size.
-- `-Tileable` is refused up front for transformer-model families: SwarmUI's seamless mode only patches UNet convolutions and the backend failed with an unrelated pickling error.
-- `stop` refuses while the backend has jobs in flight (`-Force` overrides): Asset Forge and other agents use a running backend as they find it.
-- `model3d.py` repairs zero-length normals/tangents in the raw `.glb` (byte-exact elsewhere): every Pixal3D mesh measured had 3-14, which is invalid glTF.
+## Findings (evidence)
 
-## Assumptions
-
-- SwarmUI 0.9.8.4 with its bundled ComfyUI 0.45.0 is the reference backend.
-- Idol/Pixal3D/ACE-Step weights already on disk are used; nothing is downloaded.
-
-## Risks
-
-- A headless SwarmUI started by `generate` keeps VRAM until `stop`. Mitigation:
-  every start prints the stop command; `capabilities` shows who owns the backend.
-- ComfyUI changes a 3D node's inputs. Mitigation: the converter refuses a widget
-  count it cannot map, and `check` compares the graph with `/object_info`.
+- F01: `TOOLS/image-stack.ps1:166` `Get-Content ... | ConvertFrom-Json` unguarded.
+  Reproducer: state dir with `{not json` in `anima-swarmui.json` ->
+  `image-stack.ps1 doctor` exit=1, `status` exit=1 (ConvertFromJsonCommand
+  ArgumentException).
+- F02: `TOOLS/image-stack.ps1:1371` `Join-Path $Out (Split-Path -Leaf $rel)` then
+  `Invoke-WebRequest -OutFile` and `WriteAllText(.json)`: no existence check.
+- F03: `TOOLS/Ensure-AnimaSwarmUI.ps1:51-61` state root from `-StateDir` or
+  `%LOCALAPPDATA%` only, and `Invoke-Install` (`image-stack.ps1:1115`) passes no
+  `-StateDir`; `TOOLS/comfy-root-lib.ps1:16-29` reads `%LOCALAPPDATA%` only.
+- F04: `TOOLS/image-stack.ps1:183-189` vs `TOOLS/comfy-root-lib.ps1:43-46`.
+- F05: `TOOLS/image-stack.ps1:641-654` vs `TOOLS/game-ready.ps1:23-36`.
+- F06: `TOOLS/music.ps1`, `TOOLS/model3d.ps1`, `TOOLS/dataset.ps1`: identical
+  12-line bodies after the help block.
+- F07: `.github/workflows/release-verify.yml` has no `setup-python` step.
+- F08: `STATE.md` "Last good release", "Open, owned elsewhere", "Next";
+  `TOOLS/Ensure-AnimaSwarmUI.ps1:16`; `.EXAMPLE` blocks in `image-stack.ps1`,
+  `music.ps1`, `model3d.ps1`, `dataset.ps1`, `game-ready.ps1`;
+  `config/dependencies.lock.json` `python_packages`; `WORKSPACE_OWNERSHIP.md`.
+- Remote branches left from merged work: `audit-0.10.0`, `forge-0.11.0`,
+  `mcp-workflow-checkpoint`, `state-0.10.0-released`. Deleting them is a public
+  change; left for the operator.
