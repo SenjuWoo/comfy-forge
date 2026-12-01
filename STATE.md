@@ -7,10 +7,11 @@ node packs, render from presets, and merge checkpoints into real, loadable files
 code: prompt to image, to game-ready 3D model, to song, with no window or manual
 server start, and a clean hand-off to Asset Forge.
 
-**NEXT ACTION** — 0.11.2 maintainer audit in progress on branch `audit-0.11.2`:
-fix F01-F09 in `PLAN.md` (corrupt install record crashes `doctor`, `generate`
-overwrites, `COMFY_FORGE_STATE_DIR` half-honoured, three duplicated helpers, docs),
-then the live layer and the release.
+**NEXT ACTION** — 0.11.2: F01-F11 complete (`PLAN.md`); F12 is the release (PR,
+`test` green, squash, tag `v0.11.2` on the merge SHA, `release-verify`, release).
+Live note: this machine no longer has `woomixAnima_v175`, the default checkpoint of
+`integration_live.py` and `test_mcp_handshake.py --workflow`; run them with
+`--checkpoint woomixAnima_v180`.
 
 **2026-12-01 maintainer audit (0.11.2)** — fixes from a full audit (`PLAN.md` F01-F12):
 an unreadable install record no longer crashes every verb and `doctor` really always
