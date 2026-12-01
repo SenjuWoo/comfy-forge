@@ -7,11 +7,18 @@ node packs, render from presets, and merge checkpoints into real, loadable files
 code: prompt to image, to game-ready 3D model, to song, with no window or manual
 server start, and a clean hand-off to Asset Forge.
 
-**NEXT ACTION** — 0.11.2: F01-F11 complete (`PLAN.md`); F12 is the release (PR,
-`test` green, squash, tag `v0.11.2` on the merge SHA, `release-verify`, release).
+**NEXT ACTION** — none open for 0.11.2. Candidates: ComfyUI 0.46 once SwarmUI's
+backend is updated, `-Tileable` with an SDXL model, `trellis2` once its weights are
+installed, a clean-machine install.
 Live note: this machine no longer has `woomixAnima_v175`, the default checkpoint of
 `integration_live.py` and `test_mcp_handshake.py --workflow`; run them with
 `--checkpoint woomixAnima_v180`.
+
+**Released 2026-12-01** — tag `v0.11.2` = `c70be0c` (PR #50, squash). `ci` and
+`release-verify` green on that SHA; published source archive byte-identical to the
+tagged blobs (104 files); Dependabot, code-scanning and secret-scanning alerts 0
+open. Local preflight before the PR: 27 passed, 0 failed, 0 unverified (RELEASE:
+ELIGIBLE) with a live backend.
 
 **2026-12-01 maintainer audit (0.11.2)** — fixes from a full audit (`PLAN.md` F01-F12):
 an unreadable install record no longer crashes every verb and `doctor` really always
@@ -152,6 +159,6 @@ PowerShell 7 beyond CI is also unverified; local checks run on 5.1.
 publish, pinned node packs, live integration test, 0.10.0 audit fixes.
 **Build/run** — no build step. `TOOLS/image-stack.ps1 <status|capabilities|doctor|start|stop|install|presets|generate|merge|mcp>`; `python TOOLS/model3d.py`, `python TOOLS/music.py`, `python TOOLS/anima_dataset.py`. Gate: `powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS/preflight.ps1`. The installed commands (`comfy-forge`, `comfy-3d`, `comfy-music`, `comfy-dataset`) run this checkout.
 **Logs** — backend started by comfy-forge: `%LOCALAPPDATA%\comfy-kit\logs\backend-*.log` (last 10 kept); record `%LOCALAPPDATA%\comfy-kit\backend.json`.
-**Last good release** — v0.11.1 (`155e210`; `ci` and `release-verify` green on it).
+**Last good release** — v0.11.2 (`c70be0c`; `ci` and `release-verify` green on it).
 **Live test** — `python TESTS/integration_live.py --url http://127.0.0.1:7821`
 (use the backend's actual port; SwarmUI increments it when one is busy).
