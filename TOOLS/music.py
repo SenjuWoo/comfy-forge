@@ -742,6 +742,7 @@ def cmd_build(args):
 
 def make_parser():
     p = argparse.ArgumentParser(description="ACE-Step 1.5 music generation through ComfyUI")
+    p.add_argument("--version", action="version", version="comfy-forge " + tool_version())
     sub = p.add_subparsers(dest="command", required=True)
     url_help = "ComfyUI address; default: COMFYUI_URL, else the first of 8188 and 7820-7832 that answers"
 

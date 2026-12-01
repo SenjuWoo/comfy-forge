@@ -103,7 +103,10 @@ param(
   [int]$Port = 0,
   # `comfy-forge --help` arrives here as a parameter named "-help".
   [Alias('-help', 'h')]
-  [switch]$Help
+  [switch]$Help,
+  # `comfy-forge --version` arrives here as a parameter named "-version".
+  [Alias('-version')]
+  [switch]$Version
 )
 
 $ErrorActionPreference = 'Stop'
@@ -1631,6 +1634,10 @@ function Show-Mcp {
   Ok "comfyui server is in $target (port $cp)"
 }
 
+if ($Version) {
+  Write-Output ('comfy-forge ' + (Get-Content -LiteralPath (Join-Path $Root 'VERSION') -Raw).Trim())
+  exit 0
+}
 if ($Help) { $Verb = 'help' }
 switch ($Verb) {
   'status'   { Show-Status }

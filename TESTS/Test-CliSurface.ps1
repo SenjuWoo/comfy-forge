@@ -123,6 +123,25 @@ foreach ($lane in $wanted) {
   Fail "capabilities lane '$lane' lacks a command or a ready flag"
 }
 
+# --version: every command prints "comfy-forge <VERSION>" and exits 0. The ps1 CLI
+# used to answer with a PowerShell parameter-binding error.
+$ver = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
+$expect = "comfy-forge $ver"
+$r = Invoke-Cli @('--version')
+if ($r.Exit -eq 0 -and $r.Text.Trim() -eq $expect) {
+  Pass "image-stack.ps1 --version prints '$expect'"
+} else {
+  Fail "image-stack.ps1 --version exit=$($r.Exit): $($r.Text.Trim())"
+}
+$pyExe = if ($env:COMFY_PYTHON) { $env:COMFY_PYTHON } else { 'python' }
+foreach ($tool in 'music.py', 'model3d.py', 'anima_dataset.py') {
+  $ErrorActionPreference = 'Continue'
+  $o = (& $pyExe (Join-Path $repo "TOOLS/$tool") --version 2>&1 | Out-String).Trim()
+  $c = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
+  if ($c -eq 0 -and $o -eq $expect) { Pass "$tool --version prints '$expect'" }
+  else { Fail "$tool --version exit=$c : $o" }
+}
 # doctor: the health-check alias. Same machine-readable report as capabilities, and
 # it must exit 0 even with no backend, so a cold stack is data, not a failed command.
 $r = Invoke-Cli @('doctor')
