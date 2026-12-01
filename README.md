@@ -337,7 +337,7 @@ More in [docs/TESTING.md](docs/TESTING.md).
 ## Layout
 
 ```text
-TOOLS/image-stack.ps1            the CLI: status, capabilities, start, stop, install, presets, generate, merge, mcp
+TOOLS/image-stack.ps1            the CLI: status, capabilities, doctor, start, stop, install, presets, generate, merge, mcp
 TOOLS/model3d.py, model3d.ps1    image or text to a 3D model through the shipped templates
 TOOLS/game-ready.ps1             a generated .glb to a game-ready mesh (AssetForge does the work)
 TOOLS/music.py, music.ps1        ACE-Step 1.5 song generation through ComfyUI

@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.11.1 - doctor health-check alias
+
+- `image-stack.ps1 doctor` is a health-check alias for `capabilities`: the same
+  one-JSON-object lane report (every lane, whether it is ready, the command that runs
+  it and the command that fixes what is missing), and it always exits 0. A lane that
+  is not ready because the backend is down is data in the JSON, not a failed command,
+  so an automated check that runs `doctor` no longer reads a cold stack as broken;
+  `generate` starts the backend on its own.
+- New `TESTS/Test-CliSurface.ps1` case asserts `doctor` exits 0 with the capabilities
+  JSON. No shipped behaviour changed beyond the added verb; `capabilities` and
+  `status` are untouched.
+- Test-only: the `backend_stub.py` loading window now starts at first contact instead
+  of process start, so `test_generate.py`'s "start waits until the backend has loaded"
+  assertion is deterministic on a slow runner (it was a pre-existing race, not a
+  product change).
+
 ## v0.11.0 - every generative lane, with no human step
 
 **After the release (docs and CI only, not tagged)**

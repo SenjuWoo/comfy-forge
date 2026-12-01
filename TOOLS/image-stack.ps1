@@ -59,7 +59,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('status', 'capabilities', 'start', 'stop', 'install', 'presets', 'generate', 'merge', 'mcp', 'python', 'help')]
+  [ValidateSet('status', 'capabilities', 'doctor', 'start', 'stop', 'install', 'presets', 'generate', 'merge', 'mcp', 'python', 'help')]
   [string]$Verb = 'status',
 
   [string]$Preset = 'Anima - Author Daily (Euler + SGM)',
@@ -1621,6 +1621,11 @@ if ($Help) { $Verb = 'help' }
 switch ($Verb) {
   'status'   { Show-Status }
   'capabilities' { Show-Capabilities }
+  # Health-check alias: the same machine-readable report as `capabilities`, and it
+  # always exits 0. A lane being not-ready (backend down) is data in the JSON, not a
+  # failed command, so an automated check that runs `doctor` does not read a cold
+  # stack as broken. `generate` starts the backend on its own.
+  'doctor'   { Show-Capabilities }
   'start'    { Start-Backend }
   'stop'     { Stop-Backend }
   'install'  { Invoke-Install }
