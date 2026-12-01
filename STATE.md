@@ -25,6 +25,12 @@ tagged blobs (104 files); Dependabot, code-scanning and secret-scanning alerts 0
 open. Local preflight before the PR: 27 passed, 0 failed, 0 unverified (RELEASE:
 ELIGIBLE) with a live backend.
 
+**Released 2026-12-01** — `v0.12.0` = `8212e55` (PR #54) and the previously untagged
+`v0.11.3` = `676b369` (PR #53). `ci` and `release-verify` green on both SHAs; source
+archives byte-identical to the tagged blobs (105 and 104 files); Dependabot,
+code-scanning and secret-scanning alerts 0 open. Installed checkout on `v0.12.0`,
+`comfy-forge doctor` exit 0, every lane ready, `gpu.available` true.
+
 **2026-12-01 speed (0.12.0)** — asked whether GPU-Forge can speed up image and music
 generation. Measured (RTX 4080 SUPER, warm backend): 120 s `aio` song 10-45 s, LM
 planning pass 70-85 % of it (3.5-9 s with `--no-audio-codes`), GPU at ~140 W / 88 % in
@@ -174,6 +180,6 @@ PowerShell 7 beyond CI is also unverified; local checks run on 5.1.
 publish, pinned node packs, live integration test, 0.10.0 audit fixes.
 **Build/run** — no build step. `TOOLS/image-stack.ps1 <status|capabilities|doctor|start|stop|install|presets|generate|merge|mcp>`; `python TOOLS/model3d.py`, `python TOOLS/music.py`, `python TOOLS/anima_dataset.py`. Gate: `powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS/preflight.ps1`. The installed commands (`comfy-forge`, `comfy-3d`, `comfy-music`, `comfy-dataset`) run this checkout.
 **Logs** — backend started by comfy-forge: `%LOCALAPPDATA%\comfy-kit\logs\backend-*.log` (last 10 kept); record `%LOCALAPPDATA%\comfy-kit\backend.json`.
-**Last good release** — v0.11.2 (`c70be0c`; `ci` and `release-verify` green on it).
+**Last good release** — v0.12.0 (`8212e55`; `ci` and `release-verify` green on it).
 **Live test** — `python TESTS/integration_live.py --url http://127.0.0.1:7821`
 (use the backend's actual port; SwarmUI increments it when one is busy).

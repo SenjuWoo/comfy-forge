@@ -85,9 +85,9 @@ Ranked by cost: broken or untrue first, then overlap and fragile, then untidy.
 | ID | Task | Status | Depends on | Verify | Evidence |
 |---|---|---|---|---|---|
 | S01 | Measure where image and music time goes (cold start, warm image, warm song with and without the LM pass, GPU power and use per phase) | complete | - | `file:docs/SPEED.md` | live runs 2026-12-01 on the reference card: start 49 s; image 13-16 s at ~290 W; song 10-45 s, 3.5-9 s with `--no-audio-codes`; LM pass ~140 W / 88 % |
-| S02 | `capabilities`/`doctor` `gpu` object from `gpuforge oc status` (read-only), `status` line | pending | S01 | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TESTS/Test-CliSurface.ps1` | - |
-| S03 | `docs/SPEED.md`, links from README, MUSIC.md, AGENTS.md; field report to Asset Forge (per-job cold start) | pending | S01 | `file:docs/SPEED.md` | - |
-| S04 | 0.12.0: VERSION, CHANGELOG, STATE; preflight; PR; tag; release-verify; release | pending | S02 S03 | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS/preflight.ps1` | - |
+| S02 | `capabilities`/`doctor` `gpu` object from `gpuforge oc status` (read-only), `status` line | complete | S01 | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TESTS/Test-CliSurface.ps1` | cmd:powershell -File TESTS/Test-CliSurface.ps1 @ 8212e55 exit=0 (in preflight); live: gpu.available true on the reference card |
+| S03 | `docs/SPEED.md`, links from README, MUSIC.md, AGENTS.md; field report to Asset Forge (per-job cold start) | complete | S01 | `file:docs/SPEED.md` | file:docs/SPEED.md @ 8212e55; field report in Asset Forge's FIELD-REPORTS.md |
+| S04 | 0.12.0: VERSION, CHANGELOG, STATE; preflight; PR; tag; release-verify; release | complete | S02 S03 | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS/preflight.ps1` | cmd:powershell -File TOOLS/preflight.ps1 @ 8212e55 tree exit=0 (27/0/0, ELIGIBLE, live backend); PR #54 checks pass; tag v0.12.0 = 8212e55, release-verify success; archive 105/105 identical; alerts 0. Also tagged the untagged v0.11.3 = 676b369 (release-verify success, archive 104/104) |
 
 Decisions: comfy-forge does not apply GPU presets or the unlock. A preset needs an
 elevation prompt per write (bad for unattended jobs) and the `ai-image` preset is ~1.5 %
