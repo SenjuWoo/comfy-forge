@@ -223,6 +223,9 @@ def run(b):
     files = (result or {}).get("files") or []
     check(len(files) == 2 and all(os.path.isfile(f) and os.path.isfile(f + ".json") for f in files),
           "every image is saved with a .json sidecar", str(files))
+    check([os.path.splitext(os.path.basename(f))[0].endswith(s) for f, s in zip(files, ("-s5", "-s6"))] == [True, True]
+          and sorted(files) == files,
+          "a batch names each image by its seed, so the files sort in batch order", str(files))
     check(all("猫" in os.path.basename(f) for f in files),
           "an image SwarmUI named after a non-ASCII prompt is downloaded under that name", str(files))
     check((result or {}).get("seeds") == [5, 6] and (result or {}).get("model") == body.get("model"),
@@ -283,6 +286,16 @@ def run(b):
     body = b.requests()[-1] if code == 0 else {}
     check(code == 0, "a render with every option runs", text)
     check(body.get("negativeprompt") == "blurry, text", "-Negative -> negativeprompt (a comma stays inside the value)")
+    # -NegativeAppend keeps the preset's negative and adds to it; with -Negative it adds to that.
+    with open(os.path.join(REPO, "presets", "presets.json"), encoding="utf-8") as fh:
+        preset_neg = json.load(fh)["Anima - Author Daily (Euler + SGM)"]["param_map"].get("negativeprompt", "").strip().rstrip(",")
+    code, text = b.cli("generate", "-Prompt", "beach", "-Out", b.out, "-NegativeAppend", "people, hands")
+    sent_neg = b.requests()[-1].get("negativeprompt") if code == 0 else None
+    check(code == 0 and sent_neg == (f"{preset_neg}, people, hands" if preset_neg else "people, hands"),
+          "-NegativeAppend keeps the preset's negative and adds to it", repr(sent_neg))
+    code, text = b.cli("generate", "-Prompt", "beach", "-Out", b.out, "-Negative", "blurry", "-NegativeAppend", "people")
+    check(code == 0 and b.requests()[-1].get("negativeprompt") == "blurry, people",
+          "-Negative then -NegativeAppend adds to the given negative", text)
     data = str(body.get("initimage", ""))
     check(data.startswith("data:image/png;base64,") and base64.b64decode(data.split(",", 1)[1]) == open(init, "rb").read(),
           "-InitImage -> initimage, the file's own bytes")

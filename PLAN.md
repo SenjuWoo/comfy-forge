@@ -93,3 +93,13 @@ Decisions: comfy-forge does not apply GPU presets or the unlock. A preset needs 
 elevation prompt per write (bad for unattended jobs) and the `ai-image` preset is ~1.5 %
 over the logon preset already applied; the unlock needs Secure Boot off and reboots,
 the operator's decision. The probe is read-only and optional.
+
+# PLAN - 0.13.0: lessons from a wallpaper session
+
+| ID | Task | Status | Depends on | Verify | Evidence |
+|---|---|---|---|---|---|
+| L01 | `-NegativeAppend` (keep the preset negative, add yours) | complete | - | `cmd:python TESTS/test_generate.py` | cmd:python TESTS/test_generate.py exit=0 |
+| L02 | Batch files named by seed so they sort in batch order | complete | - | `cmd:python TESTS/test_generate.py` | cmd:python TESTS/test_generate.py exit=0; live 3-take batch |
+| L03 | `TOOLS/image_window.py` crop / sheet / paste | complete | - | `cmd:python TESTS/test_image_window.py` | cmd:python TESTS/test_image_window.py exit=0; live round trip on a real render |
+| L04 | Lessons into `docs/IMAGES.md`, neutral public wording, inbox removed | complete | - | `file:docs/IMAGES.md` | file:docs/IMAGES.md |
+| L05 | 0.13.0 release (preflight, PR, tag, release-verify, release, archive, alerts, doctor) | pending | L01-L04 | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS/preflight.ps1` | - |

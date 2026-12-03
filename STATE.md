@@ -25,6 +25,14 @@ tagged blobs (104 files); Dependabot, code-scanning and secret-scanning alerts 0
 open. Local preflight before the PR: 27 passed, 0 failed, 0 unverified (RELEASE:
 ELIGIBLE) with a live backend.
 
+**2026-12-03 lessons from a wallpaper session (0.13.0)** — folded the session's lessons
+inbox (outpainting and repairing a 2560x1440 image) into `docs/IMAGES.md`, with neutral
+public wording, and removed the inbox. Built what it asked for: `-NegativeAppend`, seed
+names for batch files, `TOOLS/image_window.py` (crop/sheet/paste). Live round trip on the
+reference card passed (one masked 3-take render took ~5 min only because two other
+sessions were using the GPU at the same time). Kept: the shipped merge workflow still
+names the donor file it loads; only the docs use a neutral name.
+
 **Released 2026-12-01** — `v0.12.0` = `8212e55` (PR #54) and the previously untagged
 `v0.11.3` = `676b369` (PR #53). `ci` and `release-verify` green on both SHAs; source
 archives byte-identical to the tagged blobs (105 and 104 files); Dependabot,
@@ -103,7 +111,7 @@ the axe mesh (field report filed in Asset Forge, reproducer
 `out/3d/repro-rune-axe-raw.glb`). The bundle's `comfy-3d` command has since been
 registered (it runs `TOOLS\model3d.ps1`).
 
-**Version** — see `VERSION` (0.12.0). Since 0.5.1 the tag, VERSION, changelog
+**Version** — see `VERSION` (0.13.0). Since 0.5.1 the tag, VERSION, changelog
 heading and STATE must agree exactly, enforced by `TESTS/Test-Release.ps1` and the
 `release-verify` workflow that runs on every tag.
 

@@ -75,6 +75,9 @@ jobs:
       - name: generate, start, stop, capabilities (stub backend, real processes)
         run: python TESTS/test_generate.py
 
+      - name: Image window helper (crop, feathered mask, paste, contact sheet)
+        run: python TESTS/test_image_window.py
+
       - name: Music (ACE-Step 1.5) generator vs templates vs installer, stub backend
         run: python TESTS/test_music.py
 

@@ -14,6 +14,7 @@ Nothing has to be running first. When SwarmUI does not answer, `generate` starts
 |---|---|---|
 | `-Prompt "<text>"` | what to draw | `prompt` |
 | `-Negative "<text>"` | what to avoid; replaces the preset's negative prompt | `negativeprompt` |
+| `-NegativeAppend "<text>"` | what to avoid, added to the preset's negative (or to `-Negative`) instead of replacing it | `negativeprompt` |
 | `-Preset "<name>"` | sampler, scheduler, steps, CFG (`presets` lists them) | several |
 | `-Model <name>` | checkpoint: full name or a bare file name | `model` |
 | `-Width` `-Height` | size in pixels (default 1024 x 1024) | `width`, `height` |
@@ -42,7 +43,7 @@ Nothing has to be running first. When SwarmUI does not answer, `generate` starts
 
 ## What comes back
 
-Each image is saved to `-Out` with a `.json` sidecar: preset, model, prompt, negative prompt, size, steps, CFG, sampler, scheduler, the seed of that image and every option used. `-Json` adds one closing line:
+Each image is saved to `-Out` with a `.json` sidecar (with `-Count` above 1 each file name ends in `-s<seed>`, so a batch sorts in order; an existing file is never overwritten): preset, model, prompt, negative prompt, size, steps, CFG, sampler, scheduler, the seed of that image and every option used. `-Json` adds one closing line:
 
 ```json
 {"files":["...png"],"seed":1067814254,"seeds":[1067814254],"model":"Anima/Anime/woomixAnima_v180.safetensors","preset":"Anima - Author Daily (Euler + SGM)","width":1024,"height":1024}
@@ -73,6 +74,52 @@ image-stack.ps1 generate -Prompt "..." -Set "aspectratio=16:9,colordepth=16bit"
 ```
 
 An image made here goes straight into the 3D tool (`python TOOLS/model3d.py generate --image <file>`), or `model3d.py generate --prompt "..."` does both steps.
+
+## Repairing or extending a large image
+
+A wallpaper or a wide outpaint is too big to repaint in one pass. Work in windows with
+`TOOLS/image_window.py` (Pillow only):
+
+```powershell
+python TOOLS/image_window.py crop --image full.png --box 1200,600,640,640 --out win1 --mask area.png
+image-stack.ps1 generate -InitImage win1\init.png -Mask win1\mask.png -Width 640 -Height 640 -Count 3 `
+  -Creativity 0.4 -NegativeAppend "people, figures, hands" -Prompt "..." -Out win1\takes -Json
+python TOOLS/image_window.py sheet --window win1\window.json --takes win1\takes\*.png --out win1\sheet.png
+python TOOLS/image_window.py paste --window win1\window.json --take win1\takes\<chosen>.png --out full-fixed.png
+```
+
+- `crop` feathers the mask (48 px by default) along the window edges that lie inside the
+  image, and `paste` uses the same mask, so a take, and overlapping windows, blend
+  without a visible cut. `paste` never overwrites a file.
+- Judge takes on the `sheet`: each take is shown pasted into its surroundings with its
+  file name under it. A take that looks fine on its own can be wrong in place. Pick by
+  file name, not by position in a list.
+- `-NegativeAppend` keeps the preset's quality negative; `-Negative` replaces it, and
+  then it has to be pasted back by hand.
+
+What worked on an anime model (woomixAnima, ER-SDE preset) for sand, water and props:
+
+| Creativity | Result |
+|---|---|
+| 0.30-0.45 | keeps the guide's layout, fixes texture and edges; best for seams and shorelines |
+| 0.45-0.55 | turns a crude colour guide into believable material |
+| 0.65 and up, on an empty area | starts inventing figures and objects that were not asked for, negatives or not |
+
+- **Guides beat prompts.** At low creativity the model keeps what is in the init, so draw
+  the answer crudely first: flat material colour plus a little noise, a foam line where a
+  shore must be, the unwanted object painted out.
+- Paint out by copying material from elsewhere in the same image; a generic inpaint
+  smears neighbouring colours in. Blur a repeating pattern in the guide, or it survives
+  every take.
+- **Keep masks narrow.** A wide mask over hand-drawn texture lets the model smear the line
+  work and add things; mask only what must change, and keep line art out of the mask.
+- Generated areas come back cleaner and brighter than the original, which shows more
+  than any seam. Finish with a low-frequency colour blend across the old border, a pull
+  of each material's colour toward the original, the original's grain restored, then one
+  global finishing pass over the whole image.
+- Measure the original's geometry (horizon, shoreline, light direction) before
+  outpainting. Two sides outpainted separately can disagree, and fixing that afterwards
+  costs more than everything else.
 
 ## Limits
 

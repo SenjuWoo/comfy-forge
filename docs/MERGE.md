@@ -37,7 +37,7 @@ first one becomes the **anchor** for this set — see the lineage rule below:
 |---|---|---|
 | A versatility | `Versetility - Diving-Anima_v9.0.safetensors` | 0.85 |
 | B detail | `Details - Terra Rising Unity 3.0 - Turbo.safetensors` | 0.75 |
-| C composition | `Composition - hentai_studio_quality-000008.safetensors` | 0.60 |
+| C composition | `Composition - studio_quality-000008.safetensors` | 0.60 |
 | D consistency | `Consistensy - One obsession_animaV5turbo.safetensors` | 0.50 |
 
 ## Run it
@@ -47,7 +47,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 merge 
   -Base "C:\models\Versetility - Diving-Anima_v9.0.safetensors" `
   -Donors "C:\models\Versetility - Diving-Anima_v9.0.safetensors",
           "C:\models\Details - Terra Rising Unity 3.0 - Turbo.safetensors",
-          "C:\models\Composition - hentai_studio_quality-000008.safetensors",
+          "C:\models\Composition - studio_quality-000008.safetensors",
           "C:\models\Consistensy - One obsession_animaV5turbo.safetensors" `
   -Weights 0.85,0.75,0.60,0.50 -Scale 1.0 -AcceptFallbackAnchor
 ```
@@ -91,13 +91,13 @@ checks this and refuses rather than writing a broken file:
   base      Versetility - Diving-Anima_v9.0.safetensors  (685 tensors)
   donor     Versetility - Diving-Anima_v9.0.safetensors  weight 0.85
   donor     Details - Terra Rising Unity 3.0 - Turbo.safetensors  weight 0.75
-  donor     Composition - hentai_studio_quality-000008.safetensors  weight 0.6
+  donor     Composition - studio_quality-000008.safetensors  weight 0.6
   donor     Consistensy - One obsession_animaV5turbo.safetensors  weight 0.5
   method    task-arithmetic  scale 1  dtype same as base
   anchor    donor #1 also serves as the base: its task vector is zero, but its weight still counts in the denominator
   share      31.48%  Versetility - Diving-Anima_v9.0.safetensors
   share      27.78%  Details - Terra Rising Unity 3.0 - Turbo.safetensors
-  share      22.22%  Composition - hentai_studio_quality-000008.safetensors
+  share      22.22%  Composition - studio_quality-000008.safetensors
   share      18.52%  Consistensy - One obsession_animaV5turbo.safetensors
   ```
 

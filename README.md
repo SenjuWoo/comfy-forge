@@ -104,6 +104,7 @@ The other lanes are Python tools with `variants`, `check`, `build` and `generate
 | `TOOLS/game-ready.ps1 -Input model.glb` | a `.glb` you already have to a mesh under the triangle budget (AssetForge does the work) | [docs/GAME-READY.md](docs/GAME-READY.md) |
 | `TOOLS/music.py` | a song or instrumental from a style caption and optional lyrics | [docs/MUSIC.md](docs/MUSIC.md) |
 | `TOOLS/anima_dataset.py` | `inspect`, build, `validate` a LoRA training dataset | [docs/DATASET.md](docs/DATASET.md) |
+| `TOOLS/image_window.py` | repair or extend a large image window by window: `crop` (feathered mask), `sheet` (takes shown in place), `paste` | [docs/IMAGES.md](docs/IMAGES.md) |
 | `TOOLS/Install-3DModels.ps1`, `TOOLS/Install-MusicModels.ps1` | opt-in weight downloads; `-WhatIf` lists the exact files first | [docs/UPDATING.md](docs/UPDATING.md) |
 
 From PowerShell, `TOOLS\model3d.ps1`, `TOOLS\music.ps1` and `TOOLS\dataset.ps1` pass their arguments through untouched. Do not send those arguments through `image-stack.ps1`: PowerShell would bind `--out` and friends to its own parameters.
@@ -190,7 +191,7 @@ Existing tags are kept: nothing is replaced by a generated description. Only ima
 powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 merge `
   -Donors "Versetility - Diving-Anima_v9.0.safetensors",
           "Details - Terra Rising Unity 3.0 - Turbo.safetensors",
-          "Composition - hentai_studio_quality-000008.safetensors",
+          "Composition - studio_quality-000008.safetensors",
           "Consistensy - One obsession_animaV5turbo.safetensors" `
   -Weights 0.85,0.75,0.60,0.50 `
   -AcceptFallbackAnchor

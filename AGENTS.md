@@ -19,6 +19,7 @@ No server has to be running. `generate`, `model3d.py generate` and `music.py gen
 |---|---|---|
 | Image from text | `TOOLS\image-stack.ps1 generate -Prompt ... -Out DIR -Json` | `docs/IMAGES.md` |
 | Edit an image, inpaint, LoRA, transparent sprite, tileable texture, upscale | the same verb with `-InitImage`, `-Mask`, `-Lora`, `-Transparent`, `-Tileable`, `-Upscale`, `-Set` | `docs/IMAGES.md` |
+| Repair or extend a large image window by window | `python TOOLS/image_window.py crop\|sheet\|paste` around `generate -InitImage -Mask -NegativeAppend` | `docs/IMAGES.md` |
 | 3D model from a picture | `python TOOLS/model3d.py generate --image F --name N --out DIR --game-ready` | `docs/3D-MODELS.md` |
 | 3D model from text | `python TOOLS/model3d.py generate --prompt "..." --name N --out DIR --game-ready` | `docs/3D-MODELS.md` |
 | Character mesh from a turnaround | `python TOOLS/model3d.py generate --variant pixal3d-multi --image sheet.png` or `--views front,left,back,right` | `docs/3D-MODELS.md` |
