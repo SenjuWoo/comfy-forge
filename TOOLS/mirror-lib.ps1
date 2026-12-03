@@ -135,8 +135,18 @@ function Set-ModelMirror {
   # -Path is taken literally; -Value (the target) is resolved as a wildcard in
   # PowerShell 5.1, so it is escaped or `b[1].x` would link `b1.x`.
   $linkError = $null
-  try { New-Item -ItemType HardLink -Path $dst -Value ([WildcardPattern]::Escape($src)) -ErrorAction Stop | Out-Null }
-  catch { $linkError = $_.Exception.Message }
+  # PowerShell 7 takes -Value literally, so the escaped form names no file there.
+  # Each form is tried in the order that fits the host, and the result is judged by
+  # file identity below, never by the call returning.
+  $forms = @([WildcardPattern]::Escape($src), $src)
+  if ($PSVersionTable.PSVersion.Major -ge 6) { $forms = @($src, [WildcardPattern]::Escape($src)) }
+  foreach ($form in ($forms | Select-Object -Unique)) {
+    try { New-Item -ItemType HardLink -Path $dst -Value $form -ErrorAction Stop | Out-Null; $linkError = $null }
+    catch { $linkError = $_.Exception.Message }
+    if ((Test-Path -LiteralPath $dst) -and (Test-SameFile $src $dst)) { break }
+    # A link this call just made to some other file (a wildcard match) is ours to remove.
+    if (-not $linkError -and (Test-Path -LiteralPath $dst)) { Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue }
+  }
   if ((Test-Path -LiteralPath $dst) -and (Test-SameFile $src $dst)) {
     $msg = if ($asideName) { "hard link verified; earlier file kept as $asideName" } else { 'hard link verified' }
     return @{ Kind = 'linked'; Message = $msg }
