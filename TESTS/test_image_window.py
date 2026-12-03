@@ -96,6 +96,20 @@ def main():
                              os.path.join(tmp, "*take.png"), "--out", os.path.join(tmp, "sheet.png"))
         check(code == 0 and res and len(res["takes"]) == 2, "--takes expands a pattern itself (PowerShell does not)", out)
 
+        bracket = os.path.join(tmp, "b[1].png")
+        Image.new("RGB", (256, 256), (9, 9, 9)).save(bracket)
+        code, res, out = run("sheet", "--window", os.path.join(win, "window.json"), "--takes", bracket,
+                             "--out", os.path.join(tmp, "sheet.png"))
+        check(code == 0 and res and len(res["takes"]) == 1, "a take whose name holds [ ] is taken as named", out)
+
+        import shutil
+        moved = os.path.join(tmp, "moved window")
+        shutil.copytree(win, moved)
+        shutil.rmtree(win)
+        code, res, out = run("paste", "--window", os.path.join(moved, "window.json"), "--take", take,
+                             "--out", os.path.join(tmp, "after-move.png"))
+        check(code == 0 and res, "a moved window folder still pastes (mask found next to window.json)", out)
+
         code, _, out = run("crop", "--image", full, "--box", "900,100,256,256", "--out", os.path.join(tmp, "bad"))
         check(code == 2 and "past the image" in out, "a box past the image is refused (exit 2)", out)
         code, _, out = run("crop", "--image", full, "--box", "1,2,3", "--out", os.path.join(tmp, "bad"))

@@ -117,6 +117,12 @@ def load_window(path):
         raise UsageError(f"--window not found: {path}")
     with open(path, encoding="utf-8") as fh:
         rec = json.load(fh)
+    # A window folder that was moved or copied still works: its mask.png and init.png
+    # sit next to window.json, whatever absolute path the record kept.
+    here = os.path.dirname(os.path.abspath(path))
+    for key in ("mask", "init"):
+        if rec.get(key) and not os.path.isfile(rec[key]) and os.path.isfile(os.path.join(here, os.path.basename(rec[key]))):
+            rec[key] = os.path.join(here, os.path.basename(rec[key]))
     return rec
 
 
@@ -153,7 +159,8 @@ def cmd_sheet(args):
     # PowerShell hands a pattern like takes\*.png to a native program unexpanded.
     takes = []
     for t in args.takes:
-        for hit in (sorted(glob.glob(t)) if any(ch in t for ch in "*?[") else [t]):
+        # A file that exists is taken as named, even when its name holds [ ] * ?.
+        for hit in ([t] if os.path.isfile(t) or not any(ch in t for ch in "*?[") else sorted(glob.glob(t))):
             if os.path.isfile(hit) and not hit.lower().endswith(".json") and hit not in takes:
                 takes.append(hit)
     if not takes:

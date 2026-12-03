@@ -40,6 +40,10 @@ first one becomes the **anchor** for this set — see the lineage rule below:
 | C composition | `Composition - studio_quality-000008.safetensors` | 0.60 |
 | D consistency | `Consistensy - One obsession_animaV5turbo.safetensors` | 0.50 |
 
+These are example donors; use your own. `workflows/anima-4way-merge.json` names the exact
+files it was built with, so point its four model loaders at your checkpoints after
+opening it.
+
 ## Run it
 
 ```powershell
