@@ -7,13 +7,18 @@ on:
   workflow_dispatch:
 
 # Read-only token: the jobs only check out code and query public GitHub APIs
-# (the lock validator). Fixes code-scanning actions/missing-workflow-permissions.
+# (the lock validator).
 permissions:
   contents: read
 
+# Every job runs the one gate, TOOLS/preflight.ps1: the list of checks lives there
+# and nowhere else. A runner has no backend and no models, so checks that need one
+# report UNVERIFIED and -AllowUnverified lets that through; a failure never passes.
 jobs:
+  # Required by branch protection under this exact name.
   test:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -22,127 +27,44 @@ jobs:
           python-version: "3.13"
 
       # CPU torch only: the merge tests run on tiny tensors.
-      - name: Install merge dependencies
+      - name: Install test dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install safetensors numpy pillow
+          python -m pip install --quiet --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install --quiet --disable-pip-version-check safetensors numpy pillow
 
-      - name: PowerShell parse gate
+      - name: Gate (Windows PowerShell 5.1)
         shell: powershell
-        run: ./TESTS/Test-PsSyntax.ps1
-
-      - name: Installer gate (no downloads)
-        shell: powershell
-        run: ./TESTS/Test-AnimaInstall.ps1
-
-      - name: CLI surface (verbs, call graph, error paths)
-        shell: powershell
-        run: ./TESTS/Test-CliSurface.ps1
-
-      - name: MCP config write keeps the rest of the file
-        run: python TESTS/test_mcp_config.py
-
-      - name: Weight installers (root discovery, missing drive, dry run)
-        run: python TESTS/test_installers.py
-
-      - name: Merge math
-        run: python TESTS/test_merge.py
-
-      - name: Merge artifacts (ownership, cleanup, failed copy)
-        run: python TESTS/test_merge_artifacts.py
-
-      - name: Model install safety (ownership, crash recovery, real HTTP resume)
-        shell: powershell
-        run: ./TESTS/Test-ModelInstall.ps1
-
-      - name: Node pack state and clone recovery
-        shell: powershell
-        run: ./TESTS/Test-NodePackState.ps1
-
-      - name: Node packs must not call removed ComfyUI APIs
-        run: python TESTS/test_nodepack_compat.py
-
-      - name: Shipped workflow converts to an executable graph
-        run: python TESTS/test_workflow_convert.py
-
-      - name: 3D generation lock
-        run: python TESTS/test_3d_generation.py
-
-      - name: 3D tool (templates to API graphs, lock, installer, stub backend)
-        run: python TESTS/test_model3d.py
-
-      - name: generate, start, stop, capabilities (stub backend, real processes)
-        run: python TESTS/test_generate.py
-
-      - name: Image window helper (crop, feathered mask, paste, contact sheet)
-        run: python TESTS/test_image_window.py
-
-      - name: Music (ACE-Step 1.5) generator vs templates vs installer, stub backend
-        run: python TESTS/test_music.py
-
-      - name: Music installer (stuck-connection reconnect, resume, size check)
-        run: python TESTS/test_music_install.py
-
-      - name: Dataset captions (no tagger weights needed)
-        run: python TESTS/test_dataset_prep.py
-
-      - name: Dataset pipeline (inspect, filters, archive layout, validate, launcher)
-        run: python TESTS/test_dataset_pipeline.py
-
-      - name: Dataset regressions (exclude, UTF-16 captions, stale pairs)
-        run: python TESTS/test_dataset_regressions.py
-
-      - name: Release identity (VERSION, changelog, STATE)
-        shell: powershell
-        run: ./TESTS/Test-Release.ps1
-
-      - name: Dependency resolver self-test
-        run: python TOOLS/check_deps.py --self-test
-
-      - name: PowerShell 5.1 runtime tests
-        shell: powershell
-        run: |
-          ./TESTS/Test-Mirror.ps1
-          ./TESTS/Test-Version.ps1
-
-      - name: Mirror safety (link identity, collisions, cross-volume)
-        shell: pwsh
-        run: ./TESTS/Test-Mirror.ps1
-
-      - name: Workflow structure and lineage
-        shell: pwsh
-        run: |
-          python TESTS/validate_workflows.py
-          $code = $LASTEXITCODE
-          if ($code -eq 3) { Write-Host "::warning::workflow topology UNVERIFIED on this runner"; exit 0 }
-          if ($code -ne 0) { exit $code }
-
-      - name: Workflow lineage gate self-test (synthetic)
-        run: python TESTS/validate_workflows.py --self-test
-
-      - name: Lock validator self-test (mock responses)
-        run: python TOOLS/validate-lock.py --self-test
-
-      - name: Dependency lock (pins must resolve upstream)
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          python TOOLS/validate-lock.py
-          $code = $LASTEXITCODE
-          if ($code -eq 3) { Write-Host "::warning::lock pins UNVERIFIED (no network)"; exit 0 }
-          if ($code -ne 0) { exit $code }
+          COMFY_PYTHON: python
+        run: ./TOOLS/preflight.ps1 -AllowUnverified
 
-      - name: Version consistency
+      # The suites that also have to hold on PowerShell 7.
+      - name: PowerShell 7 suites
         shell: pwsh
-        run: ./TESTS/Test-Version.ps1
+        env:
+          COMFY_PYTHON: python
+        run: ./TOOLS/preflight.ps1 -Only 'Test-Release|Test-Mirror|Test-ModelInstall|Test-NodePackState|Test-Version'
 
-      - name: MCP integration
-        shell: pwsh
-        timeout-minutes: 6
+  # The interpreter people run today. Same gate.
+  test-python-314:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install test dependencies
         run: |
-          python TESTS/test_mcp_handshake.py
-          $code = $LASTEXITCODE
-          if ($code -eq 3) { Write-Host "::warning::MCP real operation UNVERIFIED (no backend)"; exit 0 }
-          if ($code -ne 0) { exit $code }
+          python -m pip install --quiet --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install --quiet --disable-pip-version-check safetensors numpy pillow
+
+      - name: Gate (Windows PowerShell 5.1)
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMFY_PYTHON: python
+        run: ./TOOLS/preflight.ps1 -AllowUnverified

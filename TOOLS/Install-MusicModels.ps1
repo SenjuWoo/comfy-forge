@@ -6,16 +6,30 @@
 #   powershell -ExecutionPolicy Bypass -File TOOLS/Install-MusicModels.ps1 -Set turbo        # split files, 0.6B + 1.7B encoders
 #   powershell -ExecutionPolicy Bypass -File TOOLS/Install-MusicModels.ps1 -Set xl-sft       # best quality, needs the 4B encoder
 #
-# Source: Hugging Face Comfy-Org/ace_step_1.5_ComfyUI_files (apache-2.0 per the
-# model card). Every file is checked against its published byte size before it is
-# moved into place; a short file is deleted and the run fails. Upstream publishes
-# no checksums, so a size match proves the download finished, not that the bytes
-# are the author's. Downloads use curl with -C -, so a partial file resumes.
+# Source: Hugging Face Comfy-Org/ACE-Step-1.5 (apache-2.0 per the model card; the
+# repo was called ace_step_1.5_ComfyUI_files, and the old name still redirects).
+# The default -BaseUrl is pinned to one commit (resolve/<commit>, not the moving
+# resolve/main). Every file carries the byte count and SHA-256 Hugging Face
+# publishes for it (the LFS object id). A download is staged beside the
+# destination, checked against both, and only then moved into place; a file that
+# does not verify is never published. The shared transaction (model-install-lib.ps1)
+# resumes a partial download, drops a partial the server cannot resume (curl exit
+# 33) and starts from zero once, and keeps any file it replaces as
+# <name>.replaced-<time>.
+#
+# A file already present at the published size is kept as it is ("have", not
+# re-hashed: hashing 50 GB on every run is the cost this avoids). -Force runs a
+# present file through the transaction: it is hashed, left alone when it
+# verifies, and replaced by a verified download when it does not.
 #
 # A CDN connection can get stuck far below the line speed. One that stays under
 # -MinSpeedMB (default 5) for -SlowSeconds (default 30) is dropped and the download
 # resumes on a new connection, up to -Reconnects (default 5) times; the last try has
 # no floor, so a slow line still finishes. -MinSpeedMB 0 turns this off.
+#
+# COMFY_FORGE_WEIGHTS_OVERRIDE may name a JSON list of {rel, path, bytes, sha256}
+# rows that replace the built-in rows with the same rel (a mirror that serves
+# other files, and the tests). The hash check still applies to what is served.
 #
 # Sets (cumulative files are shared, never downloaded twice):
 #   aio       checkpoints/ace_step_1.5_turbo_aio.safetensors
@@ -42,24 +56,25 @@ param(
     # How long a connection may stay under -MinSpeedMB before it is dropped.
     [int]$SlowSeconds = 30,
     # Download source; a mirror with the same layout works. Tests point it at a local stub.
-    [string]$BaseUrl = 'https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main'
+    # Pinned: Comfy-Org/ACE-Step-1.5 at commit 371bb16 (read from the Hugging Face API, 2026-12-03).
+    [string]$BaseUrl = 'https://huggingface.co/Comfy-Org/ACE-Step-1.5/resolve/371bb1680f8c88d8c1083f6ffb6330d3d55bff76'
 )
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $HF = $BaseUrl.TrimEnd('/')
-# name = destination under models/ ; value = repo path and published size in bytes
+# name = destination under models/ ; value = repo path, published size in bytes and SHA-256
 $catalog = [ordered]@{
-    'aio.ckpt'      = @{ Rel = 'checkpoints\ace_step_1.5_turbo_aio.safetensors';           Repo = 'checkpoints/ace_step_1.5_turbo_aio.safetensors';                       Bytes = 10025478736 }
-    'unet.turbo'    = @{ Rel = 'diffusion_models\acestep_v1.5_turbo.safetensors';          Repo = 'split_files/diffusion_models/acestep_v1.5_turbo.safetensors';          Bytes = 4787825604 }
-    'unet.xlturbo'  = @{ Rel = 'diffusion_models\acestep_v1.5_xl_turbo_bf16.safetensors';  Repo = 'split_files/diffusion_models/acestep_v1.5_xl_turbo_bf16.safetensors';  Bytes = 9974719892 }
-    'unet.xlsft'    = @{ Rel = 'diffusion_models\acestep_v1.5_xl_sft_bf16.safetensors';    Repo = 'split_files/diffusion_models/acestep_v1.5_xl_sft_bf16.safetensors';    Bytes = 9974719930 }
-    'unet.xlbase'   = @{ Rel = 'diffusion_models\acestep_v1.5_xl_base_bf16.safetensors';   Repo = 'split_files/diffusion_models/acestep_v1.5_xl_base_bf16.safetensors';   Bytes = 9974719930 }
-    'clip.06'       = @{ Rel = 'text_encoders\qwen_0.6b_ace15.safetensors';                Repo = 'split_files/text_encoders/qwen_0.6b_ace15.safetensors';                Bytes = 1191588248 }
-    'clip.17'       = @{ Rel = 'text_encoders\qwen_1.7b_ace15.safetensors';                Repo = 'split_files/text_encoders/qwen_1.7b_ace15.safetensors';                Bytes = 3708523360 }
-    'clip.4b'       = @{ Rel = 'text_encoders\qwen_4b_ace15.safetensors';                  Repo = 'split_files/text_encoders/qwen_4b_ace15.safetensors';                  Bytes = 8379154232 }
-    'vae'           = @{ Rel = 'vae\ace_1.5_vae.safetensors';                              Repo = 'split_files/vae/ace_1.5_vae.safetensors';                              Bytes = 337431732 }
+    'aio.ckpt'      = @{ Rel = 'checkpoints\ace_step_1.5_turbo_aio.safetensors';           Repo = 'checkpoints/ace_step_1.5_turbo_aio.safetensors';                       Bytes = 10025478736; Sha256 = '67b0f43aa5c51c840bd0228e6a935d8ff416ec87e5df2fc0637da17a561252bc' }
+    'unet.turbo'    = @{ Rel = 'diffusion_models\acestep_v1.5_turbo.safetensors';          Repo = 'split_files/diffusion_models/acestep_v1.5_turbo.safetensors';          Bytes = 4787825604; Sha256 = '3f6e0797fad420a39bd33979eb6e840e30989e34a3794e843d23b60ec6e422d7' }
+    'unet.xlturbo'  = @{ Rel = 'diffusion_models\acestep_v1.5_xl_turbo_bf16.safetensors';  Repo = 'split_files/diffusion_models/acestep_v1.5_xl_turbo_bf16.safetensors';  Bytes = 9974719892; Sha256 = '86a1afb0a1f711f0e3304ff65d874df3ae6783db683dcf982513fb9b6d14ae71' }
+    'unet.xlsft'    = @{ Rel = 'diffusion_models\acestep_v1.5_xl_sft_bf16.safetensors';    Repo = 'split_files/diffusion_models/acestep_v1.5_xl_sft_bf16.safetensors';    Bytes = 9974719930; Sha256 = '3c05ae268353b3540fb1fd7db4fd77ffbda9802ec641b624e15648e030ecf3ce' }
+    'unet.xlbase'   = @{ Rel = 'diffusion_models\acestep_v1.5_xl_base_bf16.safetensors';   Repo = 'split_files/diffusion_models/acestep_v1.5_xl_base_bf16.safetensors';   Bytes = 9974719930; Sha256 = '56bf816fc9a69a5f45635e867b2ad742e1e648eb51fadb7d124cb8332d2e0940' }
+    'clip.06'       = @{ Rel = 'text_encoders\qwen_0.6b_ace15.safetensors';                Repo = 'split_files/text_encoders/qwen_0.6b_ace15.safetensors';                Bytes = 1191588248; Sha256 = 'fd4590c82153b8ddb67e15a2e7aaa8afa8b83a858c8a9b82a4831063156aa7a7' }
+    'clip.17'       = @{ Rel = 'text_encoders\qwen_1.7b_ace15.safetensors';                Repo = 'split_files/text_encoders/qwen_1.7b_ace15.safetensors';                Bytes = 3708523360; Sha256 = 'ed63e9247d1f55f3ace04fa11e95b085fc82d459c82c5626f0b2e37b91ebd710' }
+    'clip.4b'       = @{ Rel = 'text_encoders\qwen_4b_ace15.safetensors';                  Repo = 'split_files/text_encoders/qwen_4b_ace15.safetensors';                  Bytes = 8379154232; Sha256 = 'ffe5ffb855086c2ab55e467e9859fb01894781020a0376484dd19de166b79873' }
+    'vae'           = @{ Rel = 'vae\ace_1.5_vae.safetensors';                              Repo = 'split_files/vae/ace_1.5_vae.safetensors';                              Bytes = 337431732; Sha256 = '6de92e3a862acd287e08b024ac90f0783a8635451b728721a33ff03565bcb2bb' }
 }
 $sets = @{
     'aio'      = @('aio.ckpt')
@@ -73,9 +88,15 @@ $sets = @{
 $wanted = @($sets[$Set] | Select-Object -Unique)
 
 . (Join-Path $PSScriptRoot 'comfy-root-lib.ps1')
+. (Join-Path $PSScriptRoot 'model-install-lib.ps1')
+
+try { $override = Get-WeightOverride } catch {
+    Write-Host ('error  ' + $_.Exception.Message) -ForegroundColor Red
+    exit 1
+}
 
 $total = 0L
-foreach ($k in $wanted) { $total += $catalog[$k].Bytes }
+foreach ($k in $wanted) { $total += (Resolve-WeightRow $catalog[$k] $override).Bytes }
 
 $root = Resolve-ComfyModelsRoot $ComfyRoot $SwarmRoot
 if (-not $root) {
@@ -89,8 +110,8 @@ Write-Host ''
 
 $missing = 0
 foreach ($k in $wanted) {
-    $item = $catalog[$k]
-    $dest = Join-Path $root (Join-Path 'models' $item.Rel)
+    $item = Resolve-WeightRow $catalog[$k] $override
+    $dest = [IO.Path]::Combine($root, 'models', $item.Rel)
     if ((Test-Path -LiteralPath $dest) -and -not $Force) {
         $have = (Get-Item -LiteralPath $dest).Length
         if ($have -eq $item.Bytes) { Write-Host ("have  {0}" -f $item.Rel); continue }
@@ -101,55 +122,25 @@ foreach ($k in $wanted) {
     }
     if ($WhatIf) { Write-Host ("would get {0} ({1:n2} GB)" -f $item.Rel, ($item.Bytes / 1GB)); continue }
 
-    New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
-    $tmp = "$dest.part"
     Write-Host ("get   {0} ({1:n2} GB)" -f $item.Rel, ($item.Bytes / 1GB))
     # A CDN connection can settle at a small fraction of the line speed and stay
     # there for the whole file (seen: 1.9 MB/s on a link a fresh connection ran at
-    # 64 MB/s). Drop a connection that stays under -MinSpeedMB for -SlowSeconds and resume on
-    # a new one. The last attempt has no floor, so a genuinely slow line still finishes.
-    #
-    # Retries live here, not in curl's --retry: curl's own retry restarts the file at
-    # byte 0 (measured with a stub server), throwing away what was downloaded. A new
-    # curl with -C - recomputes the offset from the .part file every time.
-    $slowLeft = $Reconnects
-    $netLeft = 3
-    $code = 1
-    while ($true) {
-        if ((Test-Path -LiteralPath $tmp) -and (Get-Item -LiteralPath $tmp).Length -eq $item.Bytes) { $code = 0; break }
-        $floor = @()
-        if ($slowLeft -gt 0 -and $MinSpeedMB -gt 0) { $floor = @('--speed-limit', [string]([int]($MinSpeedMB * 1MB)), '--speed-time', [string]$SlowSeconds) }
-        & curl.exe -L -C - --fail @floor -o $tmp "$HF/$($item.Repo)"
-        $code = $LASTEXITCODE
-        if ($code -eq 0) { break }
-        if ($code -eq 28 -and $floor.Count) {
-            # The speed floor tripped: drop this connection and resume on a new one.
-            $slowLeft--
-            Write-Host ("      slow connection (under {0} MB/s for {1} s), reconnecting; {2} left" -f $MinSpeedMB, $SlowSeconds, $slowLeft)
-            continue
+    # 64 MB/s). The transaction drops a connection that stays under -MinSpeedMB for
+    # -SlowSeconds and resumes on a new one; its own retries resume from the staged
+    # partial, where curl's --retry would restart the file at byte 0 (measured with
+    # a stub server).
+    $r = Install-ModelFile -Destination $dest -Url ($HF + '/' + $item.Path) `
+        -ExpectedBytes $item.Bytes -ExpectedSha256 $item.Sha256 `
+        -MinSpeedMB $MinSpeedMB -SlowSeconds $SlowSeconds -Reconnects $Reconnects -ShowProgress `
+        -AdoptPartial ($dest + '.part') -Log { param($m) Write-Host ('      ' + $m) }
+    switch ($r.State) {
+        'installed' { Write-Host ("  ok  {0:n0} bytes, SHA-256 verified" -f $item.Bytes) }
+        'unchanged' { Write-Host ("have  {0} (already verified by SHA-256)" -f $item.Rel) }
+        default {
+            Write-Host ("error  {0}: {1} - re-run to resume" -f $item.Rel, $r.Message) -ForegroundColor Red
+            exit 1
         }
-        # Network hiccups (resolve, connect, TLS, reset, empty reply): wait and resume.
-        if (@(6, 7, 18, 28, 35, 52, 55, 56, 92) -contains $code -and $netLeft -gt 0) {
-            $netLeft--
-            Write-Host ("      network error (curl exit {0}), resuming in 5 s; {1} left" -f $code, $netLeft)
-            Start-Sleep -Seconds 5
-            continue
-        }
-        break   # an HTTP error (22) or anything else is a real failure
     }
-    if ($code -ne 0) { throw "download failed for $($item.Rel) (exit $code) - re-run to resume" }
-    $got = (Get-Item -LiteralPath $tmp).Length
-    if ($got -ne $item.Bytes) {
-        Remove-Item -LiteralPath $tmp -Force
-        throw "$($item.Rel): got $got bytes, expected $($item.Bytes); the partial file was removed - re-run"
-    }
-    if (Test-Path -LiteralPath $dest) {
-        $backup = "$dest.replaced-$(Get-Date -Format yyyyMMddHHmmss)"
-        Move-Item -LiteralPath $dest -Destination $backup
-        Write-Host "      kept the previous file as $backup"
-    }
-    Move-Item -LiteralPath $tmp -Destination $dest
-    Write-Host ("  ok  {0:n0} bytes" -f $got)
 }
 
 Write-Host ''

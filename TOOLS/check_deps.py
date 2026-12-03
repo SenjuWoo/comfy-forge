@@ -106,14 +106,19 @@ def self_test():
     rather than silently dropped.
     """
     import tempfile
-    ok = True
 
     def write(path, lines):
         with open(path, "w", encoding="utf-8") as f:
             for line in lines:
                 f.write(line + "\n")
 
-    tmp = tempfile.mkdtemp(prefix="deps-selftest-")
+    # The context manager removes the fixture folder even when a check fails.
+    with tempfile.TemporaryDirectory(prefix="deps-selftest-") as tmp:
+        return _self_test_in(tmp, write)
+
+
+def _self_test_in(tmp, write):
+    ok = True
     pack_a = os.path.join(tmp, "pack-a")
     os.makedirs(pack_a)
     write(os.path.join(pack_a, "requirements.txt"),

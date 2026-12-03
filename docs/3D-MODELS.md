@@ -106,12 +106,27 @@ powershell -ExecutionPolicy Bypass -File TOOLS\Install-3DModels.ps1 -Set all -Wh
 powershell -ExecutionPolicy Bypass -File TOOLS\Install-3DModels.ps1 -Set pixal3d
 ```
 
-`-Set` accepts `idol`, `pixal3d`, `trellis2` or `all`. Files land in the `models` folder
-of your ComfyUI (discovered automatically; pass `-ComfyRoot` to override). Downloads are
-resumed with `curl -C -`; a completed file is never re-fetched. Nothing is downloaded
-here — `-WhatIf` only lists. No hashes are published upstream for these files, so the
-script verifies by download completing cleanly, not by checksum; if a file is corrupt,
-delete it and re-run.
+`-Set` accepts `idol`, `pixal3d`, `trellis2` or `all` (the default, `idol` + `pixal3d`).
+A run without `-WhatIf` downloads the set; `-WhatIf` only lists. Files land in the
+`models` folder of your ComfyUI (discovered automatically: the SwarmUI in comfy-forge's
+install record, `SWARMUI_ROOT`, `COMFYUI_ROOT`, then the usual folders; `-ComfyRoot` or
+`-SwarmRoot` overrides).
+
+Every file is pinned to a Hugging Face commit (`resolve/<commit>`, not `resolve/main`)
+with the byte count and SHA-256 Hugging Face publishes for it. A download is staged
+beside the destination, checked against both, and only then moved into place; a file
+that does not verify is never published and the run exits 1. An interrupted download
+resumes on the next run; a partial the server cannot resume (curl exit 33) is dropped
+once and fetched from zero. A connection that stays under 5 MB/s for 30 s is dropped
+and resumed on a new one (`-MinSpeedMB`, `-SlowSeconds`, `-Reconnects`, as in the music
+installer).
+
+A file already present at the published size is kept without re-hashing ("have"); one
+with another size is left alone with a warning (exit 1). `-Force` hashes a present
+file, keeps it when it verifies, and otherwise replaces it with a verified download,
+keeping the old one as `<name>.replaced-<date>-<id>`. `COMFY_FORGE_WEIGHTS_OVERRIDE`
+can name a JSON list of `{rel, path, bytes, sha256}` rows that replace built-in rows
+(a mirror with other files, or a test stub); the hash check applies to what is served.
 
 ## Where things land
 

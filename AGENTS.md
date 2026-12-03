@@ -5,10 +5,11 @@ comfy-forge is the generative lane for an agent that can only write text and cod
 ## Cold start
 
 ```text
-powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 capabilities   one JSON object: every lane, ready or not, the command for each
-powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 doctor         health-check alias for capabilities: same JSON, always exits 0 (an internal failure is an "error" field)
-powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 status         the same for a person
-powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 --help         every verb and option
+powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 doctor                 one JSON object: every lane (ready or not, its command, its guide) and `health` - ok, and each problem by cause (toolchain, discovery, payload) with its fix. Always exits 0
+powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 route -Prompt "..."    which lane and command fit a request, as JSON
+powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 capabilities           the same JSON as doctor
+powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 status                 the same for a person
+powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 --help                 every verb and option
 ```
 
 No server has to be running. `generate`, `model3d.py generate` and `music.py generate` start SwarmUI headless (no window, no browser) when nothing answers, and leave it running for the next job. `image-stack.ps1 stop` ends a backend this tool started and never one a person started. `-NoStart` / `--no-start` turn the automatic start off.
@@ -34,11 +35,13 @@ No server has to be running. `generate`, `model3d.py generate` and `music.py gen
 
 ## Reading results
 
-Every generating command ends with one JSON line and writes a `.json` sidecar beside each file it saves.
+Every generating command ends with one JSON line and writes a `.json` sidecar beside each file it saves. Read the last line of stdout; stderr is empty unless the command failed.
 
 - `generate -Json`: `files`, `seed`, `seeds`, `model`, `preset`, `width`, `height`.
-- `model3d.py generate`: `model` (the `.glb`), `splat`, `files`, `triangles`, `game_ready`, `game_ready_triangles`, `game_ready_error`, `image`.
-- `music.py generate`: `files`, `seeds`, `takes`.
+- `model3d.py generate`: `ok`, `model` (the `.glb`), `splat`, `files`, `triangles`, `game_ready`, `game_ready_triangles`, `game_ready_error`, `image`, `warnings`.
+- `music.py generate`: `ok`, `files`, `seeds`, `takes`, `warnings`.
+- A failure ends with `{"ok": false, "error": {"message", "example"}}` (`-Json` / `--json` runs, and every `music.py` / `model3d.py generate`), after a line that names the fault and one command that works. `files` lists what was already written.
+- `presets -Json`, `mcp -Json`, `start -Json`, `stop -Json`, `merge -Json`, `music.py check --json`, `model3d.py check --json` are JSON too.
 
 Exit codes: `image-stack.ps1` 0 done, 1 refused or failed. `model3d.py` and `music.py` 0 done, 1 failed, 2 bad arguments, 3 no backend. `model3d.py --game-ready` exits 1 when only the game-ready step failed; the closing line still names the model that was made.
 
@@ -93,7 +96,7 @@ Call the Python tool directly, or `TOOLS\dataset.ps1` from PowerShell. Do not ro
 - Version: `VERSION`. The top `CHANGELOG.md` heading, `STATE.md` and the release tag must match exactly (`TESTS/Test-Release.ps1`).
 - Node-pack pins: `config/dependencies.lock.json` (`TOOLS/validate-lock.py`).
 - 3D generation settings: `presets/3d/generation.json`; the templates beside it are what runs.
-- Progress, evidence and what is unverified: `STATE.md`. Open defects reported by other tools: `FIELD-REPORTS.md` (local, when present).
+- Progress, evidence and what is unverified: `STATE.md`. Reports from other tools: `lessons/` (local inbox; an older `FIELD-REPORTS.md` when present).
 
 ## Boundaries
 
@@ -104,16 +107,14 @@ Call the Python tool directly, or `TOOLS\dataset.ps1` from PowerShell. Do not ro
 
 ## Tests
 
-`TOOLS/preflight.ps1` runs every local check. These need only Python (and Pillow for the dataset suites):
-
 ```text
-python TESTS/test_generate.py         # start/stop/generate/capabilities against a stand-in backend
-python TESTS/test_model3d.py          # templates to API graphs, lock, installer, CLI, glTF repair
-python TESTS/test_dataset_prep.py
-python TESTS/test_dataset_pipeline.py
-python TESTS/test_dataset_regressions.py
-python TESTS/test_mcp_config.py       # mcp -Write keeps the rest of an agent config
-python TESTS/test_installers.py       # weight installers: root discovery, missing drive
-python TESTS/test_music.py            # templates vs generator vs installer, stub backend
-python TESTS/integration_music.py     # needs a backend and the weights; exit 3 = unverified
+powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Quick        fast loop (about 15 s), never a release verdict
+powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Only music   the checks whose name or file matches
+powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Json         every check (about 1 min); ends with `failures`: check, file, cause
 ```
+
+The list of checks is the table in `TOOLS/preflight.ps1`; CI runs the same script. A check that cannot run here (no backend, no network) is UNVERIFIED, which blocks a release and is not a pass. A new suite goes into that table (`TESTS/test_repo_contract.py` fails when one is left out). `python TESTS/integration_music.py` and `integration_live.py` need a backend and the weights; exit 3 = unverified.
+
+## Continuing
+
+`STATE.md` has the next action, `PLAN.md` the open rows with their verify commands, `DECISIONS.md` why things are the way they are. Lessons left by other sessions land in `lessons/`: read them first, fold in what holds, delete the file. Release: `docs/MAINTAINERS.md`.

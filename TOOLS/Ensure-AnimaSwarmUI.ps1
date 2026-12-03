@@ -7,18 +7,50 @@
   downloads the pinned Anima model files from anima-manifest.json into each
   frontend's model tree.
 
-  Files already present with a matching SHA-256 are never re-downloaded, whatever
-  their filename or subfolder, so a re-run costs nothing. The manifest's aliases
-  (for example qwen_3_600m.safetensors for qwen_3_06b_base.safetensors) count as
-  the same bytes.
+  A file already present with a matching SHA-256 is never re-downloaded, so a
+  re-run costs nothing. "Present" means a file in the role's model folder, or a
+  subfolder up to three levels below it, whose name is the manifest filename or
+  one of its aliases (for example qwen_3_600m.safetensors for
+  qwen_3_06b_base.safetensors) and whose size matches. A copy under another name
+  is not recognised.
 
   Also copies the SwarmUI presets next to the install for import, and writes an
-  installed-state record under %LOCALAPPDATA%\comfy-kit (-StateDir or
-  COMFY_FORGE_STATE_DIR moves it; an older record under
-  %LOCALAPPDATA%\Ultimate-AI-Starter-Bundle keeps being used where it exists).
+  installed-state record into the comfy-forge state folder: %LOCALAPPDATA%\comfy-kit,
+  or %USERPROFILE%\.comfy-kit under a packaged (MSIX) host or where that folder
+  already exists (-StateDir or COMFY_FORGE_STATE_DIR moves it; an older record
+  under %LOCALAPPDATA%\Ultimate-AI-Starter-Bundle keeps being used where it exists).
 
   A quiet no-op when neither frontend is found, so it is safe to run from
   Ensure-Tools on machines that do not use a image front end.
+.PARAMETER CheckOnly
+  Report what would be downloaded; download nothing and write no state.
+.PARAMETER IncludeOptional
+  Also install the files the manifest marks optional.
+.PARAMETER Offline
+  Never download. Present files are still verified and the state is recorded;
+  a missing file is reported as not downloaded, which is not a failure.
+.PARAMETER Force
+  Skip the "already present" search and run every file through the install
+  transaction: a destination that already verifies is left alone (reported as
+  already present), one that differs is kept as <name>.replaced-<time> and
+  replaced by the verified download.
+.PARAMETER SwarmUIRoot
+  Use this SwarmUI install. It must hold SwarmUI.sln, Data\Backends.fds and
+  Models; a folder without them is an error, never a silent fallback.
+.PARAMETER ComfyUIRoot
+  Use this standalone ComfyUI install. It must hold main.py, comfy\samplers.py
+  and models; a folder without them is an error.
+.PARAMETER SearchRoot
+  Extra folders to look in (the folder itself and its subfolders named SwarmUI or
+  ComfyUI, two levels deep). Never a drive-wide scan.
+.PARAMETER Refresh
+  Ignore the frontends recorded by the last run and search again.
+.PARAMETER NoKnownRoots
+  Skip the usual install folders (home, Desktop, Downloads, C:\ and D:\ AI
+  folders) and search only -SearchRoot plus a SWARMUI_ROOT / COMFYUI_ROOT that
+  passes the marker test.
+.PARAMETER StateDir
+  Where the run record lives (default: the comfy-forge state folder above).
 #>
 [CmdletBinding()]
 param(
@@ -55,13 +87,15 @@ if (Test-Path -LiteralPath $common) {
     # The override image-stack.ps1 and the weight installers honour too: `install`
     # runs this script without -StateDir, so it has to read the variable itself.
     if ($env:COMFY_FORGE_STATE_DIR) { return $env:COMFY_FORGE_STATE_DIR }
-    $base = $env:LOCALAPPDATA; if (-not $base) { $base = $env:TEMP }
-    # comfy-forge owns its own state. An existing record from the old bundle path
-    # keeps being read there, so upgrades do not lose the model/download state.
-    $own = Join-Path $base 'comfy-kit'
-    $legacy = Join-Path $base 'Ultimate-AI-Starter-Bundle'
-    if (-not (Test-Path -LiteralPath (Join-Path $own 'anima-swarmui.json')) -and
-        (Test-Path -LiteralPath (Join-Path $legacy 'anima-swarmui.json'))) { return $legacy }
+    # comfy-forge owns its own state; the folder comes from the one resolver in
+    # comfy-root-lib.ps1. An existing record from the old bundle path keeps being
+    # read there, so upgrades do not lose the model/download state.
+    $own = Get-ComfyForgeStateRoot
+    if ($env:LOCALAPPDATA) {
+      $legacy = [IO.Path]::Combine($env:LOCALAPPDATA, 'Ultimate-AI-Starter-Bundle')
+      if (-not (Test-Path -LiteralPath ([IO.Path]::Combine($own, 'anima-swarmui.json'))) -and
+          (Test-Path -LiteralPath ([IO.Path]::Combine($legacy, 'anima-swarmui.json')))) { return $legacy }
+    }
     return $own
   }
   function Get-UabsPackRoot {
@@ -86,8 +120,10 @@ if (Test-Path -LiteralPath $common) {
 }
 
 # Model installation transaction: shared with TESTS/Test-ModelInstall.ps1 so the
-# tests exercise this code rather than a copy of it.
+# tests exercise this code rather than a copy of it. The state folder resolver
+# (Get-ComfyForgeStateRoot) is shared with every other comfy-forge script.
 . (Join-Path $PSScriptRoot 'model-install-lib.ps1')
+. (Join-Path $PSScriptRoot 'comfy-root-lib.ps1')
 
 function Test-UabsSwarmUIRoot([string]$Path) {
   if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
@@ -116,7 +152,7 @@ function Get-UabsSearchRoots {
     (Join-Path $env:USERPROFILE 'Downloads\ComfyUI'),
     (Join-Path $env:LOCALAPPDATA 'Programs\SwarmUI'),
     'C:\SwarmUI', 'C:\ComfyUI', 'C:\AI\SwarmUI', 'C:\AI\ComfyUI',
-    'D:\SwarmUI', 'D:\ComfyUI', 'D:\AI\SwarmUI', 'D:\AI\ComfyUI',
+    'D:\SwarmUI', 'D:\ComfyUI', 'D:\AI\SwarmUI', 'D:\AI\ComfyUI',  # probed only if present. assumption-gate: ok
     # An install anywhere else is named once, not guessed: -SearchRoot, or these.
     $env:SWARMUI_ROOT, $env:COMFYUI_ROOT
   ) }
@@ -186,7 +222,8 @@ function Find-UabsFrontendRoots {
   $standalone = @()
   foreach ($c in @($comfy)) {
     $nested = $false
-    foreach ($s in @($swarm)) { if ($c.StartsWith($s, [StringComparison]::OrdinalIgnoreCase)) { $nested = $true; break } }
+    # Path containment, not a text prefix: X\SwarmUI-Comfy\ComfyUI is not inside X\SwarmUI.
+    foreach ($s in @($swarm)) { if (Test-UabsPathWithin -Path $c -Root $s) { $nested = $true; break } }
     if (-not $nested) { $standalone += $c }
   }
   $comfy = @($standalone)
@@ -210,11 +247,22 @@ function Get-UabsSwarmUIModelRoot([string]$SwarmRoot) {
   $sd = ($sd -split ';')[0].Trim()
   $vae = ($vae -split ';')[0].Trim()
   $clip = ($clip -split ';')[0].Trim()
-  if (-not [IO.Path]::IsPathRooted($root)) { $root = Join-Path $SwarmRoot $root }
-  return [pscustomobject]@{
-    Diffusion = (Join-Path (Join-Path $root $sd) 'Anima')
-    TextEncoder = (Join-Path $root $clip)
-    VAE = (Join-Path $root $vae)
+  # [IO.Path]::Combine, not Join-Path: a ModelRoot on a drive that is not mounted
+  # (a removed USB disk, an unmapped share) made Join-Path throw "Cannot find
+  # drive" and abort the whole run. Such a tree is reported and skipped instead.
+  try {
+    if (-not [IO.Path]::IsPathRooted($root)) { $root = [IO.Path]::Combine($SwarmRoot, $root) }
+    $qualifier = [IO.Path]::GetPathRoot($root)
+    $reachable = $qualifier -and (Test-Path -LiteralPath $qualifier)
+    return [pscustomobject]@{
+      Diffusion = [IO.Path]::Combine($root, $sd, 'Anima')
+      TextEncoder = [IO.Path]::Combine($root, $clip)
+      VAE = [IO.Path]::Combine($root, $vae)
+      Root = $root
+      Reachable = [bool]$reachable
+    }
+  } catch {
+    return [pscustomobject]@{ Diffusion = $null; TextEncoder = $null; VAE = $null; Root = $root; Reachable = $false }
   }
 }
 
@@ -305,7 +353,7 @@ function Install-UabsAnimaIntoFrontend {
       default           { $null }
     }
     if (-not $destDir) { continue }
-    $dest = Join-Path $destDir $entry.filename
+    $dest = [IO.Path]::Combine($destDir, [string]$entry.filename)
     $names = @($entry.filename) + @($entry.aliases)
     $row = [ordered]@{ role = $entry.role; file = $entry.filename; status = ''; path = $dest }
 
@@ -314,9 +362,12 @@ function Install-UabsAnimaIntoFrontend {
       $existing = Find-UabsExistingModelFile -Dir $destDir -Names $names -Bytes ([long]$entry.bytes)
       $hashOk = $false
       if ($existing) {
-        $hashOk = (Test-UabsCachedHash -Path $existing -Sha256 ([string]$entry.sha256) -Cache $Cache) -or
-                  (Test-UabsFileHash -Path $existing -Sha256 ([string]$entry.sha256))
-        if ($hashOk -and -not $Cache.ContainsKey($existing.ToLowerInvariant())) {
+        $cached = Test-UabsCachedHash -Path $existing -Sha256 ([string]$entry.sha256) -Cache $Cache
+        $hashOk = $cached -or (Test-UabsFileHash -Path $existing -Sha256 ([string]$entry.sha256))
+        # A hash that was recomputed and matched replaces whatever the cache held
+        # (a stale mtime included); otherwise every later run hashes the
+        # multi-GB file again.
+        if ($hashOk -and -not $cached) {
           Set-UabsCachedHash -Path $existing -Sha256 ([string]$entry.sha256) -Cache $Cache
         }
       }
@@ -329,21 +380,33 @@ function Install-UabsAnimaIntoFrontend {
       }
       if ($existing) { Write-UabsWarn ($entry.filename + ' present but hash differs; the existing file will be kept as a backup.') }
     }
+    # What is at the destination now, for the status text: nothing, or a file
+    # that is not the manifest's (wrong size or wrong hash).
+    $present = [bool]$existing -or (Test-Path -LiteralPath $dest -PathType Leaf)
 
     try {
       if ($CheckOnly) {
         $row.status = 'would download'
-        Write-UabsInfo ($entry.filename + ' - would download (missing)')
+        if ($present) { Write-UabsInfo ($entry.filename + ' - would download (present, differs from the manifest)') }
+        else { Write-UabsInfo ($entry.filename + ' - would download (missing)') }
       } elseif ($Offline) {
         $row.status = 'not downloaded (offline)'
-        Write-UabsInfo ($entry.filename + ' - missing; offline mode, not downloaded')
+        if ($present) { Write-UabsInfo ($entry.filename + ' - present but differs from the manifest; offline mode, not downloaded') }
+        else { Write-UabsInfo ($entry.filename + ' - missing; offline mode, not downloaded') }
       } else {
         # One transaction: stage, verify, back up, publish, roll back on failure.
         $result = Install-ModelFile -Destination $dest -Url ([string]$entry.url) `
           -ExpectedBytes ([long]$entry.bytes) -ExpectedSha256 ([string]$entry.sha256) `
           -Log { param($m) Write-UabsInfo $m }
         if ($result.State -eq 'failed') { throw $result.Message }
-        $row.status = 'installed and verified'
+        if ($result.State -eq 'unchanged') {
+          # -Force on a file that already verifies: nothing was downloaded.
+          $row.status = 'already present (verified)'
+          Write-UabsInfo ($entry.filename + ' - already present, verified')
+        } else {
+          $row.status = 'installed and verified'
+          Write-UabsOk ($entry.filename + ' - installed and verified')
+        }
         Set-UabsCachedHash -Path $dest -Sha256 ([string]$entry.sha256) -Cache $Cache
       }
     } catch {
@@ -357,16 +420,26 @@ function Install-UabsAnimaIntoFrontend {
 }
 
 # --- main ------------------------------------------------------------------
+function Test-UabsComfyDesktopLayout([string]$ComfyRoot) {
+  # Comfy Desktop keeps instances under ...\ComfyUI-Installs\<instance>\ComfyUI,
+  # beside a ComfyUI-Shared model tree. A probe: never throws. A ComfyUI directly
+  # under a drive root has no grandparent at all (Split-Path -Leaf on that empty
+  # string threw and aborted the run before the state was written).
+  try {
+    $parent = [IO.Path]::GetDirectoryName($ComfyRoot.TrimEnd('\'))
+    if (-not $parent) { return $false }
+    $grand = [IO.Path]::GetDirectoryName($parent)
+    if (-not $grand) { return $false }
+    if ([IO.Path]::GetFileName($grand) -ieq 'ComfyUI-Installs') { return $true }
+    $above = [IO.Path]::GetDirectoryName($grand)
+    if ($above -and (Test-Path -LiteralPath ([IO.Path]::Combine($above, 'ComfyUI-Shared')) -PathType Container)) { return $true }
+  } catch { }
+  return $false
+}
+
+# The repository root is this script's parent folder (presets\ lives there).
 $packRoot = $null
 try { $packRoot = Split-Path -Parent $PSScriptRoot } catch { $packRoot = $null }
-if (-not $packRoot) {
-  # Walk up from this script's folder looking for the pack's marker.
-  $p = $PSScriptRoot
-  for ($i = 0; $i -lt 4 -and $p; $i++) {
-    if (Test-Path -LiteralPath (Join-Path $p 'BUNDLED-TOOLS\CATALOG.json')) { $packRoot = $p; break }
-    $p = Split-Path -Parent $p
-  }
-}
 if (-not $packRoot -or -not (Test-Path -LiteralPath $packRoot -PathType Container)) {
   Write-UabsInfo 'Repository root not found; nothing to do.'
   exit 0
@@ -386,15 +459,29 @@ Write-UabsStep 'Anima generation stack'
 Write-UabsInfo ('manifest: ' + $manifestPath + ' (' + $files.Count + ' files)')
 
 # 1. Locate frontends: explicit > cached > bounded scan (never a drive walk).
+#    An explicit root is used or refused. Ignoring one that fails the marker test
+#    sent the files to whatever discovery found instead.
+if ($SwarmUIRoot -and -not (Test-UabsSwarmUIRoot $SwarmUIRoot)) {
+  Write-UabsBad ('-SwarmUIRoot ' + $SwarmUIRoot + ' is not a SwarmUI install: it needs SwarmUI.sln, Data\Backends.fds and a Models folder.')
+  Write-UabsInfo 'Fix: pass the folder that holds SwarmUI.sln, or leave -SwarmUIRoot out to search the usual places.'
+  exit 1
+}
+if ($ComfyUIRoot -and -not (Test-UabsComfyUIRoot $ComfyUIRoot)) {
+  Write-UabsBad ('-ComfyUIRoot ' + $ComfyUIRoot + ' is not a ComfyUI install: it needs main.py, comfy\samplers.py and a models folder.')
+  Write-UabsInfo 'Fix: pass the folder that holds main.py, or leave -ComfyUIRoot out to search the usual places.'
+  exit 1
+}
 $found = $null
 if (-not $Refresh) { $found = Get-UabsCachedFrontends }
 if (-not $found) { $found = Find-UabsFrontendRoots }
-if ($SwarmUIRoot -and (Test-UabsSwarmUIRoot $SwarmUIRoot)) { $found.SwarmUI = @($SwarmUIRoot) }
-if ($ComfyUIRoot -and (Test-UabsComfyUIRoot $ComfyUIRoot)) { $found.ComfyUI = @($ComfyUIRoot) }
+if ($SwarmUIRoot) { $found.SwarmUI = @([IO.Path]::GetFullPath($SwarmUIRoot)) }
+if ($ComfyUIRoot) { $found.ComfyUI = @([IO.Path]::GetFullPath($ComfyUIRoot)) }
 
 if (-not $found.SwarmUI.Count -and -not $found.ComfyUI.Count) {
   Write-UabsInfo 'No SwarmUI or ComfyUI install found on this machine; nothing to do.'
   if (-not $CheckOnly) {
+    # A transient discovery miss must not erase a working install: the last good
+    # frontend list is written back unchanged.
     $state = [ordered]@{ schema = 1; ran_at = (Get-Date).ToString('o'); frontends = @(Get-UabsPreviousFrontends) }
     $statePath = Join-Path (Get-UabsStateRoot) 'anima-swarmui.json'
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $statePath) | Out-Null
@@ -405,19 +492,19 @@ if (-not $found.SwarmUI.Count -and -not $found.ComfyUI.Count) {
 foreach ($s in $found.SwarmUI) { Write-UabsOk ('SwarmUI: ' + $s) }
 foreach ($c in $found.ComfyUI) { Write-UabsOk ('ComfyUI: ' + $c) }
 
-$state = [ordered]@{
-  schema = 1
-  ran_at = (Get-Date).ToString('o')
-  check_only = [bool]$CheckOnly
-  include_optional = [bool]$IncludeOptional
-  frontends = @(Get-UabsPreviousFrontends)
-}
 $totalFailures = 0
+$skipped = 0
 $verified = Get-UabsVerifiedCache
 
 # 2. SwarmUI (its own Models tree; its internal ComfyUI backend shares it).
 foreach ($sroot in @($found.SwarmUI)) {
   $modelDirs = Get-UabsSwarmUIModelRoot -SwarmRoot $sroot
+  if (-not $modelDirs.Reachable) {
+    # Settings.fds names a model tree on a drive that is not there right now.
+    Write-UabsWarn ('SwarmUI model folder ' + $modelDirs.Root + ' (Data\Settings.fds ModelRoot) is not reachable; skipped: ' + $sroot)
+    $skipped++
+    continue
+  }
   $res = Install-UabsAnimaIntoFrontend -Frontend 'SwarmUI' -Root $sroot -ModelDirs $modelDirs -Files $files -Cache $verified
   $totalFailures += $res.Failures
 
@@ -444,12 +531,6 @@ foreach ($sroot in @($found.SwarmUI)) {
     ) -join "`r`n"
     [IO.File]::WriteAllText((Join-Path $sroot 'Data\PRESETS-IMPORT.md'), ($note + "`r`n"), (New-Object Text.UTF8Encoding $false))
   }
-
-  $state.frontends += [pscustomobject]@{
-    kind = 'SwarmUI'; root = $sroot
-    model_root = $modelDirs.Diffusion
-    files = $res.Files
-  }
 }
 
 # 3. Standalone ComfyUI (not a backend nested inside a SwarmUI root).
@@ -465,32 +546,31 @@ foreach ($croot in @($found.ComfyUI)) {
     Write-UabsInfo ('ComfyUI backend inside SwarmUI, its Models tree is shared: ' + $croot)
     continue
   }
-  $grandparent = Split-Path -Parent (Split-Path -Parent $croot)
-  if ((Split-Path -Leaf $grandparent) -ieq 'ComfyUI-Installs' -or (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $grandparent) 'ComfyUI-Shared') -PathType Container)) {
+  if (Test-UabsComfyDesktopLayout $croot) {
     Write-UabsInfo ('Comfy Desktop install; it manages its own shared models, skipped: ' + $croot)
     continue
   }
   $modelDirs = Get-UabsComfyUIModelRoot -ComfyRoot $croot
   $res = Install-UabsAnimaIntoFrontend -Frontend 'ComfyUI' -Root $croot -ModelDirs $modelDirs -Files $files -Cache $verified
   $totalFailures += $res.Failures
-  $state.frontends += [pscustomobject]@{
-    kind = 'ComfyUI'; root = $croot
-    model_root = $modelDirs.Diffusion
-    files = $res.Files
-  }
 }
 
-# 4. Record the run.
+# 4. Record the run: where the frontends live, and which files verified (so the
+#    next run trusts an unchanged file without hashing it again).
 if (-not $CheckOnly) {
   $statePath = Join-Path (Get-UabsStateRoot) 'anima-swarmui.json'
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $statePath) | Out-Null
   $live = @()
   foreach ($sroot in @($found.SwarmUI)) { $live += [pscustomobject]@{ kind = 'SwarmUI'; root = $sroot } }
   foreach ($croot in @($found.ComfyUI)) { $live += [pscustomobject]@{ kind = 'ComfyUI'; root = $croot } }
-  # A transient discovery miss must not erase a working install: keep the last
-  # good frontend list when this run found none.
-  if ($live.Count) { $state.frontends = $live }
-  $state.verified = $verified
+  $state = [ordered]@{
+    schema = 1
+    ran_at = (Get-Date).ToString('o')
+    check_only = [bool]$CheckOnly
+    include_optional = [bool]$IncludeOptional
+    frontends = $live
+    verified = $verified
+  }
   [IO.File]::WriteAllText($statePath, ($state | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
   Write-UabsOk ('state: ' + $statePath)
 }
@@ -498,6 +578,10 @@ if (-not $CheckOnly) {
 if ($totalFailures) {
   Write-UabsWarn ('Anima setup finished with ' + $totalFailures + ' failed download(s).')
   exit 1
+}
+if ($skipped) {
+  Write-UabsWarn ('Anima setup skipped ' + $skipped + ' frontend(s) whose model folder is not reachable; see above.')
+  exit 0
 }
 Write-UabsOk 'Anima generation stack ready.'
 exit 0

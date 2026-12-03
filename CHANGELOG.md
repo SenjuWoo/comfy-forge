@@ -1,5 +1,85 @@
 # Changelog
 
+## v0.14.0 - owner upgrade: safe dataset builds, verified downloads, one gate, reproducible releases
+
+Nothing was removed or renamed: every command, flag, file format, preset and model
+choice works as before. New JSON keys and parameters are additions.
+
+Data safety
+- Dataset build: `--out` that is the source folder under another letter case is
+  refused, and so is a folder inside the source that already holds files that are not
+  a comfy-forge dataset (both used to overwrite source files with exit 0).
+  The stale-file prune never removes a pair the current run wrote. Two images can no
+  longer land on one output name. `--zip` does not replace a file that is not a
+  comfy-forge archive without `--force`.
+- Dataset results are true: a failed write is `write-failed` (exit 2) and the manifest
+  and archive are built from what is on disk; a truncated JPEG is `unreadable`; the
+  duplicate that is kept is the one with a usable caption; `@_@` stays a tag;
+  `--resume` keeps a hand-edited caption as written; a source image named `trigger.*`
+  no longer breaks the archive; manifest, review file and archive are written whole
+  or not at all.
+- `image_window.py paste` keeps transparency and honours EXIF orientation.
+- A download that fails midway never leaves a truncated image, song or `.glb` under
+  its final name. `model3d.py --game-ready` no longer replaces an existing file.
+- Two `generate` or `start` calls at the same moment start one backend, not two.
+
+Downloads and installs
+- 3D and music weights are pinned to a repository commit with byte count and SHA-256
+  and verified before they are moved into place (3D had no check; music checked size
+  only). A partial download a server cannot resume is restarted once instead of
+  failing forever.
+- `install`: no crash for a ComfyUI one folder below a drive root or a model folder on
+  an unmounted drive; an explicit `-SwarmUIRoot` / `-ComfyUIRoot` that is not an
+  install is an error instead of being ignored; a sibling folder such as
+  `SwarmUI-Comfy` is no longer taken for a folder inside `SwarmUI`; models are not
+  re-hashed on every run; a crash during a model replacement always restores the old
+  file; leftover staging folders are cleaned up.
+- A node-pack folder that is moved aside gets a name ComfyUI does not load.
+- The install record is read as UTF-8, so a folder with a non-ASCII name is found.
+- One state folder for every script, including a host that redirects
+  `%LOCALAPPDATA%` (then `%USERPROFILE%\.comfy-kit`); see `docs/UPDATING.md`.
+- Mirror: file names containing `%` or `[` link correctly; no English-only parsing.
+- Merge report: `full_checkpoint` means encoder and VAE; the dry run breaks kept
+  tensors down by role.
+
+Contract for programs
+- A mistyped verb, an unknown flag or a stray argument is a named error with one
+  working example, not a PowerShell binding error. (A value of the wrong type for a
+  typed flag, such as `-Width abc`, is still reported by PowerShell itself.)
+- With `-Json` / `--json`, a run that fails still ends with one JSON object:
+  `{"ok": false, "error": {"message", "example"}}`. `music.py generate` and
+  `model3d.py generate` always do, usage errors included, and list the files already
+  written. The closing line of a generating command that succeeded carries `"ok": true`.
+- Warnings from `music.py` and `model3d.py` are in the closing JSON (`warnings`);
+  stderr stays empty on success.
+- New `-Json` output: `presets`, `mcp`, `start`, `stop`, `merge`, `status`;
+  `music.py check --json`, `model3d.py check --json`.
+- `doctor` / `capabilities` gain `health` (`ok`, and each problem by cause - toolchain,
+  discovery, payload - with the command that fixes it) and per-lane `guide`,
+  `keywords`, `avoid`. `doctor` still always exits 0.
+- New `route -Prompt "<request>"`: the lane and command that fit a request, as JSON.
+- Dataset tool: JSON on every failure, usage errors show an example, `--dry-run` and
+  `inspect` exit 2 when the real build would leave an image out. A missing
+  `onnxruntime` is a clear message instead of a traceback. `dataset.ps1`, `music.ps1`
+  and `model3d.ps1` pass empty and quoted arguments through unchanged and no longer
+  die when the caller redirects stderr.
+
+Speed
+- `doctor` 5.9 s to about 2 s, `status` 4.9 s to about 2.4 s (no more importing torch
+  to see whether it is installed; one port probe per run).
+- The gate 170 s to about 60 s: checks run three at a time.
+
+Gate and release
+- New `verify [-Quick] [-Only <pattern>] [-Json]`: `TOOLS/preflight.ps1` holds the one
+  list of checks, prints each with its time and the failing lines, and with `-Json`
+  ends in a `failures` list. CI runs the same script, on Python 3.13 and 3.14.
+- `TOOLS/build_release.py` builds the release archive twice from the tag and compares
+  the bytes. Releases now carry the archive, `SHA256SUMS`, `MANIFEST.json`,
+  `RECEIPT.json` and a build provenance attestation.
+- New `SECURITY.md`, `DECISIONS.md`, `uabs-companion.json`, `.gitattributes`.
+- New tests: `test_repo_contract.py` (facts written in two places stay equal),
+  `test_release_build.py`, reproducers for every fixed defect.
+
 ## v0.13.0 - large-image repair: windows, appended negatives, sortable batches
 
 From a session that outpainted and repaired a 2560x1440 wallpaper with `generate`.

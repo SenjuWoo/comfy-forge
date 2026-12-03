@@ -22,12 +22,12 @@ uninstalling is by hand. What it can have put on a machine, and where:
 
 | What | Where | Put there by |
 |---|---|---|
-| State: install record, backend record, logs, tagger weights (~1.8 GB) | `%LOCALAPPDATA%\comfy-kit\` (or `COMFY_FORGE_STATE_DIR`); older installs also `%LOCALAPPDATA%\Ultimate-AI-Starter-Bundle\anima-swarmui.json` | every verb, `install`, `Install-Tagger.ps1` |
+| State: install record, backend record, logs, tagger weights (~1.8 GB) | `%LOCALAPPDATA%\comfy-kit\` (or `COMFY_FORGE_STATE_DIR`); `%USERPROFILE%\.comfy-kit\` when comfy-forge ran from a packaged (MSIX) app with no `%LOCALAPPDATA%\comfy-kit` yet, because such an app's new `%LOCALAPPDATA%` folders are redirected into its package; older installs also `%LOCALAPPDATA%\Ultimate-AI-Starter-Bundle\anima-swarmui.json` | every verb, `install`, `Install-Tagger.ps1` |
 | Anima model files and presets | `<SwarmUI>\Models\...` and `<SwarmUI>\dlbackend\comfy\ComfyUI\models\...` (names in `presets/anima-manifest.json`) | `install` |
 | A replaced checkpoint kept as backup | next to the model, `*.replaced-<date>-<id>` | `install` |
 | Node packs `hades-anima-suite`, `RES4LYF` | `<ComfyUI>\custom_nodes\` | `install` |
 | Python modules for the merge and the node packs | the frontend's own python (`image-stack.ps1 python`) | `install` |
-| 3D and music weights | `<ComfyUI>\models\...` (lists: `Install-3DModels.ps1 -WhatIf`, `Install-MusicModels.ps1 -WhatIf`) | the weight installers with `-Set` |
+| 3D and music weights | `<ComfyUI>\models\...` (lists: `Install-3DModels.ps1 -WhatIf`, `Install-MusicModels.ps1 -WhatIf`); an interrupted download as `<file>.stage-<id>\` beside it | the weight installers with `-Set` |
 | Merged checkpoints | `<SwarmUI>\Models\Stable-Diffusion\Anima\Anima-4way-*.safetensors`, linked or copied into ComfyUI's `checkpoints` or `diffusion_models` | `merge` |
 | A `comfyui` MCP entry, plus a backup of the file | the agent config named with `mcp -Write -Agent` | `mcp -Write` |
 | Renders | `<comfy-forge>\out\` and any `-Out` / `--out` folder | `generate`, `model3d.py`, `music.py` |

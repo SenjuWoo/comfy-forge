@@ -6,29 +6,21 @@ Two layers. The fast layer runs anywhere in about a minute; the live layer needs
 a real ComfyUI with models and a GPU, and it is the only layer that proves the
 installation actually renders.
 
-## Fast layer (no GPU, no backend, no network)
+## Fast layer (no GPU, no backend)
 
-Run from the repo root in **Windows PowerShell 5.1**:
+From the repo root, in Windows PowerShell 5.1 or PowerShell 7:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File TESTS\Test-PsSyntax.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File TESTS\Test-AnimaInstall.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File TESTS\Test-Mirror.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File TESTS\Test-ModelInstall.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File TESTS\Test-Version.ps1
-python TESTS\test_merge.py
-python TESTS\test_generate.py            # start, stop, generate, capabilities against a stand-in backend
-python TESTS\test_model3d.py             # 3D templates as API graphs, lock, installer, CLI, glTF repair
-python TESTS\test_music.py
-python TESTS\test_mcp_config.py          # mcp -Write keeps the rest of an agent config
-python TESTS\test_installers.py          # weight installers: root discovery, missing drive
-python TESTS\test_dataset_regressions.py # --exclude, UTF-16 captions, stale pairs
-python TESTS\validate_workflows.py
-python TESTS\validate_workflows.py --self-test
-python TESTS\test_mcp_handshake.py
+powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify            # every check, about a minute
+powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Quick     # skips the slow suites, about 15 s
+powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Only music  # checks whose name or file matches
+powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Json      # one JSON object ending in `failures`
 ```
 
-`powershell -ExecutionPolicy Bypass -File TOOLS\preflight.ps1` runs all of them and gives one verdict.
+`verify` runs `TOOLS/preflight.ps1`, which holds the one list of checks (CI runs the
+same script) and prints each check with its time and, for a failure, the failing
+lines of that suite. Any suite also runs on its own, for example
+`python TESTS\test_music.py`. `-Quick` and `-Only` never give a release verdict.
 
 `test_merge.py` needs `torch` and `safetensors`. If the system Python lacks
 them, use the interpreter ComfyUI already ships:

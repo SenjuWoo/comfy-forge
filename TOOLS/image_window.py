@@ -15,7 +15,10 @@ take that looks right on its own can be wrong in place. Pick a take by its name,
 by its position in a sorted list (`a-1.png` sorts before `a.png`).
 
 `paste` puts the chosen take back through the window's mask and writes a new file; it
-never overwrites one. Needs Pillow. Exit codes: 0 done, 1 failed, 2 bad arguments.
+never overwrites one. A base image with transparency keeps it. Every image is read the
+way it is displayed: an EXIF rotation is applied on open.
+
+Needs Pillow. Exit codes: 0 done, 1 failed, 2 bad arguments.
 """
 import argparse
 import glob
@@ -23,14 +26,35 @@ import json
 import os
 import sys
 
-try:
-    from PIL import Image, ImageChops, ImageDraw
-except ImportError:  # reported in main(), so --help still works
-    Image = None
+# Pillow is imported in main(), after the arguments parsed: --help starts faster and
+# still works without it.
+Image = ImageChops = ImageDraw = ImageOps = None
 
 
 class UsageError(Exception):
     pass
+
+
+def positive_int(text):
+    """argparse type: a whole number of at least 1."""
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number")
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"{text} must be 1 or more")
+    return value
+
+
+def open_image(path):
+    """Open an image upright: the EXIF orientation is applied, so a window is cut from
+    and pasted into the picture as it is seen."""
+    with Image.open(path) as im:
+        return ImageOps.exif_transpose(im)
+
+
+def has_alpha(img):
+    return img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info)
 
 
 def parse_box(text):
@@ -81,7 +105,7 @@ def free_path(path):
 def cmd_crop(args):
     if not os.path.isfile(args.image):
         raise UsageError(f"--image not found: {args.image}")
-    full = Image.open(args.image).convert("RGB")
+    full = open_image(args.image).convert("RGB")
     box = parse_box(args.box)
     x, y, w, h = box
     if x + w > full.width or y + h > full.height:
@@ -91,7 +115,7 @@ def cmd_crop(args):
     if args.mask:
         if not os.path.isfile(args.mask):
             raise UsageError(f"--mask not found: {args.mask}")
-        area = Image.open(args.mask).convert("L")
+        area = open_image(args.mask).convert("L")
         if area.size != full.size:
             raise UsageError(f"--mask is {area.width} x {area.height}; it must match the image ({full.width} x {full.height})")
         mask = area.crop((x, y, x + w, y + h))
@@ -127,12 +151,16 @@ def load_window(path):
 
 
 def composite(base, take_path, rec):
-    """`base` with the take pasted into the window through the window's mask."""
+    """`base` with the take pasted into the window through the window's mask.
+
+    The take is brought to the base's mode, so an RGBA base stays RGBA: outside the
+    window its transparency is untouched, inside it the mask blends alpha as well.
+    """
     x, y, w, h = rec["box"]
-    take = Image.open(take_path).convert("RGB")
+    take = open_image(take_path).convert(base.mode)
     if take.size != (w, h):
         take = take.resize((w, h), Image.LANCZOS)
-    mask = Image.open(rec["mask"]).convert("L")
+    mask = open_image(rec["mask"]).convert("L")
     out = base.copy()
     out.paste(take, (x, y), mask)
     return out
@@ -143,15 +171,25 @@ def cmd_paste(args):
     base_path = args.image or rec["image"]
     if not os.path.isfile(args.take):
         raise UsageError(f"--take not found: {args.take}")
-    base = Image.open(base_path).convert("RGB")
+    base = open_image(base_path)
+    base = base.convert("RGBA" if has_alpha(base) else "RGB")
     if list(base.size) != rec["image_size"]:
         raise UsageError(f"{base_path} is {base.width} x {base.height}; the window was cut from a "
                          f"{rec['image_size'][0]} x {rec['image_size'][1]} image")
     dest = free_path(args.out)
     os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
-    composite(base, args.take, rec).save(dest)
+    out = composite(base, args.take, rec)
+    if out.mode == "RGBA" and os.path.splitext(dest)[1].lower() in (".jpg", ".jpeg"):
+        out = out.convert("RGB")          # JPEG has no alpha channel
+    out.save(dest)
     print(json.dumps({"file": os.path.abspath(dest), "take": os.path.abspath(args.take), "box": rec["box"]}))
     return 0
+
+
+def expand_pattern(pattern):
+    """A file pattern whose folder may itself hold [ ] (a literal there, not a class)."""
+    folder, name = os.path.split(pattern)
+    return glob.glob(os.path.join(glob.escape(folder), name)) if folder else glob.glob(name)
 
 
 def cmd_sheet(args):
@@ -160,12 +198,12 @@ def cmd_sheet(args):
     takes = []
     for t in args.takes:
         # A file that exists is taken as named, even when its name holds [ ] * ?.
-        for hit in ([t] if os.path.isfile(t) or not any(ch in t for ch in "*?[") else sorted(glob.glob(t))):
+        for hit in ([t] if os.path.isfile(t) or not any(ch in t for ch in "*?[") else sorted(expand_pattern(t))):
             if os.path.isfile(hit) and not hit.lower().endswith(".json") and hit not in takes:
                 takes.append(hit)
     if not takes:
         raise UsageError("--takes names no file that exists")
-    base = Image.open(args.image or rec["image"]).convert("RGB")
+    base = open_image(args.image or rec["image"]).convert("RGB")
     x, y, w, h = rec["box"]
     m = args.margin
     region = (max(0, x - m), max(0, y - m), min(base.width, x + w + m), min(base.height, y + h + m))
@@ -207,8 +245,8 @@ def make_parser():
     s.add_argument("--out", required=True)
     s.add_argument("--image", default="", help="paste into this image instead of the one the window was cut from")
     s.add_argument("--margin", type=int, default=160, help="surroundings shown around the window, px (default 160)")
-    s.add_argument("--tile", type=int, default=720, help="largest side of one tile, px (default 720)")
-    s.add_argument("--columns", type=int, default=3)
+    s.add_argument("--tile", type=positive_int, default=720, help="largest side of one tile, px (default 720)")
+    s.add_argument("--columns", type=positive_int, default=3, help="tiles per row (default 3)")
     a = sub.add_parser("paste", help="paste the chosen take back through the window's mask")
     a.add_argument("--window", required=True)
     a.add_argument("--take", required=True)
@@ -218,8 +256,11 @@ def make_parser():
 
 
 def main(argv=None):
+    global Image, ImageChops, ImageDraw, ImageOps
     args = make_parser().parse_args(argv)
-    if Image is None:
+    try:
+        from PIL import Image, ImageChops, ImageDraw, ImageOps
+    except ImportError:
         print("error  Pillow is not installed: python -m pip install pillow", file=sys.stderr)
         return 1
     try:

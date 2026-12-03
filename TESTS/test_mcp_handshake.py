@@ -14,7 +14,17 @@ import socket
 import subprocess
 import sys
 
-PACKAGE = "comfyui-mcp@0.52.206"
+def pinned_package():
+    """The npm package the lock pins: one place to change the version."""
+    lock = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "dependencies.lock.json")
+    with open(lock, encoding="utf-8") as fh:
+        for package in json.load(fh).get("npm_packages", []):
+            if package.get("name") == "comfyui-mcp":
+                return f"comfyui-mcp@{package['version']}"
+    raise SystemExit("config/dependencies.lock.json pins no comfyui-mcp")
+
+
+PACKAGE = pinned_package()
 CANDIDATE_PORTS = [7821, 7822, 8188, 8000]
 
 

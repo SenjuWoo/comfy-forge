@@ -360,6 +360,39 @@ def run(b):
     os.remove(busy)
     check(code == 0 and wait_closed(b.port), "stop -Force ends a busy backend that generate started", text)
 
+    # --- two callers at once: one backend, both succeed --------------------------
+    # Without a lock both saw "nothing answers", both launched, and the loser's
+    # launcher died on the taken port: exit 1 for a job that could have run.
+    logs = [os.path.join(b.root, f"race-{i}.txt") for i in range(2)]
+    handles = [open(path, "wb") for path in logs]
+    procs = [subprocess.Popen(b.command("start", "-Json"), stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=b.env)
+             for fh in handles]
+    codes = []
+    for proc in procs:
+        try:
+            codes.append(proc.wait(timeout=180))
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            codes.append(-1)
+    for fh in handles:
+        fh.close()
+    texts = [open(path, encoding="utf-8", errors="replace").read() for path in logs]
+    results = [last_json(t) or {} for t in texts]
+    launched = sum("waiting for the ComfyUI backend" in t for t in texts)
+    check(codes == [0, 0] and listening(b.port) and launched == 1,
+          "two starts at once launch one backend and both exit 0", f"codes={codes} launched={launched}\n" + "\n---\n".join(texts))
+    check(all(r.get("ok") is True and r.get("verb") == "start" for r in results)
+          and len({(r.get("backend") or {}).get("pid") for r in results}) == 1,
+          "start -Json ends with one JSON object naming the same backend for both callers", str(results))
+    code, text = b.cli("stop", "-Json")
+    result = last_json(text) or {}
+    check(code == 0 and wait_closed(b.port) and result.get("ok") is True and result.get("verb") == "stop",
+          "stop -Json ends with one JSON object", text)
+    code, text = b.cli("generate", "-Prompt", "x", "-NoStart", "-Json")
+    result = last_json(text) or {}
+    check(code == 1 and result.get("ok") is False and "start" in (result.get("error") or {}).get("message", ""),
+          "generate -Json that fails still ends with JSON: ok false and the reason", text)
+
     # --- a caller that captures the output is not held by the backend -----------
     code, closed = b.start_through_pipe()
     check(code == 0 and listening(b.port) and closed,

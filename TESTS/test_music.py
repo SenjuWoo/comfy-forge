@@ -257,7 +257,9 @@ def test_cli():
         check(sent.get("14", {}).get("inputs", {}).get("seed") == 5, "--seed reaches the sampler")
         check(sent.get("16", {}).get("inputs", {}).get("format") == "flac", "aio default format is flac")
         check("seed 5" in r.stdout, "the seed is printed so a take can be reproduced")
-        check("warn" not in r.stderr, "a take of the asked-for length raises no length warning")
+        check("warn " not in r.stdout and json.loads(r.stdout.strip().splitlines()[-1]).get("warnings") == [],
+              "a take of the asked-for length raises no length warning")
+        check(r.stderr == "", f"a run that succeeds writes nothing to stderr ({r.stderr[-160:]!r})")
         side = os.path.join(out, "comfy-forge_00001_.flac.json")
         rec = json.load(open(side, encoding="utf-8")) if os.path.isfile(side) else {}
         check(rec.get("seed") == 5 and rec.get("tags") == "lo-fi, mellow" and rec.get("variant") == "aio"
@@ -341,7 +343,18 @@ def test_cli():
         check(r.returncode == 0, f"a path the console cannot encode does not crash the run ({r.stderr[-160:]})")
 
         r = run_cli(["generate", "--tags", "pop", "--lyrics", "la " * 1500, "--out", out], url)
-        check(r.returncode == 0 and "4096" in r.stderr, "lyrics past 4096 characters warn but still render")
+        closing = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else {}
+        check(r.returncode == 0 and any("4096" in w for w in closing.get("warnings", [])) and r.stderr == "",
+              "lyrics past 4096 characters warn in the closing JSON line, not on stderr, and still render")
+        # A run that fails still ends with one JSON line that says why.
+        r = run_cli(["generate", "--tags", "pop", "--no-start", "--out", out], "http://127.0.0.1:9")
+        closing = json.loads(r.stdout.strip().splitlines()[-1])
+        check(r.returncode == 3 and closing.get("ok") is False and "no ComfyUI answered" in closing["error"]["message"],
+              "no backend: exit 3 and a closing JSON line with the reason")
+        r = run_cli(["check", "--json"], url)
+        report = json.loads(r.stdout)
+        check(r.returncode == 0 and report["ok"] and "aio" in report["ready"] and r.stderr == "",
+              "check --json is one JSON object")
 
         # backend discovery: no --url, no COMFYUI_URL
         r = run_cli(["check"], env={"COMFY_FORGE_PROBE_PORTS": f"1,{port}"})

@@ -123,7 +123,9 @@ def main_test() -> int:
         check("commentary request" in report["tags"]["bookkeeping"], "inspect lists bookkeeping tags")
         check("--mode auto" in report["next"] and src in report["next"], "inspect prints the next command")
         code, out, err = run_cli("inspect", "--images", src, "--json")
-        check(code == 0 and json.loads(out)["captioned"] == 6, "inspect --json from a real process: %s" % err[-200:])
+        # broken.png would be left out by the build, so inspect exits 2 like the build does.
+        check(code == 2 and json.loads(out)["captioned"] == 6 and json.loads(out)["problems"],
+              "inspect --json from a real process: %s" % err[-200:])
         # a name the console cannot encode must not end the run
         odd = os.path.join(tmp, "odd")
         os.makedirs(odd)

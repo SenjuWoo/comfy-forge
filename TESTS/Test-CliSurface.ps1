@@ -351,6 +351,93 @@ if ($swarm) {
   }
 }
 
+# --- 4b. the machine contract: named errors, JSON on failure, routing, health --
+function Get-LastJson([string]$Text) {
+  # The closing JSON line of a run that also printed text before it.
+  $lines = @($Text -split "`r?`n" | Where-Object { $_.Trim().StartsWith('{') })
+  if (-not $lines.Count) { return $null }
+  try { return ($lines[-1] | ConvertFrom-Json) } catch { return $null }
+}
+
+$r = Invoke-Cli @('genrate', '-Prompt', 'x')
+if ($r.Exit -eq 1 -and $r.Text -match "unknown verb 'genrate'" -and $r.Text -match 'example:' -and $r.Text -notmatch 'ParameterBinding|CategoryInfo') {
+  Pass 'an unknown verb is a named error with a working example, not a PowerShell binding error'
+} else { Fail "unknown verb: exit=$($r.Exit) $($r.Text.Trim())" }
+
+$r = Invoke-Cli @('status', 'stray-word')
+if ($r.Exit -eq 1 -and $r.Text -match 'stray-word' -and $r.Text -match 'example:' -and $r.Text -notmatch 'CategoryInfo') {
+  Pass 'a stray argument is named, with an example'
+} else { Fail "stray argument: exit=$($r.Exit) $($r.Text.Trim())" }
+
+$r = Invoke-Cli @('generate', '-Preset', 'no such preset', '-NoStart', '-Json')
+$j = Get-LastJson $r.Text
+if ($r.Exit -eq 1 -and $j -and $j.ok -eq $false -and $j.verb -eq 'generate' -and $j.error.message -match 'no preset named|no SwarmUI install found') {
+  Pass 'a failed -Json run still ends with one JSON object (ok=false, the message)'
+} else { Fail "generate failure JSON: exit=$($r.Exit) $($r.Text.Trim())" }
+
+$r = Invoke-Cli @('presets', '-Json')
+$j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
+if ($r.Exit -eq 0 -and $j -and $j.count -ge 1 -and @($j.presets).Count -eq $j.count -and $j.presets[0].name -and $j.presets[0].family) {
+  Pass 'presets -Json is JSON only: every preset with its family and settings'
+} else { Fail "presets -Json: exit=$($r.Exit) $($r.Text.Substring(0, [Math]::Min(200, $r.Text.Length)))" }
+
+$r = Invoke-Cli @('mcp', '-Json')
+$j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
+if ($r.Exit -eq 0 -and $j -and $j.mcpServers.comfyui.command -eq 'npx') { Pass 'mcp -Json is JSON only' }
+else { Fail "mcp -Json: exit=$($r.Exit) $($r.Text.Trim())" }
+
+foreach ($case in @(
+    @{ Ask = 'a seamless stone wall texture'; Lane = 'image' },
+    @{ Ask = 'turn this picture into a 3D model'; Lane = 'model3d' },
+    @{ Ask = 'a lofi song with vocals'; Lane = 'music' },
+    @{ Ask = 'prepare a tagged folder for LoRA training'; Lane = 'dataset' })) {
+  $r = Invoke-Cli @('route', '-Prompt', $case.Ask)
+  $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
+  if ($r.Exit -eq 0 -and $j -and @($j.routes).Count -ge 1 -and $j.routes[0].lane -eq $case.Lane -and $j.routes[0].command -and $j.routes[0].guide) {
+    Pass "route sends '$($case.Ask)' to $($case.Lane) with its command and guide"
+  } else { Fail "route '$($case.Ask)': exit=$($r.Exit) first=$(if ($j) { $j.routes[0].lane }) $($r.Text.Substring(0, [Math]::Min(200, $r.Text.Length)))" }
+}
+$r = Invoke-Cli @('route')
+if ($r.Exit -eq 1 -and $r.Text -match 'example:') { Pass 'route without -Prompt says how to call it' }
+else { Fail "route without -Prompt: exit=$($r.Exit) $($r.Text.Trim())" }
+
+$r = Invoke-Cli @('doctor')
+$j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
+$areas = @('toolchain', 'discovery', 'payload')
+$badArea = @()
+if ($j -and $j.health) { $badArea = @($j.health.problems | Where-Object { $areas -notcontains $_.area -or -not $_.fix -or -not $_.problem }) }
+if ($r.Exit -eq 0 -and $j -and $null -ne $j.health.ok -and @($j.health.checked.PSObject.Properties).Count -eq 3 -and -not $badArea.Count -and
+    ($j.health.ok -eq (-not @($j.health.problems | Where-Object { $_.severity -eq 'error' }).Count))) {
+  Pass 'doctor carries a health verdict: problems split by cause, each with its fix'
+} else { Fail "doctor health: exit=$($r.Exit) $($r.Text.Substring(0, [Math]::Min(300, $r.Text.Length)))" }
+foreach ($lane in @('image', 'model3d', 'music', 'dataset')) {
+  if (-not ($j -and $j.lanes.$lane.guide -and @($j.lanes.$lane.keywords).Count)) { Fail "doctor lane $lane has no guide or keywords" }
+}
+
+# A broken state folder is a discovery problem with a fix, and doctor still exits 0.
+$probe = Join-Path ([IO.Path]::GetTempPath()) ('cf-health-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $probe -Force | Out-Null
+$saved = @{ State = $env:COMFY_FORGE_STATE_DIR; Swarm = $env:SWARMUI_ROOT; Comfy = $env:COMFYUI_ROOT }
+try {
+  $env:COMFY_FORGE_STATE_DIR = $probe
+  Set-Content -LiteralPath (Join-Path $probe 'anima-swarmui.json') -Value '{ not json' -Encoding ascii
+  $r = Invoke-Cli @('doctor')
+  $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
+  $hit = @()
+  if ($j -and $j.health) { $hit = @($j.health.problems | Where-Object { $_.area -eq 'discovery' -and $_.fix }) }
+  if ($r.Exit -eq 0 -and $hit.Count) { Pass 'an unreadable install record is a discovery problem with a fix; doctor exits 0' }
+  else { Fail "doctor with a broken record: exit=$($r.Exit) problems=$(if ($j) { $j.health.problems | ConvertTo-Json -Compress })" }
+} finally {
+  $env:COMFY_FORGE_STATE_DIR = $saved.State
+  Remove-Item -LiteralPath $probe -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+$r = Invoke-Cli @('verify', '-Json', '-Only', 'Test-Version')
+$j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
+if ($r.Exit -eq 0 -and $j -and $j.mode -eq 'only' -and $j.passed -eq 1 -and $null -ne $j.failures -and @($j.failures).Count -eq 0 -and $j.checks[0].seconds -ge 0) {
+  Pass 'verify -Json runs the gate and ends with a failures list'
+} else { Fail "verify -Json: exit=$($r.Exit) $($r.Text.Substring(0, [Math]::Min(300, $r.Text.Length)))" }
+
 # --- 5. a nonstandard install is still discovered ----------------------------
 $fake = Join-Path ([IO.Path]::GetTempPath()) ('swarm-probe-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $fake -Force | Out-Null

@@ -2,7 +2,7 @@
     "schema": 1,
     "name": "Anima max-generation stack for SwarmUI / ComfyUI",
     "updated": "2026-11-05",
-    "note": "Every file is pinned by byte length and SHA-256 (Hugging Face LFS ids). The installer downloads only what is missing; a file already present with a matching SHA-256 is never re-downloaded, whatever its filename or subfolder. Aliases are alternative filenames for the same bytes.",
+    "note": "Every file is pinned by byte length and SHA-256 (Hugging Face LFS ids). The installer downloads only what is missing; a file already present with a matching SHA-256 is never re-downloaded when it sits in the role's model folder (or up to three subfolders below it) under the filename or one of its aliases. Aliases are alternative filenames for the same bytes; a copy under any other name is not recognised.",
     "files": [
         {
             "role": "diffusion_model",

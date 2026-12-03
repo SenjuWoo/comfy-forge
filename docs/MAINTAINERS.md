@@ -7,7 +7,7 @@ not fit one of these, it probably belongs in none of them.
 
 | Concern | File |
 |---|---|
-| User-facing CLI (`status/install/presets/generate/merge/mcp`) | `TOOLS/image-stack.ps1` |
+| User-facing CLI (every verb: `image-stack.ps1 --help`) | `TOOLS/image-stack.ps1` |
 | Model download + frontend discovery | `TOOLS/Ensure-AnimaSwarmUI.ps1` |
 | Model install transaction (stage → verify → publish → rollback) | `TOOLS/model-install-lib.ps1` |
 | Merge math, tensor roles, writer | `TOOLS/merge_anima.py` |
@@ -18,6 +18,9 @@ not fit one of these, it probably belongs in none of them.
 | Pinned third-party revisions | `config/dependencies.lock.json` |
 | Lock validation | `TOOLS/validate-lock.py` |
 | All local checks + release verdict | `TOOLS/preflight.ps1` |
+| Release archive, checksums, manifest, receipt | `TOOLS/build_release.py` |
+| Things written in two places stay equal; standard files exist | `TESTS/test_repo_contract.py` |
+| Why it is built this way | `DECISIONS.md` |
 | Live GPU proof | `TESTS/integration_live.py` |
 | MCP proof | `TESTS/test_mcp_handshake.py` |
 
@@ -63,18 +66,33 @@ Putting a full checkpoint in `diffusion_models` makes it invisible to
 ## Verify before releasing
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS/preflight.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify          # every check, one verdict
+powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Quick   # while iterating; never a release verdict
 ```
 
-Then, with a backend running:
+`verify` is `TOOLS/preflight.ps1`; `-Json` ends with a `failures` list (check, file,
+cause). It blocks on any UNVERIFIED check: a release is not eligible until every
+check passed. That needs a backend for the MCP check, so start one first
+(`image-stack.ps1 start`) and also run the live layer:
 
 ```powershell
-& $env:COMFY_PYTHON TESTS\integration_live.py --url http://127.0.0.1:7821
-& $env:COMFY_PYTHON TESTS\test_mcp_handshake.py --workflow
+$py = powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 python
+& $py TESTS\integration_live.py
+& $py TESTS\test_mcp_handshake.py --workflow
 ```
 
-The preflight deliberately blocks on any UNVERIFIED check: a release is not
-eligible until every check either passed or was replaced with real evidence.
+## Releasing
+
+1. `VERSION`, the top `CHANGELOG.md` heading and `STATE.md` name the new version (`TESTS/Test-Release.ps1`).
+2. Pull request to `main`; the `test` check must be green on the head commit; squash merge.
+3. Tag the merge commit `v<version>` and push the tag. `release-verify` runs the gate on
+   the tagged tree, builds the archive twice (`TOOLS/build_release.py`), attests it and
+   publishes it with `SHA256SUMS`, `MANIFEST.json` and `RECEIPT.json`.
+4. Prove it: `python TOOLS/build_release.py v<version> --out release` locally gives the
+   same archive hash as the published `SHA256SUMS`, and
+   `gh attestation verify release/comfy-forge-<version>.zip -R SenjuWoo/comfy-forge` passes.
+5. Dependabot, code-scanning and secret-scanning alerts are 0 on the new commit.
+6. The installed checkout is on the tag and `image-stack.ps1 doctor` reports `health.ok`.
 
 ## Known limits
 

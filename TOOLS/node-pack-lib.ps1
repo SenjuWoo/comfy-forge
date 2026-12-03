@@ -87,10 +87,19 @@ function Clear-OccupiedPackDir([string]$Dest) {
     no .git is an incomplete download, not a working copy: move it aside (never
     delete it). A real checkout is left completely alone - resetting it would
     discard the user's edits - and reported so the caller can explain.
+
+    The parked name ends in `.disabled`: ComfyUI imports every folder under
+    custom_nodes except `__pycache__` and names ending in `.disabled`, so any
+    other suffix would load a second copy of the pack beside the fresh clone.
   #>
   if (-not (Test-Path -LiteralPath $Dest)) { return 'free' }
   if (Test-Path -LiteralPath (Join-Path $Dest '.git')) { return 'checkout' }
-  $aside = $Dest + '.unverified-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+  $aside = $Dest + '.unverified-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.disabled'
+  # A second park in the same second must not move this folder inside the first.
+  if (Test-Path -LiteralPath $aside) {
+    $aside = $Dest + '.unverified-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' +
+             [guid]::NewGuid().ToString('N').Substring(0, 6) + '.disabled'
+  }
   Move-Item -LiteralPath $Dest -Destination $aside -Force
   return ('aside:' + $aside)
 }

@@ -24,7 +24,7 @@ Check ($out -match 'No SwarmUI or ComfyUI') 'no frontend says so and stops'
 $swarm = Join-Path $fx 'SwarmUI'
 New-Item -ItemType Directory -Force -Path (Join-Path $swarm 'Data'), (Join-Path $swarm 'Models') | Out-Null
 New-Item -ItemType File -Force -Path (Join-Path $swarm 'SwarmUI.sln'), (Join-Path $swarm 'Data\Backends.fds') | Out-Null
-$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -CheckOnly -SwarmUIRoot $swarm -StateDir $stateDir 2>&1 | Out-String
+$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -CheckOnly -Refresh -NoKnownRoots -SwarmUIRoot $swarm -StateDir $stateDir 2>&1 | Out-String
 Check ($LASTEXITCODE -eq 0) 'fake SwarmUI check exits 0'
 Check ($out -match 'SwarmUI: ' + [regex]::Escape($swarm)) 'SwarmUI markers accepted'
 Check ($out -match 'would download') 'missing files are reported, not fetched'
@@ -33,11 +33,11 @@ Check ($out -match 'would download') 'missing files are reported, not fetched'
 $comfy = Join-Path $fx 'ComfyUI'
 New-Item -ItemType Directory -Force -Path (Join-Path $comfy 'comfy'), (Join-Path $comfy 'models') | Out-Null
 New-Item -ItemType File -Force -Path (Join-Path $comfy 'main.py'), (Join-Path $comfy 'comfy\samplers.py') | Out-Null
-$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -CheckOnly -ComfyUIRoot $comfy -StateDir $stateDir 2>&1 | Out-String
+$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -CheckOnly -Refresh -NoKnownRoots -ComfyUIRoot $comfy -StateDir $stateDir 2>&1 | Out-String
 Check ($out -match 'ComfyUI: ' + [regex]::Escape($comfy)) 'ComfyUI markers accepted'
 
 # 4. Offline is not a failure: the optional stack skips instead of erroring.
-$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Offline -SwarmUIRoot $swarm -StateDir $stateDir 2>&1 | Out-String
+$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Offline -Refresh -NoKnownRoots -SwarmUIRoot $swarm -StateDir $stateDir 2>&1 | Out-String
 Check ($LASTEXITCODE -eq 0) 'offline run exits 0'
 Check ($out -match 'offline mode, not downloaded') 'offline says the file was skipped'
 Check (@(Get-ChildItem -LiteralPath $swarm -Recurse -Filter '*.part' -ErrorAction SilentlyContinue).Count -eq 0) 'offline wrote no partial file'
@@ -54,10 +54,148 @@ $savedEnv = $env:COMFY_FORGE_STATE_DIR; $savedAppData = $env:LOCALAPPDATA
 try {
   $env:COMFY_FORGE_STATE_DIR = $envState
   $env:LOCALAPPDATA = $fakeAppData
-  $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Offline -SwarmUIRoot $swarm 2>&1 | Out-String
+  $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Offline -Refresh -NoKnownRoots -SwarmUIRoot $swarm 2>&1 | Out-String
   Check ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $envState 'anima-swarmui.json'))) 'COMFY_FORGE_STATE_DIR receives the install record'
   Check (@(Get-ChildItem -LiteralPath $fakeAppData -Recurse -Filter 'anima-swarmui.json' -ErrorAction SilentlyContinue).Count -eq 0) 'nothing is written under LOCALAPPDATA when the variable is set'
 } finally { $env:COMFY_FORGE_STATE_DIR = $savedEnv; $env:LOCALAPPDATA = $savedAppData }
+
+function Invoke-Installer([string]$Script, [string[]]$ArgList) {
+  # A child PowerShell with the state folder and LOCALAPPDATA pointed at scratch,
+  # so no run can read or write the machine's real install record.
+  # The child's stderr arrives as error records; under EAP=Stop the first one
+  # would abort this test instead of being read as output.
+  $sE = $env:COMFY_FORGE_STATE_DIR; $sA = $env:LOCALAPPDATA; $eap = $ErrorActionPreference
+  try {
+    $env:COMFY_FORGE_STATE_DIR = Join-Path $fx 'unused env state'
+    $env:LOCALAPPDATA = Join-Path $fx 'unused appdata'
+    $ErrorActionPreference = 'Continue'
+    $o = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Script @ArgList 2>&1 | Out-String
+    return [pscustomobject]@{ Code = $LASTEXITCODE; Out = $o }
+  } finally { $env:COMFY_FORGE_STATE_DIR = $sE; $env:LOCALAPPDATA = $sA; $ErrorActionPreference = $eap }
+}
+function New-FakeComfy([string]$Path) {
+  New-Item -ItemType Directory -Force -Path (Join-Path $Path 'comfy'), (Join-Path $Path 'models') | Out-Null
+  New-Item -ItemType File -Force -Path (Join-Path $Path 'main.py'), (Join-Path $Path 'comfy\samplers.py') | Out-Null
+}
+function New-FakeSwarm([string]$Path) {
+  New-Item -ItemType Directory -Force -Path (Join-Path $Path 'Data'), (Join-Path $Path 'Models') | Out-Null
+  New-Item -ItemType File -Force -Path (Join-Path $Path 'SwarmUI.sln'), (Join-Path $Path 'Data\Backends.fds') | Out-Null
+}
+function Get-FreeDriveLetters {
+  $used = @([IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name.Substring(0, 1).ToUpperInvariant() })
+  return @([char[]]'QRSTUVWXYPONMLKJIHG' | ForEach-Object { [string]$_ } |
+    Where-Object { $used -notcontains $_ -and -not (Test-Path -LiteralPath ($_ + ':\')) })
+}
+$free = @(Get-FreeDriveLetters)
+
+# 6. An explicit root that fails the marker test is an error, not a silent fallback
+#    to whatever discovery finds.
+$r = Invoke-Installer $installer @('-CheckOnly', '-Refresh', '-NoKnownRoots', '-SwarmUIRoot', $empty, '-StateDir', $stateDir)
+Check ($r.Code -eq 1) 'an explicit -SwarmUIRoot without SwarmUI markers exits 1'
+Check ($r.Out -match '-SwarmUIRoot' -and $r.Out -match 'SwarmUI\.sln') 'the error names the parameter and the markers it needs'
+$r = Invoke-Installer $installer @('-CheckOnly', '-Refresh', '-NoKnownRoots', '-ComfyUIRoot', $empty, '-StateDir', $stateDir)
+Check ($r.Code -eq 1 -and $r.Out -match '-ComfyUIRoot' -and $r.Out -match 'main\.py') 'an explicit -ComfyUIRoot without ComfyUI markers exits 1 and says why'
+
+# 7. A ComfyUI beside a SwarmUI whose name starts the same is not nested in it.
+$nest = Join-Path $fx 'nest'
+New-FakeSwarm (Join-Path $nest 'SwarmUI')
+New-FakeComfy (Join-Path $nest 'SwarmUI-Comfy\ComfyUI')
+$r = Invoke-Installer $installer @('-CheckOnly', '-Refresh', '-NoKnownRoots', '-SearchRoot', $nest, '-StateDir', $stateDir)
+Check ($r.Out -match ('ComfyUI: ' + [regex]::Escape((Join-Path $nest 'SwarmUI-Comfy\ComfyUI')))) 'a sibling ComfyUI named like the SwarmUI is kept as a standalone frontend'
+
+# 8. SwarmUI's ModelRoot on a drive that is not mounted: warn and skip, no crash.
+if ($free.Count -ge 1) {
+  $swarm12 = Join-Path $fx 'swarm-missing-drive\SwarmUI'
+  New-FakeSwarm $swarm12
+  [IO.File]::WriteAllText((Join-Path $swarm12 'Data\Settings.fds'), ("Paths:`r`n  ModelRoot: " + $free[0] + ":\NoSuchModels`r`n"))
+  $r = Invoke-Installer $installer @('-CheckOnly', '-Refresh', '-NoKnownRoots', '-SwarmUIRoot', $swarm12, '-StateDir', $stateDir)
+  Check ($r.Code -eq 0 -and $r.Out -notmatch 'Cannot find drive') ('a ModelRoot on missing drive ' + $free[0] + ': does not crash (' + $r.Code + ')')
+  Check ($r.Out -match 'skipped') 'the unreachable model tree is reported as skipped'
+} else { Write-Host 'skip missing-drive ModelRoot case: no free drive letter' }
+
+# 9. ComfyUI one level under a drive root: the Comfy Desktop layout probe must not
+#    throw on the empty grandparent, and the run record must still be written.
+if ($free.Count -ge 2) {
+  $letter = $free[1] + ':'
+  $substDir = Join-Path $fx 'subst root'
+  New-FakeComfy (Join-Path $substDir 'ComfyUI')
+  & subst.exe $letter $substDir | Out-Null
+  try {
+    $st9 = Join-Path $fx 'state-drive-root'
+    $r = Invoke-Installer $installer @('-Offline', '-Refresh', '-NoKnownRoots', '-ComfyUIRoot', ($letter + '\ComfyUI'), '-StateDir', $st9)
+    Check ($r.Code -eq 0 -and $r.Out -notmatch 'empty string') ('a ComfyUI directly under ' + $letter + '\ installs without a throw (' + $r.Code + ')')
+    Check (Test-Path -LiteralPath (Join-Path $st9 'anima-swarmui.json')) 'the run record is written for a drive-root ComfyUI'
+  } finally { & subst.exe $letter /d | Out-Null }
+} else { Write-Host 'skip drive-root case: not enough free drive letters' }
+
+# 10. Status text and the hash cache, against a copy of the installer that reads a
+#     tiny manifest (its URL is dead: nothing can be downloaded).
+$pack = Join-Path $fx 'pack'
+New-Item -ItemType Directory -Force -Path (Join-Path $pack 'TOOLS'), (Join-Path $pack 'presets') | Out-Null
+foreach ($n in 'Ensure-AnimaSwarmUI.ps1', 'model-install-lib.ps1', 'comfy-root-lib.ps1') {
+  Copy-Item -LiteralPath (Join-Path $PackRoot ('TOOLS\' + $n)) -Destination (Join-Path $pack 'TOOLS')
+}
+Copy-Item -LiteralPath (Join-Path $PackRoot 'presets\presets.json') -Destination (Join-Path $pack 'presets')
+$tinyBytes = [byte[]](1..64)
+$tinySrc = Join-Path $fx 'tiny.bin'; [IO.File]::WriteAllBytes($tinySrc, $tinyBytes)
+$tinySha = (Get-FileHash -LiteralPath $tinySrc -Algorithm SHA256).Hash.ToLowerInvariant()
+$tinyManifest = [ordered]@{ schema = 1; files = @([ordered]@{
+  role = 'diffusion_model'; filename = 'tiny.safetensors'; optional = $false
+  url = 'http://127.0.0.1:9/tiny.safetensors'; bytes = $tinyBytes.Length; sha256 = $tinySha }) }
+[IO.File]::WriteAllText((Join-Path $pack 'presets\anima-manifest.json'), ($tinyManifest | ConvertTo-Json -Depth 5))
+$packInstaller = Join-Path $pack 'TOOLS\Ensure-AnimaSwarmUI.ps1'
+$comfy10 = Join-Path $fx 'cache\ComfyUI'
+New-FakeComfy $comfy10
+$tinyDest = Join-Path $comfy10 'models\diffusion_models\tiny.safetensors'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $tinyDest) | Out-Null
+[IO.File]::WriteAllBytes($tinyDest, $tinyBytes)
+$st10 = Join-Path $fx 'state-cache'; New-Item -ItemType Directory -Force -Path $st10 | Out-Null
+$key10 = (Get-Item -LiteralPath $tinyDest).FullName.ToLowerInvariant()
+$stale = @{ schema = 1; frontends = @(); verified = @{ $key10 = @{ bytes = $tinyBytes.Length; mtime = '2000-01-01T00:00:00.0000000Z'; sha256 = $tinySha } } }
+[IO.File]::WriteAllText((Join-Path $st10 'anima-swarmui.json'), ($stale | ConvertTo-Json -Depth 6))
+$r = Invoke-Installer $packInstaller @('-Offline', '-Refresh', '-NoKnownRoots', '-ComfyUIRoot', $comfy10, '-StateDir', $st10)
+Check ($r.Code -eq 0 -and $r.Out -match 'already present, verified') ('a present file with a stale cache record verifies (' + $r.Code + ')')
+$rec = $null
+try { $rec = ([IO.File]::ReadAllText((Join-Path $st10 'anima-swarmui.json')) | ConvertFrom-Json).verified.$key10 } catch { }
+Check ($null -ne $rec -and [string]$rec.mtime -eq (Get-Item -LiteralPath $tinyDest).LastWriteTimeUtc.ToString('o')) 'a re-hashed file refreshes its stale cache record'
+
+$r = Invoke-Installer $packInstaller @('-Force', '-Refresh', '-NoKnownRoots', '-ComfyUIRoot', $comfy10, '-StateDir', $st10)
+Check ($r.Code -eq 0 -and $r.Out -match 'already present, verified' -and $r.Out -notmatch 'installed and verified') '-Force on a file that already verifies says so, not "installed"'
+
+[IO.File]::WriteAllBytes($tinyDest, [byte[]](65..128))
+$r = Invoke-Installer $packInstaller @('-CheckOnly', '-Refresh', '-NoKnownRoots', '-ComfyUIRoot', $comfy10, '-StateDir', $st10)
+Check ($r.Out -notmatch '\(missing\)' -and $r.Out -match 'differs') '-CheckOnly names a present file with the wrong hash as different, not missing'
+
+# 11. The state folder: one resolver, in a fixed order, that creates nothing.
+. (Join-Path $PackRoot 'TOOLS\comfy-root-lib.ps1')
+if (Get-Command Get-ComfyForgeStateRoot -ErrorAction SilentlyContinue) {
+  $sr = Join-Path $fx 'state-root'
+  $la = Join-Path $sr 'local'; $up = Join-Path $sr 'profile'
+  New-Item -ItemType Directory -Force -Path $la, $up | Out-Null
+  $sE = $env:COMFY_FORGE_STATE_DIR; $sA = $env:LOCALAPPDATA; $sU = $env:USERPROFILE
+  try {
+    $env:LOCALAPPDATA = $la; $env:USERPROFILE = $up
+    $env:COMFY_FORGE_STATE_DIR = Join-Path $sr 'explicit'
+    Check ((Get-ComfyForgeStateRoot -Packaged) -eq (Join-Path $sr 'explicit')) 'COMFY_FORGE_STATE_DIR wins over everything'
+    $env:COMFY_FORGE_STATE_DIR = $null
+    $script:ComfyForgeTestPackaged = $false
+    Check ((Get-ComfyForgeStateRoot) -eq (Join-Path $la 'comfy-kit')) 'nothing exists, not packaged: %LOCALAPPDATA%\comfy-kit'
+    Check ((Get-ComfyForgeStateRoot -Packaged) -eq (Join-Path $up '.comfy-kit')) 'nothing exists, packaged host: %USERPROFILE%\.comfy-kit'
+    $script:ComfyForgeTestPackaged = $true
+    Check ((Get-ComfyForgeStateRoot) -eq (Join-Path $up '.comfy-kit')) 'the packaged override reaches the probe'
+    Check (-not (Test-Path -LiteralPath (Join-Path $la 'comfy-kit')) -and -not (Test-Path -LiteralPath (Join-Path $up '.comfy-kit'))) 'the resolver creates no folder'
+    $script:ComfyForgeTestPackaged = $false
+    New-Item -ItemType Directory -Force -Path (Join-Path $up '.comfy-kit') | Out-Null
+    Check ((Get-ComfyForgeStateRoot) -eq (Join-Path $up '.comfy-kit')) 'an existing %USERPROFILE%\.comfy-kit is used outside a package too'
+    New-Item -ItemType Directory -Force -Path (Join-Path $la 'comfy-kit') | Out-Null
+    Check ((Get-ComfyForgeStateRoot -Packaged) -eq (Join-Path $la 'comfy-kit')) 'an existing %LOCALAPPDATA%\comfy-kit comes before the profile folder'
+    $script:ComfyForgeTestPackaged = $null
+    Check (@($true, $false) -contains (Test-ComfyForgePackagedProcess)) 'the real package probe answers without throwing'
+  } finally {
+    $env:COMFY_FORGE_STATE_DIR = $sE; $env:LOCALAPPDATA = $sA; $env:USERPROFILE = $sU
+    $script:ComfyForgeTestPackaged = $null
+  }
+} else { Check $false 'comfy-root-lib.ps1 defines Get-ComfyForgeStateRoot' }
 
 # 5. The module keeps its safety properties.
 $text = [IO.File]::ReadAllText($installer)
@@ -69,6 +207,9 @@ $libText = [IO.File]::ReadAllText((Join-Path $PackRoot 'TOOLS\model-install-lib.
 Check ($libText -match '-sS') 'curl keeps the silent meter'
 Check ($libText -match '-C -') 'curl keeps resumable downloads'
 Check ($libText -notmatch 'Write-UabsNote') 'the transaction does not depend on a helper the fallbacks lack'
+# PS 5.1 wraps redirected native stderr in error-record text; curl writes its own log.
+Check ($libText -match '--stderr' -and $libText -notmatch '2>\s*\$errLog') 'curl errors go through --stderr, not a PowerShell redirect'
+Check ($libText -match "ProgressPreference\s*=\s*'SilentlyContinue'") 'the Invoke-WebRequest fallback runs without the progress bar'
 $manifest = [IO.File]::ReadAllText((Join-Path $PackRoot 'presets\anima-manifest.json')) | ConvertFrom-Json
 Check (@($manifest.files).Count -ge 3) 'manifest lists the stack'
 $bad = @($manifest.files | Where-Object { ([string]$_.sha256) -notmatch '^[0-9a-f]{64}$' -or $_.bytes -le 0 -or $_.url -notmatch '^https://' })

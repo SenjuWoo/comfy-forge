@@ -494,7 +494,9 @@ try:
     dry_out = os.path.join(tmp, "dry")
     code = main(["--images", src, "--out", dry_out, "--mode", "convert", "--trigger", "t",
                  "--dry-run"], tagger_factory=no_tagger)
-    check(code == 0 and not os.path.exists(dry_out), "dry run writes nothing")
+    # src holds 002.png with no caption, which convert leaves out: the dry run exits 2
+    # exactly as the real run would.
+    check(code == 2 and not os.path.exists(dry_out), "dry run writes nothing and exits as the real run would")
 
     # --- zip round trip and tamper detection --------------------------------
     trip_zip = os.path.join(tmp, "trip.zip")

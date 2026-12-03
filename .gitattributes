@@ -1,0 +1,11 @@
+# One set of bytes on every machine: the release archive is `git archive`, so the
+# line endings here are what ships. Windows PowerShell 5.1 scripts stay CRLF.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.glb binary
+*.zip binary
+*.safetensors binary

@@ -39,6 +39,16 @@ A download connection that stays under 5 MB/s for 30 s is dropped and resumed on
 five times, then one last try with no floor so a slow line still finishes); `-MinSpeedMB`,
 `-SlowSeconds` and `-Reconnects` change that, `-MinSpeedMB 0` turns it off.
 
+The weights come from Hugging Face `Comfy-Org/ACE-Step-1.5` (formerly
+`ace_step_1.5_ComfyUI_files`; the old name redirects), pinned to one commit. Every
+file carries the byte count and SHA-256 Hugging Face publishes for it: a download is
+staged, checked against both, and only then moved into place, so a short or altered
+file is never published. An interrupted download resumes on the next run; a partial
+the server cannot resume is dropped once and fetched from zero. A file already
+present at the published size is kept without re-hashing; `-Force` hashes it and
+replaces it only when it differs (the old file is kept as `.replaced-*`).
+`-BaseUrl` points at a mirror with the same layout.
+
 ## Takes, and getting back to one
 
 Music is generative: the same prompt gives a different song for every seed, so render a few and
@@ -140,5 +150,5 @@ levels and encodes it, and `export --target minecraft|godot|roblox` packages it.
 | `--count 2`, `--from` replay, MP3 output and the early-stop warning on real takes | run live through SwarmUI: a 40 s take that went silent at 34.1 s was flagged |
 | Asset Forge `audio-music` works with this tool | its recipe run end to end against the real `music.py`: 2 takes, best finished to OGG |
 | the other five variants render | **not run**: their weights are not installed here |
-| download integrity | each file's byte length is checked against the published size; upstream publishes no checksums |
-| a stuck download recovers | `TESTS/test_music_install.py`: a stub server trickles the first connection; the installer drops it after `-SlowSeconds`, resumes from the partial file on a new connection and finishes at the exact size. A short file is deleted, an HTTP error stops at once |
+| download integrity | each file is checked against the byte count and SHA-256 Hugging Face publishes (pinned commit) before it is moved into place; `TESTS/test_music_install.py` serves a short file and a right-size file with wrong bytes, and neither is published |
+| a stuck download recovers | `TESTS/test_music_install.py`: a stub server trickles the first connection; the installer drops it after `-SlowSeconds`, resumes from the partial file on a new connection and finishes with the expected SHA-256. A stale `.part` against a server that ignores ranges is restarted from zero once; an HTTP error stops at once |

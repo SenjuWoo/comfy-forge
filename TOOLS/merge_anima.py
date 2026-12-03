@@ -334,6 +334,7 @@ def main(argv=None):
 
     keys, shapes, dtypes, can_merge, roles = [], {}, {}, {}, {}
     merged = kept = skipped = nonfloat = 0
+    kept_roles = {}
     for key, info in base_header.items():
         if info["dtype"] not in ITEM_SIZE:
             sys.exit(f"unsupported tensor dtype '{info['dtype']}' on '{key}': "
@@ -369,9 +370,11 @@ def main(argv=None):
             # Encoder, VAE, scale and unknown components stay exactly as the base
             # has them; they are counted so the report cannot hide them.
             kept += 1
+            kept_roles[role] = kept_roles.get(role, 0) + 1
             continue
         if role == "adapter" and not args.no_protect_adapter:
             kept += 1
+            kept_roles[role] = kept_roles.get(role, 0) + 1
             continue
         ck = canon(key)
         if any(ck not in dk for dk in donor_keys):
@@ -408,9 +411,10 @@ def main(argv=None):
     for path, w in zip(args.donor, weights):
         print(f"donor     {os.path.basename(path)}  weight {w:g}")
     print(f"method    {args.method}  scale {args.scale:g}  dtype {args.dtype or 'same as base'}")
+    # File identity, the same test the output guard uses: a donor that is the
+    # base under another spelling (hard link, symlink, 8.3 name) is the anchor.
     anchor_donor = next((i for i, d in enumerate(args.donor)
-                         if os.path.normcase(os.path.abspath(d)) ==
-                         os.path.normcase(os.path.abspath(args.base))), None)
+                         if same_file(d, args.base)), None)
     if anchor_donor is not None:
         print(f"anchor    donor #{anchor_donor + 1} also serves as the base: its task vector is "
               f"zero, but its weight still counts in the denominator")
@@ -440,7 +444,11 @@ def main(argv=None):
         return tensor_bytes(value.to(NAME_DTYPES[dtypes[key]]))
 
     if args.dry_run:
-        print(f"dry run    would merge {merged}, keep {kept} adapter, skip {skipped}")
+        # `kept` covers every tensor carried unmerged from the base for its role
+        # (adapter, encoder, VAE, unknown), so the line names each role's count.
+        detail = ", ".join(f"{v} {k}" for k, v in sorted(kept_roles.items()))
+        print(f"dry run    would merge {merged}, keep {kept} unmerged"
+              f"{' (' + detail + ')' if detail else ''}, skip {skipped}")
         return 0
 
     # Identity: keep the base's topology facts, never its provenance.
@@ -489,13 +497,14 @@ def main(argv=None):
         # The CLI needs to know whether this file is loadable by
         # CheckpointLoaderSimple (encoder+VAE present) or only by a diffusion
         # loader, because they read different folders. A sidecar report beats
-        # re-parsing a 5 GB header from PowerShell.
+        # re-parsing a 5 GB header from PowerShell. Full means both: a file with
+        # only one of the two cannot be loaded as a checkpoint.
         summary = {
             "out": os.path.abspath(args.out),
             "tensors": len(keys),
             "merged": merged,
             "roles": census,
-            "full_checkpoint": bool(census.get("encoder") or census.get("vae")),
+            "full_checkpoint": bool(census.get("encoder") and census.get("vae")),
             "dtype": args.dtype,
             "method": args.method,
             "scale": args.scale,

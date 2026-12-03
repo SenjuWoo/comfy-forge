@@ -43,6 +43,18 @@
                                  a JSON agent config (the old file is kept as a backup)
     python                        print the interpreter this stack uses (the one
                                  that has torch); exit 1 when none is found
+    doctor                        the capabilities JSON plus `health`: problems by cause
+                                 (toolchain, discovery, payload), each with its fix.
+                                 Always exits 0; read `health.ok`
+    route -Prompt <request>       which lane fits a request: its command, its guide and
+                                 what to avoid, as JSON
+    verify [-Quick] [-Only P] [-Json]  run every local check (TOOLS\preflight.ps1) and end with
+                                 a `failures` list; -Quick skips the slow suites
+
+  -Json: `generate`, `start`, `stop` and `merge` end with one JSON line; `presets`, `mcp`,
+  `route`, `verify`, `capabilities` and `doctor` print JSON only. A command that fails
+  with -Json prints {"ok":false,"error":{"message":...,"example":...}} last. Exit 0 done,
+  1 refused or failed.
 
   Sibling tools (their arguments would collide with the parameters of this script):
     TOOLS\model3d.ps1     image or text to a 3D model (.glb), optionally game-ready
@@ -58,8 +70,9 @@
 #>
 [CmdletBinding()]
 param(
+  # Checked in the body, not by ValidateSet: a wrong verb then gets one line that
+  # names the verbs and an example, not a PowerShell error record.
   [Parameter(Position = 0)]
-  [ValidateSet('status', 'capabilities', 'doctor', 'start', 'stop', 'install', 'presets', 'generate', 'merge', 'mcp', 'python', 'help')]
   [string]$Verb = 'status',
 
   [string]$Preset = 'Anima - Author Daily (Euler + SGM)',
@@ -108,7 +121,13 @@ param(
   [switch]$Help,
   # `comfy-forge --version` arrives here as a parameter named "-version".
   [Alias('-version')]
-  [switch]$Version
+  [switch]$Version,
+  [switch]$Quick,
+  # verify: run only the checks whose name or file matches this pattern.
+  [string]$Only = '',
+  # Anything that matched no parameter lands here and is reported by name.
+  [Parameter(ValueFromRemainingArguments = $true)]
+  [string[]]$Rest = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -120,7 +139,9 @@ $Root = Split-Path -Parent $PSScriptRoot          # repo root (this file lives i
 # Standalone by default; a record left by the old bundle path is still honoured.
 # COMFY_FORGE_STATE_DIR moves the whole state folder (install record, backend
 # record, logs); the tests use it so they never read or write the real one.
-$StateDir = if ($env:COMFY_FORGE_STATE_DIR) { $env:COMFY_FORGE_STATE_DIR } else { Join-Path $env:LOCALAPPDATA 'comfy-kit' }
+# One resolver for every script (comfy-root-lib.ps1): it also knows where the folder
+# goes when this runs inside a packaged host that redirects %LOCALAPPDATA%.
+$StateDir = Get-ComfyForgeStateRoot
 # The install record: the first of comfy-root-lib.ps1's places that exists (so the
 # installers and this script always read the same file), else where install writes it.
 $recordPaths = @(Get-InstallRecordPaths)
@@ -144,10 +165,19 @@ function Invoke-Native([string]$Exe, [object[]]$Arguments) {
 }
 
 function Say($Message) { Write-Host $Message }
-function Fail($Message) {
+function Fail($Message, [string]$Example = '') {
   # doctor must exit 0 whatever happens, so there a refusal becomes an error it reports.
   if ($script:DoctorMode) { throw $Message }
-  Write-Host "error  $Message" -ForegroundColor Red; exit 1
+  Write-Host "error  $Message" -ForegroundColor Red
+  if ($Example) { Write-Host "       example: $Example" }
+  # With -Json the last line is always JSON, so a caller that reads the closing line
+  # learns why there is no result without parsing the text above it.
+  if ($Json) {
+    Write-Output (ConvertTo-AsciiJson ([ordered]@{
+          ok = $false; verb = $Verb
+          error = [ordered]@{ message = "$Message"; example = $(if ($Example) { $Example } else { $null }) } }))
+  }
+  exit 1
 }
 function Ok($Message) { Write-Host "ok     $Message" -ForegroundColor Green }
 function Note($Message) { Write-Host "..     $Message" }
@@ -171,6 +201,11 @@ function Test-Frontend {
          (Test-Path -LiteralPath (Join-Path $Root 'models'))
 }
 
+function Read-JsonFile([string]$Path) {
+  # Every JSON file this tool reads is UTF-8 without a BOM. Windows PowerShell's
+  # Get-Content reads that as ANSI and mangles a non-ASCII path inside it.
+  return ([IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8) | ConvertFrom-Json)
+}
 function Read-InstallRecord {
   # The installer's record, read once per run. A half-written or hand-edited file
   # used to end every verb (doctor included) with a ConvertFrom-Json traceback; now
@@ -180,7 +215,7 @@ function Read-InstallRecord {
   $script:InstallRecord = $null
   $script:InstallRecordError = $null
   if (-not (Test-Path -LiteralPath $StatePath)) { return $null }
-  try { $script:InstallRecord = Get-Content -LiteralPath $StatePath -Raw -ErrorAction Stop | ConvertFrom-Json }
+  try { $script:InstallRecord = Read-JsonFile $StatePath }
   catch { $script:InstallRecordError = $_.Exception.Message }
   return $script:InstallRecord
 }
@@ -216,7 +251,7 @@ function Read-BackendRecord {
   # `stop` can never end something this tool did not start.
   if (-not (Test-Path -LiteralPath $BackendStatePath)) { return $null }
   $rec = $null
-  try { $rec = Get-Content -LiteralPath $BackendStatePath -Raw | ConvertFrom-Json } catch { }
+  try { $rec = Read-JsonFile $BackendStatePath } catch { }
   if ($rec -and $rec.pid -and $rec.started) {
     try {
       $proc = Get-Process -Id ([int]$rec.pid) -ErrorAction Stop
@@ -247,6 +282,12 @@ function Get-OpenLocalPorts([int[]]$Ports, [int]$TimeoutMs = 500) {
   # Windows takes about two seconds to report a refused connection to 127.0.0.1,
   # so asking 14 ports one after another cost `status` half a minute whenever no
   # backend was up. Every port is asked at once and the wait is shared.
+  # status, capabilities and doctor ask the same ports several times within one
+  # second; they take one snapshot (Use-PortSnapshot) and every later question in
+  # that run is answered from it. Verbs that start or stop a backend never set it.
+  if ($script:PortSnapshot -and -not @($Ports | Where-Object { $script:PortSnapshot.Asked -notcontains $_ }).Count) {
+    return , @($Ports | Where-Object { $script:PortSnapshot.Open -contains $_ })
+  }
   $pending = @()
   foreach ($p in $Ports) {
     $client = New-Object Net.Sockets.TcpClient
@@ -262,6 +303,15 @@ function Get-OpenLocalPorts([int[]]$Ports, [int]$TimeoutMs = 500) {
     finally { $item.Client.Close() }
   }
   return , @($open)
+}
+
+function Use-PortSnapshot {
+  # One probe of SwarmUI's port and every ComfyUI port for a read-only report.
+  $script:PortSnapshot = $null
+  [int[]]$asked = @($(if ($Port) { $Port } else { Get-SwarmPort }))
+  foreach ($p in (Get-ProbePorts)) { if ($asked -notcontains [int]$p) { $asked += [int]$p } }
+  $open = Get-OpenLocalPorts $asked
+  $script:PortSnapshot = @{ Asked = $asked; Open = $open }
 }
 
 function Test-SwarmUp([int]$P) {
@@ -374,6 +424,43 @@ function Save-BackendRecord([string]$Kind, $Proc, [int]$BackendPort, [string]$Ba
 }
 
 function Start-Backend {
+  # One start at a time on this machine. Two jobs that both found no backend used to
+  # launch two: SwarmUI took the next port for the second, each loaded its models into
+  # the same GPU, and the second record replaced the first, so `stop` could no longer
+  # end the first one. The second caller now waits here and then finds the backend
+  # the first one started. The lock is a file held open; it is released when this
+  # process ends, however it ends.
+  New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+  $lockPath = Join-Path $StateDir 'start.lock'
+  $deadline = (Get-Date).AddSeconds($Wait + 60)
+  $lock = $null; $said = $false
+  while (-not $lock) {
+    try { $lock = [IO.File]::Open($lockPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None) }
+    catch [IO.IOException] {
+      if ((Get-Date) -ge $deadline) { Fail "another comfy-forge command has been starting the backend for over $($Wait + 60)s (it holds $lockPath); check it with: image-stack.ps1 status" }
+      if (-not $said) { Note 'another comfy-forge command is starting the backend; waiting for it'; $said = $true }
+      Start-Sleep -Milliseconds 400
+    }
+  }
+  try { Start-BackendLocked } finally { $lock.Dispose() }
+}
+
+function Get-BackendSummary {
+  # What `start -Json` and `stop -Json` report: the backend as it is now.
+  $script:ComfyUIPortCache = $null
+  $rec = Read-BackendRecord
+  $swarmPort = if ($Port) { $Port } else { Get-SwarmPort }
+  $swarmUp = [bool]((Get-SwarmRoot) -and (Test-SwarmUp $swarmPort))
+  $cp = Get-ComfyUIPort
+  return [ordered]@{
+    swarmui = $(if ($swarmUp) { "http://127.0.0.1:$swarmPort" } else { $null })
+    comfyui = $(if ($cp) { "http://127.0.0.1:$cp" } else { $null })
+    started_by_comfy_forge = [bool]$rec
+    pid = $(if ($rec) { $rec.pid } else { $null }); log = $(if ($rec) { $rec.log } else { $null })
+  }
+}
+
+function Start-BackendLocked {
   # Idempotent: a backend that already answers is used as it is, whoever started it.
   $swarm = Get-SwarmRoot
   if ($swarm) {
@@ -555,7 +642,7 @@ function Find-Python {
 function Read-Presets {
   $path = Join-Path $Root 'presets\presets.json'
   if (-not (Test-Path -LiteralPath $path)) { Fail "missing $path" }
-  return (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json)
+  return (Read-JsonFile $path)
 }
 
 # SwarmUI rejects a literal VAE named "Automatic"; that preset value means
@@ -574,6 +661,7 @@ function Convert-PresetParams($paramMap) {
 # ---------------------------------------------------------------------------
 function Show-Status {
   Say '== image stack status =='
+  Use-PortSnapshot
   $swarm = Get-SwarmRoot
   if ($script:InstallRecordError) {
     Write-Host ("warning  install record {0} is unreadable ({1}); run image-stack.ps1 install to write it again" -f $StatePath, $script:InstallRecordError) -ForegroundColor Yellow
@@ -700,6 +788,12 @@ function Get-GpuForgeState {
 # Everything `status` says, as one JSON object an agent can read: each lane, whether
 # it is ready, the command that runs it and the command that fixes what is missing.
 function Show-Capabilities {
+  $json = (Get-CapabilitiesReport) | ConvertTo-Json -Depth 8
+  Write-Output ([regex]::Replace($json, '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value }))
+}
+
+function Get-CapabilitiesReport {
+  Use-PortSnapshot
   $swarm = Get-SwarmRoot
   $comfy = Get-ComfyRoot
   $port = if ($Port) { $Port } else { Get-SwarmPort }
@@ -718,7 +812,9 @@ function Show-Capabilities {
     $checkpoints = @(Get-ChildItem -LiteralPath $modelDir -Recurse -Filter '*.safetensors' -ErrorAction SilentlyContinue |
       ForEach-Object { $_.FullName.Substring($modelDir.Length + 1) -replace '\\', '/' })
   }
-  $presets = Read-Presets
+  # A missing or broken payload file is a `health` problem, not the end of the report.
+  $presets = $null
+  try { $presets = Read-JsonFile (Join-Path $Root 'presets\presets.json') } catch { }
   $music = Get-VariantReadiness 'music.py'
   $model3d = Get-VariantReadiness 'model3d.py'
   # Typed, so one ready variant is still a list in the JSON and not a bare string.
@@ -730,7 +826,7 @@ function Show-Capabilities {
 
   $report = [ordered]@{
     tool    = 'comfy-forge'
-    version = (Get-Content -LiteralPath (Join-Path $Root 'VERSION') -Raw).Trim()
+    version = $(try { (Get-Content -LiteralPath (Join-Path $Root 'VERSION') -Raw -ErrorAction Stop).Trim() } catch { $null })
     root    = $Root
     install_record = [ordered]@{
       path     = $StatePath
@@ -801,8 +897,111 @@ function Show-Capabilities {
     not_covered = @('training', 'uploads', 'sound effects and voice (Asset Forge: audio-sfx, audio-voice)', 'rigging and animation',
       'video generation')
   }
-  $json = $report | ConvertTo-Json -Depth 8
-  Write-Output ([regex]::Replace($json, '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value }))
+  # Where each lane's guide is, what a request for it sounds like (`route` matches
+  # these words) and the mistake to avoid. One table, read by `route` and by agents.
+  $routes = [ordered]@{
+    image   = @('docs/IMAGES.md', 'image picture render draw art illustration texture sprite icon portrait wallpaper concept inpaint outpaint edit upscale lora transparent tileable background',
+      'a preset is sampler settings, not a model: keep the preset and the model in the same family')
+    model3d = @('docs/3D-MODELS.md', '3d model mesh glb gltf prop object character turnaround sculpt game-ready triangles splat',
+      'the raw .glb is a 700,000-triangle sculpt: add --game-ready, do not retune the template to shrink it')
+    music   = @('docs/MUSIC.md', 'music song track instrumental lyrics vocals soundtrack theme bgm melody ace-step',
+      'sound effects and voice are Asset Forge (audio-sfx, audio-voice), not this lane')
+    dataset = @('docs/DATASET.md', 'dataset lora training captions tags tagger archive booru folder',
+      'run inspect first; comfy-forge prepares the archive and does not train or upload')
+    merge   = @('docs/MERGE.md', 'merge checkpoint blend donors weights task-arithmetic',
+      'donors must share the base lineage; -AcceptFallbackAnchor is opt-in')
+    mcp     = @('README.md', 'mcp agent server config comfyui-mcp tools workflow',
+      'the MCP server is opt-in; every lane works without it')
+  }
+  foreach ($lane in $routes.Keys) {
+    $report.lanes[$lane]['guide'] = (Join-Path $Root ($routes[$lane][0] -replace '/', '\'))
+    $report.lanes[$lane]['keywords'] = @($routes[$lane][1] -split ' ')
+    $report.lanes[$lane]['avoid'] = $routes[$lane][2]
+  }
+  $report['health'] = Get-Health $report $py
+  return $report
+}
+
+function Get-Health($Report, [string]$Python) {
+  # Why something does not work, by cause, each with its fix: the toolchain (programs
+  # this tool calls), discovery (what it found on this machine) and its own payload
+  # (files that ship with it). `ok` is false only for a problem that stops a lane.
+  $problems = @()
+  $add = { param($area, $check, $problem, $fix, $severity = 'error')
+    [ordered]@{ area = $area; check = $check; severity = $severity; problem = $problem; fix = $fix } }
+  $checked = [ordered]@{ toolchain = @(); discovery = @(); payload = @() }
+
+  $checked.toolchain = @('powershell', 'python', 'merge modules', 'git', 'node')
+  if ($PSVersionTable.PSVersion -lt [version]'5.1') { $problems += & $add 'toolchain' 'powershell' "PowerShell $($PSVersionTable.PSVersion) is older than 5.1" 'update Windows PowerShell, or run with pwsh 7' }
+  if (-not $Python) { $problems += & $add 'toolchain' 'python' 'no Python interpreter was found (the frontend has none and python is not on PATH)' 'install SwarmUI or ComfyUI (their own Python is used), or put python on PATH' }
+  elseif (-not (Test-PythonDeps $Python)) { $problems += & $add 'toolchain' 'merge modules' "torch, safetensors or numpy is missing from $Python" "$($Report.backend.start -replace ' start$', ' install')" 'warning' }
+  if (-not (Test-CommandExists 'git')) { $problems += & $add 'toolchain' 'git' 'git is not on PATH; node packs cannot be installed or checked' 'install Git for Windows' 'warning' }
+  if (-not $Report.lanes.mcp.ready) { $problems += & $add 'toolchain' 'node' 'node or npx is not on PATH; the MCP server cannot start' 'install Node.js 18 or newer' 'warning' }
+
+  $checked.discovery = @('install record', 'frontend', 'checkpoints', 'node packs')
+  if ($script:InstallRecordError) { $problems += & $add 'discovery' 'install record' "$($Report.install_record.path) is unreadable: $script:InstallRecordError" "$($Report.backend.start -replace ' start$', ' install') writes it again" }
+  if (-not $Report.backend.swarmui.root -and -not $Report.backend.comfyui.root) {
+    $problems += & $add 'discovery' 'frontend' 'no SwarmUI or ComfyUI install was found' 'install SwarmUI and run its launch-windows.bat once, or set SWARMUI_ROOT / COMFYUI_ROOT to the install folder'
+  }
+  elseif ($Report.backend.swarmui.root -and -not @($Report.lanes.image.checkpoints).Count) {
+    $problems += & $add 'discovery' 'checkpoints' "no checkpoint under $($Report.backend.swarmui.root)\Models\Stable-Diffusion" $Report.lanes.image.fix
+  }
+  foreach ($p in @(Get-NodePackDrift)) {
+    if ($p.State -notin @('locked', 'dirty')) {
+      $problems += & $add 'discovery' 'node packs' "$($p.Name) is '$($p.State)'$(if ($p.Detail) { " ($($p.Detail))" })" "$($Report.backend.start -replace ' start$', ' install') installs a missing pack; a checkout that drifted is yours to inspect" 'warning'
+    }
+  }
+
+  $checked.payload = @('VERSION', 'presets', 'dependency lock', '3D templates', 'music templates', 'tools')
+  $need = @('VERSION', 'presets\presets.json', 'presets\anima-manifest.json', 'config\dependencies.lock.json', 'presets\3d\generation.json',
+    'TOOLS\music.py', 'TOOLS\model3d.py', 'TOOLS\anima_dataset.py', 'TOOLS\merge_anima.py', 'TOOLS\Ensure-AnimaSwarmUI.ps1', 'TOOLS\game-ready.ps1')
+  foreach ($rel in $need) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Root $rel) -PathType Leaf)) {
+      $problems += & $add 'payload' $rel "$rel is missing from this comfy-forge" 'restore the checkout: git -C "<comfy-forge>" checkout -- . (or install the release archive again)'
+    }
+  }
+  foreach ($rel in @('presets\presets.json', 'presets\anima-manifest.json', 'config\dependencies.lock.json', 'presets\3d\generation.json')) {
+    $file = Join-Path $Root $rel
+    if (Test-Path -LiteralPath $file -PathType Leaf) {
+      try { $null = Read-JsonFile $file }
+      catch { $problems += & $add 'payload' $rel "$rel is not valid JSON" "git -C `"<comfy-forge>`" checkout -- $($rel -replace '\\', '/')" }
+    }
+  }
+  foreach ($dir in @('presets\3d', 'presets\music')) {
+    if (-not @(Get-ChildItem -LiteralPath (Join-Path $Root $dir) -Filter '*.json' -File -ErrorAction SilentlyContinue).Count) {
+      $problems += & $add 'payload' $dir "$dir holds no template" 'restore the checkout: git -C "<comfy-forge>" checkout -- presets'
+    }
+  }
+  return [ordered]@{
+    ok       = -not @($problems | Where-Object { $_.severity -eq 'error' }).Count
+    problems = @($problems)
+    checked  = $checked
+    note     = 'a backend that is not running is not a problem: generate, model3d and music start it'
+  }
+}
+
+function Show-Route {
+  # The lane that fits a request, best first: its command, its guide and what to avoid.
+  if (-not $BoundParams.ContainsKey('Prompt') -or -not $Prompt.Trim()) {
+    Fail 'route needs the request as -Prompt' 'image-stack.ps1 route -Prompt "a seamless brick wall texture"'
+  }
+  $report = Get-CapabilitiesReport
+  $words = @($Prompt.ToLowerInvariant() -split '[^a-z0-9\-]+' | Where-Object { $_ })
+  $ranked = @()
+  foreach ($lane in $report.lanes.Keys) {
+    $entry = $report.lanes[$lane]
+    $hits = @($entry.keywords | Where-Object { $k = $_; @($words | Where-Object { $_ -eq $k -or $_ -eq ($k + 's') }).Count })
+    if ($hits.Count) {
+      $ranked += [ordered]@{ lane = $lane; score = $hits.Count; matched = $hits; ready = $entry.ready; command = $entry.command
+        fix = $entry.fix; guide = $entry.guide; avoid = $entry.avoid; does = $entry.does }
+    }
+  }
+  $ranked = @($ranked | Sort-Object { - $_.score })
+  Write-Output (ConvertTo-AsciiJson ([ordered]@{
+        request = $Prompt; routes = $ranked
+        note = $(if ($ranked.Count) { 'best match first; read the guide before the first run of a lane' }
+          else { 'no lane matched; `capabilities` lists every lane and `not_covered` what belongs elsewhere' })
+        not_covered = $report.not_covered }))
 }
 
 # ---------------------------------------------------------------------------
@@ -974,8 +1173,17 @@ function Get-DependencyLock {
   # callers must say so rather than pretending the install is reproducible.
   $path = Join-Path $Root 'config\dependencies.lock.json'
   if (-not (Test-Path -LiteralPath $path)) { return $null }
-  try { return (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json) }
+  try { return (Read-JsonFile $path) }
   catch { Write-Host 'warning    config\dependencies.lock.json is not valid JSON' -ForegroundColor Yellow; return $null }
+}
+
+function Get-McpPackage {
+  # The pinned npm package, from the lock. The fallback is what the lock held when
+  # this file was written; TESTS/test_repo_contract.py keeps the two the same.
+  $version = '0.52.206'
+  $lock = Get-DependencyLock
+  if ($lock) { foreach ($p in @($lock.npm_packages)) { if ($p.name -eq 'comfyui-mcp' -and $p.version) { $version = "$($p.version)" } } }
+  return "comfyui-mcp@$version"
 }
 
 function Get-NodePackDrift {
@@ -1000,8 +1208,16 @@ function Test-NodePack([string]$Name) {
 }
 
 function Test-PythonDeps([string]$Python) {
+  # Are the merge modules installed? Asked without importing them: importing torch
+  # takes about two seconds, and status and capabilities asked twice per run. A
+  # torch that is installed but broken is reported by the merge itself.
   if (-not $Python) { return $false }
-  return ((Invoke-Native $Python @('-c', 'import torch, safetensors, numpy')).Code -eq 0)
+  if ($null -eq $script:PythonDepsCache) { $script:PythonDepsCache = @{} }
+  if (-not $script:PythonDepsCache.ContainsKey($Python)) {
+    $probe = "import importlib.util as u, sys; sys.exit(0 if all(u.find_spec(m) for m in ('torch', 'safetensors', 'numpy')) else 1)"
+    $script:PythonDepsCache[$Python] = ((Invoke-Native $Python @('-c', $probe)).Code -eq 0)
+  }
+  return $script:PythonDepsCache[$Python]
 }
 
 function Test-CommandExists([string]$Name) {
@@ -1174,6 +1390,16 @@ function Invoke-Install {
 
 function Show-Presets {
   $presets = Read-Presets
+  if ($Json) {
+    # JSON only: every preset (or the one named) with its family and settings.
+    $list = @($presets.PSObject.Properties | Where-Object { -not $Name -or $_.Name -eq $Name } | ForEach-Object {
+        $pn = $_.Name
+        [ordered]@{ name = $pn; family = @($script:PresetFamilies.Keys | Where-Object { $pn -like "$_*" })[0]
+          description = $_.Value.description; params = $_.Value.param_map } })
+    if ($Name -and -not $list.Count) { Fail "no preset named '$Name'" 'image-stack.ps1 presets -Json' }
+    Write-Output (ConvertTo-AsciiJson ([ordered]@{ count = $list.Count; presets = $list }))
+    return
+  }
   if ($Name) {
     $entry = $presets.PSObject.Properties | Where-Object { $_.Name -eq $Name } | Select-Object -First 1
     if (-not $entry) { Fail "no preset named '$Name' (run: image-stack.ps1 presets)" }
@@ -1436,7 +1662,7 @@ function Invoke-Generate {
     }
     $file = Join-Path $Out $leaf
     $n = 1
-    while ((Test-Path -LiteralPath $file) -or (Test-Path -LiteralPath ($file + '.json'))) {
+    while ((Test-Path -LiteralPath $file) -or (Test-Path -LiteralPath ($file + '.json')) -or (Test-Path -LiteralPath ($file + '.part'))) {
       $file = Join-Path $Out ('{0}-{1}{2}' -f [IO.Path]::GetFileNameWithoutExtension($leaf), $n, [IO.Path]::GetExtension($leaf))
       $n++
     }
@@ -1445,7 +1671,13 @@ function Invoke-Generate {
     $viewPath = if ($rel -like 'View/*') { $rel } else { "View/$rel" }
     $parts = @($viewPath -split '/' | ForEach-Object { [uri]::EscapeDataString($_) })
     $url = "http://127.0.0.1:$port/" + ($parts -join '/')
-    Invoke-WebRequest -Uri $url -OutFile $file -TimeoutSec 300 -UseBasicParsing | Out-Null
+    # Downloaded under a .part name and renamed when complete: a connection that drops
+    # halfway must not leave a truncated image that looks like a finished one.
+    try {
+      Invoke-WebRequest -Uri $url -OutFile ($file + '.part') -TimeoutSec 300 -UseBasicParsing | Out-Null
+      Move-Item -LiteralPath ($file + '.part') -Destination $file
+    }
+    finally { Remove-Item -LiteralPath ($file + '.part') -Force -ErrorAction SilentlyContinue }
     # SwarmUI counts the seed up by one for each image of a batch.
     $record['seed'] = $useSeed + $index
     [IO.File]::WriteAllText(($file + '.json'), ($record | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
@@ -1454,7 +1686,7 @@ function Invoke-Generate {
   }
   if ($Json) {
     Write-Output (ConvertTo-AsciiJson ([ordered]@{
-          files = $files; seed = $useSeed; seeds = $seeds; model = $useModel; preset = $Preset
+          ok = $true; files = $files; seed = $useSeed; seeds = $seeds; model = $useModel; preset = $Preset
           width = $body['width']; height = $body['height'] }))
   }
 }
@@ -1578,18 +1810,16 @@ function Invoke-Merge {
   $script:MergeWasFullCheckpoint = $false
   $report = $null
   if (Test-Path -LiteralPath $reportPath) {
-    try { $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json } catch { $report = $null }
+    try { $report = Read-JsonFile $reportPath } catch { $report = $null }
     Remove-Item -LiteralPath $reportPath -Force -ErrorAction SilentlyContinue
   }
   if ($null -eq $report -or -not $report.out -or -not $report.tensors) {
     # Guessing here is how a full checkpoint ends up in diffusion_models and
     # becomes invisible to CheckpointLoaderSimple. Keep the file, refuse to route.
-    Write-Host ("error      the merge wrote {0}, but its report is missing or unreadable; not mirroring it anywhere. Re-run with the same arguments." -f $Out) -ForegroundColor Red
-    exit 1
+    Fail ("the merge wrote {0}, but its report is missing or unreadable; not mirroring it anywhere. Re-run with the same arguments." -f $Out)
   }
   if ((Resolve-Path -LiteralPath $report.out -ErrorAction SilentlyContinue).Path -ne (Resolve-Path -LiteralPath $Out -ErrorAction SilentlyContinue).Path) {
-    Write-Host ("error      merge report describes {0}, not {1}; not mirroring." -f $report.out, $Out) -ForegroundColor Red
-    exit 1
+    Fail ("merge report describes {0}, not {1}; not mirroring." -f $report.out, $Out)
   }
   # CheckpointLoaderSimple needs model + clip + vae. One of the two is a partial
   # checkpoint: usable by a diffusion loader, not by "load checkpoint".
@@ -1601,6 +1831,7 @@ function Invoke-Merge {
   $script:MergeWasFullCheckpoint = ($hasEncoder -and $hasVae)
   Note ("output is a {0} ({1} tensors)" -f $(if ($script:MergeWasFullCheckpoint) { 'full checkpoint' } else { 'diffusion-only model' }), $report.tensors)
 
+  $mirror = $null
   if (-not $NoMirror) {
     # A merge made from a full checkpoint carries encoder + VAE and is loadable
     # by CheckpointLoaderSimple; a UNET-only merge is not.
@@ -1608,6 +1839,7 @@ function Invoke-Merge {
     $comfyDir = Get-ComfyModelDir -Kind $kind
     if ($comfyDir) {
       $r = Set-ModelMirror -Source $Out -DestinationDirectory $comfyDir
+      $mirror = [ordered]@{ kind = "$($r.Kind)"; message = "$($r.Message)" }
       switch ($r.Kind) {
         'linked'    { Ok ("ComfyUI: " + $r.Message) }
         'in-place'  { Note ("ComfyUI: " + $r.Message) }
@@ -1624,6 +1856,10 @@ function Invoke-Merge {
             -TimeoutSec 30 -UseBasicParsing | Out-Null } catch { Note 'SwarmUI not running; refresh happens on next start' }
     Ok ("model appears as: " + [IO.Path]::GetFileNameWithoutExtension($Out))
   }
+  if ($Json) {
+    Write-Output (([ordered]@{ ok = $true; verb = 'merge'; out = $Out; full_checkpoint = $script:MergeWasFullCheckpoint
+          tensors = $report.tensors; mirror = $mirror }) | ConvertTo-Json -Compress -Depth 4)
+  }
 }
 
 function Show-Mcp {
@@ -1639,7 +1875,7 @@ function Show-Mcp {
         # --comfyui-url is what the server actually honours; COMFYUI_HOST/PORT
         # are ignored and it falls back to 8188, which is rarely where SwarmUI's
         # backend lives. COMFYUI_URL alone was also ignored on 0.52.206.
-        args    = @('-y', 'comfyui-mcp@0.52.206', '--comfyui-url', "http://127.0.0.1:$cp")
+        args    = @('-y', (Get-McpPackage), '--comfyui-url', "http://127.0.0.1:$cp")
         env     = [ordered]@{
           COMFYUI_MCP_TOOL_MODE = 'compact'
         }
@@ -1647,8 +1883,9 @@ function Show-Mcp {
     }
   }
   $json = $config | ConvertTo-Json -Depth 8
+  if (-not $Write -and $Json) { Write-Output $json; return }
   if (-not $Write) {
-    Say '# ComfyUI MCP client config (comfyui-mcp 0.52.206, compact mode)'
+    Say ('# ComfyUI MCP client config ({0}, compact mode)' -f (Get-McpPackage))
     Say ("# target: http://127.0.0.1:{0}/" -f $cp)
     Say $json
     Say ''
@@ -1693,8 +1930,32 @@ if ($Version) {
   exit 0
 }
 if ($Help) { $Verb = 'help' }
+$verbs = @('status', 'capabilities', 'doctor', 'route', 'start', 'stop', 'install', 'presets', 'generate', 'merge', 'mcp',
+  'python', 'verify', 'help')
+if ($verbs -notcontains $Verb) {
+  Fail "unknown verb '$Verb'. Verbs: $($verbs -join ', ')" 'image-stack.ps1 generate -Prompt "a red apple" -Out out -Json'
+}
+if ($Rest.Count) {
+  Fail "unknown argument(s) for ${Verb}: $($Rest -join ' '). --help lists every option" 'image-stack.ps1 generate -Prompt "a red apple" -Out out -Json'
+}
+# An error nobody planned for (a dropped connection, a full disk) is one named line
+# and exit 1, not a PowerShell error record. COMFY_FORGE_DEBUG=1 shows where it came from.
+trap {
+  if ($script:DoctorMode) { break }
+  $where = if ($env:COMFY_FORGE_DEBUG) { "`n" + $_.ScriptStackTrace } else { " (line $($_.InvocationInfo.ScriptLineNumber); set COMFY_FORGE_DEBUG=1 for the stack)" }
+  Fail ("${Verb} failed: " + $_.Exception.Message + $where)
+}
 switch ($Verb) {
-  'status'   { Show-Status }
+  'status'   { if ($Json) { Show-Capabilities } else { Show-Status } }
+  'route'    { Show-Route }
+  'verify'   {
+    $gate = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'preflight.ps1'))
+    if ($Quick) { $gate += '-Quick' }
+    if ($Json) { $gate += '-Json' }
+    if ($Only) { $gate += @('-Only', $Only) }
+    & (Get-Process -Id $PID).Path @gate
+    exit $LASTEXITCODE
+  }
   'capabilities' { Show-Capabilities }
   # Health-check alias: the same machine-readable report as `capabilities`, and it
   # always exits 0. A lane being not-ready (backend down) is data in the JSON, not a
@@ -1712,8 +1973,8 @@ switch ($Verb) {
     }
     exit 0
   }
-  'start'    { Start-Backend }
-  'stop'     { Stop-Backend }
+  'start'    { Start-Backend; if ($Json) { Write-Output (ConvertTo-AsciiJson ([ordered]@{ ok = $true; verb = 'start'; backend = (Get-BackendSummary) })) } }
+  'stop'     { Stop-Backend; if ($Json) { Write-Output (ConvertTo-AsciiJson ([ordered]@{ ok = $true; verb = 'stop'; backend = (Get-BackendSummary) })) } }
   'install'  { Invoke-Install }
   'presets'  { Show-Presets }
   'generate' { Invoke-Generate }

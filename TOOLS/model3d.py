@@ -36,9 +36,10 @@ import urllib.request
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from music import (BackendError, UsageError, ensure_backend, http_bytes, http_json, image_stack,  # noqa: E402
-                   no_backend_message, powershell, resolve_backend, slug, tool_version, unique_path, visible_options,
-                   wait_for, warn)
+import music  # noqa: E402
+from music import (WARNINGS, BackendError, UsageError, check_report, ensure_backend, fail_line,  # noqa: E402
+                   http_bytes, http_json, image_stack, no_backend_message, powershell, resolve_backend, save_bytes,
+                   slug, tool_version, unexpected, unique_path, visible_options, wait_for, warn, warnings_to)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATES = os.path.join(REPO, "presets", "3d")
@@ -696,7 +697,13 @@ def render_concept(args, out_dir, log):
     log("..   concept     rendering the image the model is built from")
     code, lines = image_stack(cli, timeout=1800)
     if code != 0:
-        raise BackendError("the concept image could not be rendered: " + (lines[-1] if lines else f"exit {code}"))
+        # With -Json a failed generate ends with {"ok": false, "error": {"message": ...}}.
+        reason = lines[-1] if lines else f"exit {code}"
+        try:
+            reason = json.loads(reason)["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            pass
+        raise BackendError("the concept image could not be rendered: " + reason)
     try:
         result = json.loads(lines[-1])
         path = result["files"][0]
@@ -712,7 +719,8 @@ def game_ready(glb, budget, log):
     shell = powershell()
     if not shell:
         raise BackendError("PowerShell was not found, so TOOLS/game-ready.ps1 cannot run")
-    dest = os.path.splitext(glb)[0] + "-gameready.glb"
+    # A game-ready mesh from an earlier run is never overwritten (same rule as the model itself).
+    dest = unique_path(os.path.dirname(glb), os.path.splitext(os.path.basename(glb))[0] + "-gameready.glb")
     cmd = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(REPO, "TOOLS", "game-ready.ps1"),
            "-Input", glb, "-Budget", budget, "-Out", dest]
     log(f"..   game-ready  Asset Forge mesh-gameready, budget {budget}")
@@ -740,6 +748,8 @@ def run_generate(args, out_stream=sys.stdout):
     def log(message):
         print(message, file=out_stream, flush=True)
 
+    warnings_to(out_stream)
+    written = []
     variant = args.variant or DEFAULT_VARIANT
     spec = VARIANTS[variant]
     sources = [bool(args.image), bool(args.views), bool(args.prompt)]
@@ -770,8 +780,7 @@ def run_generate(args, out_stream=sys.stdout):
             check_image(image_path, "the concept image")
         base, stats = ensure_backend(args.url, not args.no_start, log)
         if not stats:
-            log(no_backend_message(args.url))
-            return 3
+            return fail_line(log, no_backend_message(args.url), code=3, prefix="")
         log(f"ok   backend     ComfyUI {stats.get('system', {}).get('comfyui_version', '?')} at {base}")
         remote_views = {v: upload_image(base, p) for v, p in views.items()} if views else None
         remote_image = upload_image(base, image_path) if image_path else None
@@ -779,38 +788,32 @@ def run_generate(args, out_stream=sys.stdout):
                             seed=args.seed)
         problems = preflight(base, graph, variant)
         if problems:
-            for p in problems:
+            for p in problems[:-1]:
                 log(f"FAIL {p}")
-            return 1
+            return fail_line(log, problems[-1])
         try:
             res = http_json(base + "/prompt", {"prompt": graph, "client_id": uuid.uuid4().hex})
         except urllib.error.HTTPError as e:
-            log(f"FAIL /prompt rejected the graph: {e.read()[:900]!r}")
-            return 1
+            return fail_line(log, f"/prompt rejected the graph: {e.read()[:900]!r}")
         pid = res.get("prompt_id")
         if not pid:
-            log(f"FAIL no prompt_id in {res}")
-            return 1
+            return fail_line(log, f"no prompt_id in {res}")
         log(f"ok   queued      {pid} (variant {variant}, {len(graph)} nodes)")
         entry, elapsed = wait_for(base, pid, args.timeout, log)
         status = entry.get("status", {})
         if status.get("status_str") == "error":
-            log(f"FAIL execution error: {json.dumps(status.get('messages', ''))[:900]}")
-            return 1
+            return fail_line(log, f"execution error: {json.dumps(status.get('messages', ''))[:900]}")
         os.makedirs(out_dir, exist_ok=True)
-        written = []
         for item in collect_files(entry):
             query = urllib.parse.urlencode({"filename": item["filename"], "subfolder": item.get("subfolder", ""),
                                             "type": item.get("type", "output")})
             dest = os.path.abspath(unique_path(out_dir, os.path.basename(item["filename"])))
-            with open(dest, "wb") as fh:
-                fh.write(http_bytes(f"{base}/view?{query}", timeout=900))
+            save_bytes(dest, http_bytes(f"{base}/view?{query}", timeout=900))
             written.append(dest)
         models = [p for p in written if p.lower().endswith(MODEL_EXT)]
         splats = [p for p in written if p.lower().endswith(SPLAT_EXT)]
         if not models and not splats:
-            log("FAIL the run finished but saved no 3D file")
-            return 1
+            return fail_line(log, "the run finished but saved no 3D file", written)
         repaired = {}
         for path in models:
             if path.lower().endswith(".glb"):
@@ -827,8 +830,7 @@ def run_generate(args, out_stream=sys.stdout):
                     "the file is valid glTF now")
         log(f"ok   rendered    in {elapsed:.0f}s")
         if summary and summary.get("bytes", 0) < 10000:
-            log("FAIL the .glb is suspiciously small")
-            return 1
+            return fail_line(log, f"{models[0]} is suspiciously small ({summary.get('bytes')} bytes)", written)
         ready, ready_error = None, None
         if args.game_ready:
             if not models:
@@ -843,16 +845,14 @@ def run_generate(args, out_stream=sys.stdout):
             if ready_error:
                 log(f"FAIL {ready_error}")
     except BackendError as e:
-        log(f"FAIL {e}")
-        return 1
+        return fail_line(log, str(e), written)
     except (urllib.error.URLError, OSError) as e:
-        log(f"FAIL backend connection: {e}")
-        return 1
+        return fail_line(log, f"backend connection: {e}", written)
     except subprocess.TimeoutExpired as e:
-        log(f"FAIL a step did not finish in time: {e}")
-        return 1
+        return fail_line(log, f"a step did not finish in time: {e}", written)
 
     result = {
+        "ok": not ready_error, "warnings": WARNINGS,
         "variant": variant, "name": name, "files": written,
         "model": models[0] if models else None, "splat": splats[0] if splats else None,
         "game_ready": ready, "game_ready_error": ready_error, "triangles": summary.get("triangles"),
@@ -893,11 +893,15 @@ def cmd_variants(args):
 
 def cmd_check(args):
     base, stats = resolve_backend(args.url)
+    names = list(VARIANTS) if args.variant == "all" else [args.variant or DEFAULT_VARIANT]
+    if args.json:
+        return check_report(base if stats else args.url, stats, names,
+                            lambda name: preflight(base, build_graph(name, image="check.png", sheet_size=(1024, 1024)), name),
+                            lambda ready, variants: 0 if ready else 1)
     if not stats:
         print(no_backend_message(args.url))
         return 3
     print(f"ok   backend     ComfyUI {stats.get('system', {}).get('comfyui_version', '?')} at {base}")
-    names = list(VARIANTS) if args.variant == "all" else [args.variant or DEFAULT_VARIANT]
     ready, failed = [], 0
     for name in names:
         spec = VARIANTS[name]
@@ -937,7 +941,8 @@ def cmd_build(args):
 
 
 def make_parser():
-    p = argparse.ArgumentParser(description="Image or text to a 3D model through ComfyUI (Pixal3D, TRELLIS.2, Idol)")
+    music.ForgeParser.example = EXAMPLE
+    p = music.ForgeParser(description="Image or text to a 3D model through ComfyUI (Pixal3D, TRELLIS.2, Idol)")
     p.add_argument("--version", action="version", version="comfy-forge " + tool_version())
     sub = p.add_subparsers(dest="command", required=True)
     url_help = "ComfyUI address; default: COMFYUI_URL, else the first of 8188 and 7820-7832 that answers"
@@ -956,6 +961,7 @@ def make_parser():
     c = sub.add_parser("check", help="is the backend ready for a variant (or --variant all)")
     c.add_argument("--variant", default=DEFAULT_VARIANT, choices=list(VARIANTS) + ["all"])
     c.add_argument("--url", default=os.environ.get("COMFYUI_URL"), help=url_help)
+    c.add_argument("--json", action="store_true", help="one JSON object: backend, ready variants, problems per variant")
     b = sub.add_parser("build", help="write the API graph without contacting a backend")
     source_args(b)
     b.add_argument("--out", default="", help="write the graph here instead of stdout")
@@ -979,6 +985,9 @@ def make_parser():
     return p
 
 
+EXAMPLE = 'python TOOLS/model3d.py generate --prompt "a wooden treasure chest" --name chest --out out --game-ready'
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -995,11 +1004,12 @@ def main(argv=None):
             return cmd_build(args)
         return run_generate(args)
     except UsageError as e:
-        print(f"error  {e}", file=sys.stderr)
-        return 2
+        return music.usage_fail(e, EXAMPLE, args.command == "generate" or getattr(args, "json", False))
     except ConvertError as e:
         print(f"error  {e}", file=sys.stderr)
         return 1
+    except Exception as e:  # noqa: BLE001 - one FAIL line and one JSON line instead of a traceback
+        return unexpected(e)
 
 
 if __name__ == "__main__":
