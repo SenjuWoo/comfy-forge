@@ -63,6 +63,7 @@ Run-Check 'workflow structure' $py @('TESTS\validate_workflows.py') 3
 Run-Check '3d generation lock' $py @('TESTS\test_3d_generation.py')
 Run-Check '3d tool (model3d)'  $py @('TESTS/test_model3d.py')
 Run-Check 'generate/start/stop' $py @('TESTS/test_generate.py') 3
+Run-Check 'image window'      $py @('TESTS/test_image_window.py') 3
 Run-Check 'music (ACE-Step)'   $py @('TESTS\test_music.py')
 Run-Check 'music installer'    $py @('TESTS\test_music_install.py')
 Run-Check 'workflow convert'  $py @('TESTS\test_workflow_convert.py')

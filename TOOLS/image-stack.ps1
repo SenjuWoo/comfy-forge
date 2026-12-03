@@ -26,7 +26,7 @@
                                  not stopped unless -Force is given
     install [-IncludeOptional]    fetch everything missing: models, node pack, deps
     presets [-Name <preset>]      list presets, or show one preset's settings
-    generate -Prompt <text> [-Preset <name>] [-Model <name>] [-Negative <text>]
+    generate -Prompt <text> [-Preset <name>] [-Model <name>] [-Negative <text>] [-NegativeAppend <text>]
              [-Width n -Height n] [-Seed n] [-Count n] [-Steps n] [-Cfg n] [-Out <dir>]
              [-InitImage <file> [-Creativity 0..1] [-Mask <file>]]   image to image, inpaint
              [-Lora name[:weight],...] [-Transparent] [-Tileable] [-Upscale 1.5]
@@ -68,6 +68,8 @@ param(
   # preset's family. A fixed default named a file many installs do not have.
   [string]$Model = '',
   [string]$Negative = '',
+  # Added to the negative prompt (the preset's, or -Negative's) instead of replacing it.
+  [string]$NegativeAppend = '',
   [string]$InitImage = '',
   [double]$Creativity = -1,
   [string]$Mask = '',
@@ -1376,6 +1378,12 @@ function Invoke-Generate {
   if ($Steps -gt 0) { $body['steps'] = $Steps }
   if ($Cfg -gt 0) { $body['cfgscale'] = $Cfg }
   if ($Negative) { $body['negativeprompt'] = $Negative }
+  # -Negative replaces the preset's quality negative; -NegativeAppend keeps it and adds
+  # to it, so a scene-specific "no people" list does not silently drop the rest.
+  if ($NegativeAppend) {
+    $baseNeg = ([string]$body['negativeprompt']).Trim().TrimEnd(',')
+    $body['negativeprompt'] = $(if ($baseNeg) { "$baseNeg, $($NegativeAppend.Trim())" } else { $NegativeAppend.Trim() })
+  }
   if ($initData) {
     $body['initimage'] = $initData
     if ($Creativity -ne -1) { $body['initimagecreativity'] = $Creativity }
@@ -1420,6 +1428,12 @@ function Invoke-Generate {
     # SwarmUI's names repeat across restarts and days; an earlier image (and its
     # sidecar) in -Out is never overwritten. Same rule as model3d.py and music.py.
     $leaf = Split-Path -Leaf $rel
+    # SwarmUI gives every image of a batch the same name. Name each by its seed, so the
+    # files sort in batch order and a take is picked by name ("-1" sorted before the
+    # unsuffixed first image and once shipped the wrong take).
+    if ($Count -gt 1) {
+      $leaf = '{0}-s{1}{2}' -f [IO.Path]::GetFileNameWithoutExtension($leaf), ($useSeed + $index), [IO.Path]::GetExtension($leaf)
+    }
     $file = Join-Path $Out $leaf
     $n = 1
     while ((Test-Path -LiteralPath $file) -or (Test-Path -LiteralPath ($file + '.json'))) {

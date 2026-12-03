@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.13.0 - large-image repair: windows, appended negatives, sortable batches
+
+From a session that outpainted and repaired a 2560x1440 wallpaper with `generate`.
+- `generate -NegativeAppend "<text>"` adds to the preset's negative prompt (or to
+  `-Negative`) instead of replacing it. `-Negative` alone still replaces it, as before.
+- With `-Count` above 1, every file name ends in `-s<seed>`. SwarmUI names all images of
+  a batch alike, so they used to arrive as `name.png`, `name-1.png`, `name-2.png`, which
+  sorts out of batch order and once led to the wrong take being picked by position.
+- New `TOOLS/image_window.py` (Pillow only): `crop` cuts a window from a large image with
+  a mask feathered along the window edges that lie inside the image, `sheet` shows every
+  take pasted into its surroundings with its file name, `paste` puts the chosen take
+  back through the same mask into a new file (never overwriting). `--takes` expands a
+  file pattern itself, since PowerShell passes `*.png` through unexpanded.
+- `docs/IMAGES.md`: window-by-window repair, measured creativity ranges for an anime
+  model, guides over prompts, narrow masks, and matching the original's colour and grain
+  after outpainting.
+- Docs use a neutral name for one example merge donor.
+- New `TESTS/test_image_window.py` (in preflight, `ci` and `release-verify`); new
+  `test_generate.py` cases for `-NegativeAppend` and batch names.
+- Verified live: crop -> 3-take masked `generate` with `-NegativeAppend` -> sheet -> paste
+  on a real render; the sidecar's negative is the preset's plus the appended terms.
+
 ## v0.12.0 - speed: measured time budget, GPU-Forge view of the card
 
 - `capabilities` and `doctor` gain a `gpu` object: GPU-Forge's read-only view of the
@@ -824,7 +846,7 @@ Tagger weights are Apache-2.0 and installed outside the repository by
 `TOOLS/Install-Tagger.ps1`; inference uses the ONNX Runtime ComfyUI already ships.
 
 Verified on six renders: `eva02` 1.3 s/image, `swinv2` 0.7 s/image on CPU, captions
-read `1girl, red eyes, school uniform, cherry blossoms, white hair` for a schoolgirl
+read `1girl, red eyes, school uniform, cherry blossoms, white hair` for an anime
 portrait. A normalised-RGB input makes the same model answer `monochrome, no humans`
 for a colour image - the tool reads BGR at 0-255, which is what WD14 expects.
 
