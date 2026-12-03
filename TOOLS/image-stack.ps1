@@ -1686,7 +1686,7 @@ function Invoke-Generate {
   }
   if ($Json) {
     Write-Output (ConvertTo-AsciiJson ([ordered]@{
-          files = $files; seed = $useSeed; seeds = $seeds; model = $useModel; preset = $Preset
+          ok = $true; files = $files; seed = $useSeed; seeds = $seeds; model = $useModel; preset = $Preset
           width = $body['width']; height = $body['height'] }))
   }
 }
