@@ -9,15 +9,17 @@ no upload.
 **Version** - 0.14.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
-**NEXT ACTION** - see the open rows of `PLAN.md`. When none is open: nothing is
-owed. Candidates, in order of value:
+**NEXT ACTION** - nothing is owed: every row of `PLAN.md` is complete and v0.14.0 is
+released (tag = `2624ba5`). Candidates, in order of value:
 1. ComfyUI newer than 0.45 once SwarmUI bundles it: rerun `test_nodepack_compat.py`,
    `integration_live.py` and the 3D and music checks, then update `verified_on` in
    `config/dependencies.lock.json`.
 2. `image-stack.ps1 install` on a clean machine, standalone ComfyUI included.
 3. A typed flag given a value of the wrong type (`generate -Width abc`) is still
    reported by PowerShell itself, with no example and no JSON line.
-4. The five music variants and `trellis2` whose weights are not installed here.
+4. `route` takes about 2.5 s because it also reports whether each lane is ready (the
+   full capability probe); a keyword-only answer would start in well under a second.
+5. The five music variants and `trellis2` whose weights are not installed here.
 
 **How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (rows with their
 verify command and evidence), `DECISIONS.md` (why), `docs/MAINTAINERS.md` (owners,
