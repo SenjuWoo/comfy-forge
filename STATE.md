@@ -25,6 +25,11 @@ tagged blobs (104 files); Dependabot, code-scanning and secret-scanning alerts 0
 open. Local preflight before the PR: 27 passed, 0 failed, 0 unverified (RELEASE:
 ELIGIBLE) with a live backend.
 
+**Released 2026-12-03** — `v0.13.0` = `21d3c62` (PR #56). `ci` and `release-verify`
+green on that SHA; source archive byte-identical to the tagged blobs (107 files);
+Dependabot, code-scanning and secret-scanning alerts 0 open. Installed checkout on
+`v0.13.0`, `comfy-forge doctor` exit 0.
+
 **2026-12-03 lessons from a wallpaper session (0.13.0)** — folded the session's lessons
 inbox (outpainting and repairing a 2560x1440 image) into `docs/IMAGES.md`, with neutral
 public wording, and removed the inbox. Built what it asked for: `-NegativeAppend`, seed
@@ -188,6 +193,6 @@ PowerShell 7 beyond CI is also unverified; local checks run on 5.1.
 publish, pinned node packs, live integration test, 0.10.0 audit fixes.
 **Build/run** — no build step. `TOOLS/image-stack.ps1 <status|capabilities|doctor|start|stop|install|presets|generate|merge|mcp>`; `python TOOLS/model3d.py`, `python TOOLS/music.py`, `python TOOLS/anima_dataset.py`. Gate: `powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS/preflight.ps1`. The installed commands (`comfy-forge`, `comfy-3d`, `comfy-music`, `comfy-dataset`) run this checkout.
 **Logs** — backend started by comfy-forge: `%LOCALAPPDATA%\comfy-kit\logs\backend-*.log` (last 10 kept); record `%LOCALAPPDATA%\comfy-kit\backend.json`.
-**Last good release** — v0.12.0 (`8212e55`; `ci` and `release-verify` green on it).
+**Last good release** — v0.13.0 (`21d3c62`; `ci` and `release-verify` green on it).
 **Live test** — `python TESTS/integration_live.py --url http://127.0.0.1:7821`
 (use the backend's actual port; SwarmUI increments it when one is busy).
