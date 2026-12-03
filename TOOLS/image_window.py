@@ -186,13 +186,19 @@ def cmd_paste(args):
     return 0
 
 
+def expand_pattern(pattern):
+    """A file pattern whose folder may itself hold [ ] (a literal there, not a class)."""
+    folder, name = os.path.split(pattern)
+    return glob.glob(os.path.join(glob.escape(folder), name)) if folder else glob.glob(name)
+
+
 def cmd_sheet(args):
     rec = load_window(args.window)
     # PowerShell hands a pattern like takes\*.png to a native program unexpanded.
     takes = []
     for t in args.takes:
         # A file that exists is taken as named, even when its name holds [ ] * ?.
-        for hit in ([t] if os.path.isfile(t) or not any(ch in t for ch in "*?[") else sorted(glob.glob(t))):
+        for hit in ([t] if os.path.isfile(t) or not any(ch in t for ch in "*?[") else sorted(expand_pattern(t))):
             if os.path.isfile(hit) and not hit.lower().endswith(".json") and hit not in takes:
                 takes.append(hit)
     if not takes:

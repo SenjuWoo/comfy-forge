@@ -20,7 +20,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify
 `verify` runs `TOOLS/preflight.ps1`, which holds the one list of checks (CI runs the
 same script) and prints each check with its time and, for a failure, the failing
 lines of that suite. Any suite also runs on its own, for example
-`python TESTS	est_music.py`. `-Quick` and `-Only` never give a release verdict.
+`python TESTS\test_music.py`. `-Quick` and `-Only` never give a release verdict.
 
 `test_merge.py` needs `torch` and `safetensors`. If the system Python lacks
 them, use the interpreter ComfyUI already ships:

@@ -89,6 +89,14 @@ foreach ($c in $checks) {
   $queue.Enqueue($c)
 }
 
+if ($Only -and -not $queue.Count -and -not $results.Count) {
+  # A typo in -Only must not read as green.
+  $names = ($checks | ForEach-Object { $_.Name }) -join ', '
+  if ($Json) { Write-Output (([ordered]@{ ok = $false; error = [ordered]@{ message = "no check matches -Only '$Only'"; example = 'TOOLS\preflight.ps1 -Only music' }; failures = @() }) | ConvertTo-Json -Depth 4) }
+  else { Write-Host "error  no check matches -Only '$Only'"; Write-Host '       example: TOOLS\preflight.ps1 -Only music'; Write-Host "       checks: $names" }
+  exit 1
+}
+
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('comfy-forge-preflight-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $scratch | Out-Null
 $running = @()

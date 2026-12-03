@@ -109,6 +109,9 @@ MAX_LYRICS = 4096
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+EXAMPLE = 'python TOOLS/music.py generate --tags "lofi hip hop, mellow piano" --duration 30 --out out'
+
+
 class UsageError(Exception):
     pass
 
@@ -786,7 +789,8 @@ def cmd_build(args):
 
 
 def make_parser():
-    p = argparse.ArgumentParser(description="ACE-Step 1.5 music generation through ComfyUI")
+    ForgeParser.example = EXAMPLE
+    p = ForgeParser(description="ACE-Step 1.5 music generation through ComfyUI")
     p.add_argument("--version", action="version", version="comfy-forge " + tool_version())
     sub = p.add_subparsers(dest="command", required=True)
     url_help = "ComfyUI address; default: COMFYUI_URL, else the first of 8188 and 7820-7832 that answers"
@@ -859,10 +863,28 @@ def main(argv=None):
             return cmd_build(args)
         return run_generate(args)
     except UsageError as e:
-        print(f"error  {e}", file=sys.stderr)
-        return 2
+        return usage_fail(e, EXAMPLE, args.command == "generate" or getattr(args, "json", False))
     except Exception as e:  # noqa: BLE001 - the last line of defence, see unexpected()
         return unexpected(e)
+
+
+def usage_fail(message, example, wants_json):
+    """A bad command line: the fault and one command that works on stderr, exit 2. A
+    caller that reads the closing JSON line (every `generate`, any `--json`) gets one."""
+    print(f"error  {message}", file=sys.stderr)
+    print(f"       example: {example}", file=sys.stderr)
+    if wants_json:
+        print(json.dumps({"ok": False, "error": {"message": str(message), "example": example}, "files": [], "warnings": []}))
+    return 2
+
+
+class ForgeParser(argparse.ArgumentParser):
+    """argparse's own errors (unknown flag, bad value) go through usage_fail too."""
+    example = ""
+
+    def error(self, message):
+        argv = sys.argv[1:]
+        raise SystemExit(usage_fail(message, self.example or ForgeParser.example, "generate" in argv or "--json" in argv))
 
 
 def unexpected(e):

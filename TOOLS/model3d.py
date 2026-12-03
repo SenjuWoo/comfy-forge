@@ -36,6 +36,7 @@ import urllib.request
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import music  # noqa: E402
 from music import (WARNINGS, BackendError, UsageError, check_report, ensure_backend, fail_line,  # noqa: E402
                    http_bytes, http_json, image_stack, no_backend_message, powershell, resolve_backend, save_bytes,
                    slug, tool_version, unexpected, unique_path, visible_options, wait_for, warn, warnings_to)
@@ -940,7 +941,8 @@ def cmd_build(args):
 
 
 def make_parser():
-    p = argparse.ArgumentParser(description="Image or text to a 3D model through ComfyUI (Pixal3D, TRELLIS.2, Idol)")
+    music.ForgeParser.example = EXAMPLE
+    p = music.ForgeParser(description="Image or text to a 3D model through ComfyUI (Pixal3D, TRELLIS.2, Idol)")
     p.add_argument("--version", action="version", version="comfy-forge " + tool_version())
     sub = p.add_subparsers(dest="command", required=True)
     url_help = "ComfyUI address; default: COMFYUI_URL, else the first of 8188 and 7820-7832 that answers"
@@ -983,6 +985,9 @@ def make_parser():
     return p
 
 
+EXAMPLE = 'python TOOLS/model3d.py generate --prompt "a wooden treasure chest" --name chest --out out --game-ready'
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -999,8 +1004,7 @@ def main(argv=None):
             return cmd_build(args)
         return run_generate(args)
     except UsageError as e:
-        print(f"error  {e}", file=sys.stderr)
-        return 2
+        return music.usage_fail(e, EXAMPLE, args.command == "generate" or getattr(args, "json", False))
     except ConvertError as e:
         print(f"error  {e}", file=sys.stderr)
         return 1

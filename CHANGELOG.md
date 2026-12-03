@@ -6,8 +6,9 @@ Nothing was removed or renamed: every command, flag, file format, preset and mod
 choice works as before. New JSON keys and parameters are additions.
 
 Data safety
-- Dataset build: `--out` that is the source folder under another letter case, or a
-  folder inside it, is refused (it used to overwrite source captions with exit 0).
+- Dataset build: `--out` that is the source folder under another letter case is
+  refused, and so is a folder inside the source that already holds files that are not
+  a comfy-forge dataset (both used to overwrite source files with exit 0).
   The stale-file prune never removes a pair the current run wrote. Two images can no
   longer land on one output name. `--zip` does not replace a file that is not a
   comfy-forge archive without `--force`.
@@ -42,12 +43,13 @@ Downloads and installs
   tensors down by role.
 
 Contract for programs
-- A mistyped verb or flag is a named error with one working example, not a
-  PowerShell binding error.
+- A mistyped verb, an unknown flag or a stray argument is a named error with one
+  working example, not a PowerShell binding error. (A value of the wrong type for a
+  typed flag, such as `-Width abc`, is still reported by PowerShell itself.)
 - With `-Json` / `--json`, a run that fails still ends with one JSON object:
   `{"ok": false, "error": {"message", "example"}}`. `music.py generate` and
-  `model3d.py generate` always do, and list the files already written. Successful
-  results carry `"ok": true`.
+  `model3d.py generate` always do, usage errors included, and list the files already
+  written. The closing line of a generating command that succeeded carries `"ok": true`.
 - Warnings from `music.py` and `model3d.py` are in the closing JSON (`warnings`);
   stderr stays empty on success.
 - New `-Json` output: `presets`, `mcp`, `start`, `stop`, `merge`, `status`;
