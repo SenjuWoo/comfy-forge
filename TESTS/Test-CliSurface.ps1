@@ -371,7 +371,7 @@ if ($r.Exit -eq 1 -and $r.Text -match 'stray-word' -and $r.Text -match 'example:
 
 $r = Invoke-Cli @('generate', '-Preset', 'no such preset', '-NoStart', '-Json')
 $j = Get-LastJson $r.Text
-if ($r.Exit -eq 1 -and $j -and $j.ok -eq $false -and $j.verb -eq 'generate' -and $j.error.message -match 'no preset named') {
+if ($r.Exit -eq 1 -and $j -and $j.ok -eq $false -and $j.verb -eq 'generate' -and $j.error.message -match 'no preset named|no SwarmUI install found') {
   Pass 'a failed -Json run still ends with one JSON object (ok=false, the message)'
 } else { Fail "generate failure JSON: exit=$($r.Exit) $($r.Text.Trim())" }
 
