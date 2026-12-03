@@ -15,7 +15,9 @@ owed. Candidates, in order of value:
    `integration_live.py` and the 3D and music checks, then update `verified_on` in
    `config/dependencies.lock.json`.
 2. `image-stack.ps1 install` on a clean machine, standalone ComfyUI included.
-3. The five music variants and `trellis2` whose weights are not installed here.
+3. A typed flag given a value of the wrong type (`generate -Width abc`) is still
+   reported by PowerShell itself, with no example and no JSON line.
+4. The five music variants and `trellis2` whose weights are not installed here.
 
 **How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (rows with their
 verify command and evidence), `DECISIONS.md` (why), `docs/MAINTAINERS.md` (owners,
