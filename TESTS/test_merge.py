@@ -372,6 +372,56 @@ def main():
     check(open(foreign, "rb").read() == b"belongs to someone else",
           "a failed merge leaves an unrelated .part file untouched")
 
+    # --- report: full_checkpoint means encoder AND VAE ------------------------
+    # CheckpointLoaderSimple needs both; a file with only one of them is not a
+    # full checkpoint, whatever the census says about the other.
+    import contextlib
+    import io
+
+    def report_for(tensors, name):
+        b = os.path.join(tmp, f"rep-{name}-base.safetensors")
+        d = os.path.join(tmp, f"rep-{name}-donor.safetensors")
+        save_file(tensors, b)
+        save_file({k: v + 1 for k, v in tensors.items() if k.startswith("net.")}, d)
+        rp = os.path.join(tmp, f"rep-{name}.json")
+        merge_anima.main(["--base", b, "--donor", d, "--weights", "1.0",
+                          "--out", os.path.join(tmp, f"rep-{name}.safetensors"), "--report", rp])
+        return json.load(open(rp, encoding="utf-8"))
+
+    diff = {"net.blocks.0.w": torch.zeros(2, 2, dtype=torch.bfloat16)}
+    enc_only = report_for({**diff, "cond_stage_model.w": torch.zeros(2, dtype=torch.bfloat16)}, "enc")
+    vae_only = report_for({**diff, "first_stage_model.w": torch.zeros(2, dtype=torch.bfloat16)}, "vae")
+    both = report_for({**diff, "cond_stage_model.w": torch.zeros(2, dtype=torch.bfloat16),
+                       "first_stage_model.w": torch.zeros(2, dtype=torch.bfloat16)}, "both")
+    check(enc_only["full_checkpoint"] is False, "encoder without VAE is not a full checkpoint")
+    check(vae_only["full_checkpoint"] is False, "VAE without encoder is not a full checkpoint")
+    check(both["full_checkpoint"] is True, "encoder and VAE together are a full checkpoint")
+
+    # --- dry run names what it keeps, not "N adapter" for everything ----------
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        merge_anima.main(["--base", fp, "--donor", fdp, "--weights", "1.0",
+                          "--out", os.path.join(tmp, "dry.safetensors"), "--dry-run"])
+    dry = [ln for ln in buf.getvalue().splitlines() if ln.startswith("dry run")]
+    check(len(dry) == 1 and "4 adapter" not in dry[0] and "1 encoder" in dry[0] and "2 vae" in dry[0],
+          f"dry run breaks the kept tensors down by role ({dry[0] if dry else 'no dry-run line'})")
+
+    # --- anchor detection uses file identity, like the output guard ----------
+    linked = os.path.join(tmp, "quad-A-hardlink.safetensors")
+    try:
+        os.link(quad["A"], linked)
+    except OSError:
+        linked = None
+    if linked:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            merge_anima.main(["--base", quad["A"], "--donor", linked, "--donor", quad["B"],
+                              "--weights", "0.5,0.5", "--out", os.path.join(tmp, "anchor-link.safetensors")])
+        check("anchor    donor #1" in buf.getvalue(),
+              "a donor that is the base under another name (hard link) is reported as the anchor")
+    else:
+        print("skip anchor hard-link case: this volume cannot hard-link")
+
     print("MERGE MATH: " + ("PASS" if FAIL == 0 else f"{FAIL} FAILED"))
     return 1 if FAIL else 0
 

@@ -1,0 +1,94 @@
+"""The release archive: built twice from HEAD, identical, checksums true, payload only.
+
+    python TESTS/test_release_build.py
+
+Exit 0 pass, 1 fail, 3 when this is not a Git checkout (nothing to archive).
+"""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "TOOLS"))
+import build_release  # noqa: E402
+
+failures = []
+
+
+def check(name, ok, detail=""):
+    print(("ok   " if ok else "FAIL ") + name + (f": {detail}" if detail and not ok else ""))
+    if not ok:
+        failures.append(name)
+
+
+def main():
+    probe = subprocess.run(["git", "-C", ROOT, "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True)
+    if probe.returncode != 0:
+        print("RELEASE BUILD: UNVERIFIED (not a Git checkout)")
+        return 3
+    out = tempfile.mkdtemp(prefix="cf-release-")
+    try:
+        run = subprocess.run([sys.executable, os.path.join(ROOT, "TOOLS", "build_release.py"), "HEAD", "--out", out],
+                             capture_output=True, text=True)
+        check("build exits 0", run.returncode == 0, run.stdout[-400:] + run.stderr[-400:])
+        if run.returncode != 0:
+            print("RELEASE BUILD: FAIL")
+            return 1
+        receipt = json.loads(run.stdout)
+        check("stderr is empty on success", run.stderr == "", run.stderr[:200])
+        check("receipt says ok and built twice identical", receipt.get("ok") is True and receipt.get("built_twice_identical") is True)
+        archive = os.path.join(out, receipt["archive"])
+        with open(archive, "rb") as fh:
+            data = fh.read()
+        check("receipt hash is the archive's hash", hashlib.sha256(data).hexdigest() == receipt["sha256"])
+
+        sums = {}
+        with open(os.path.join(out, "SHA256SUMS"), encoding="utf-8") as fh:
+            for line in fh.read().splitlines():
+                digest, name = line.split("  ", 1)
+                sums[name] = digest
+        check("SHA256SUMS lists the archive, the manifest and the receipt",
+              sorted(sums) == sorted([receipt["archive"], "MANIFEST.json", "RECEIPT.json"]), str(sorted(sums)))
+        for name, digest in sums.items():
+            with open(os.path.join(out, name), "rb") as fh:
+                check(f"checksum of {name}", hashlib.sha256(fh.read()).hexdigest() == digest)
+
+        with open(os.path.join(out, "MANIFEST.json"), encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        with zipfile.ZipFile(archive) as bundle:
+            names = [info.filename for info in bundle.infolist() if not info.is_dir()]
+            listed = {item["path"]: item for item in manifest["files"]}
+            check("manifest lists every file in the archive", sorted(names) == sorted(listed))
+            bad = [n for n in names if hashlib.sha256(bundle.read(n)).hexdigest() != listed.get(n, {}).get("sha256")]
+            check("manifest hashes match the archive", not bad, str(bad[:3]))
+            scripts = [n for n in names if n.endswith(".ps1")]
+            lone = [n for n in scripts if b"\n" in bundle.read(n).replace(b"\r\n", b"")]
+            check("PowerShell scripts ship with CRLF", bool(scripts) and not lone, str(lone[:3]))
+        prefix = f"comfy-forge-{receipt['version']}/"
+        check("every path sits under the versioned folder", all(n.startswith(prefix) for n in names))
+        tops = {n[len(prefix):].split("/")[0] for n in names}
+        check("only the runtime payload ships", tops <= set(build_release.PAYLOAD), str(sorted(tops - set(build_release.PAYLOAD))))
+        check("tests, state and plans do not ship", not (tops & build_release.FORBIDDEN), str(sorted(tops & build_release.FORBIDDEN)))
+        check("the CLI and its help ship", prefix + "TOOLS/image-stack.ps1" in names and prefix + "AGENTS.md" in names)
+
+        bad_ref = subprocess.run([sys.executable, os.path.join(ROOT, "TOOLS", "build_release.py"), "no-such-ref", "--out", out],
+                                 capture_output=True, text=True)
+        try:
+            error = json.loads(bad_ref.stdout)
+        except ValueError:
+            error = {}
+        check("a bad ref exits 1 with one JSON error and an example",
+              bad_ref.returncode == 1 and error.get("ok") is False and error.get("error", {}).get("example"), bad_ref.stdout[:200])
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    print("RELEASE BUILD: " + ("FAIL" if failures else "PASS"))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

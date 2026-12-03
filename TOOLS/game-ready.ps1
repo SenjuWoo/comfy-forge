@@ -24,10 +24,17 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'comfy-root-lib.ps1')   # Resolve-AssetForgeRoot, shared with image-stack.ps1
 
-if (-not (Test-Path -LiteralPath $InputPath)) { throw "input not found: $InputPath" }
+function Fail([string]$Message, [string]$Example = 'TOOLS\game-ready.ps1 -Input out\3d\model.glb -Budget game') {
+  # One line that names the problem and a call that works, not a PowerShell error record.
+  Write-Host "error  $Message"
+  Write-Host "       example: $Example"
+  exit 1
+}
+
+if (-not (Test-Path -LiteralPath $InputPath)) { Fail "input not found: $InputPath" }
 $item = Get-Item -LiteralPath $InputPath
 if ($item.Extension -notmatch '^\.glb$') {
-  throw "mesh-gameready takes a .glb. A .spz stays a preview; pass the Idol .glb. Got $($item.Extension)"
+  Fail "mesh-gameready takes a .glb. A .spz stays a preview; pass the Idol .glb. Got $($item.Extension)"
 }
 $full = $item.FullName
 if (-not $Out) {
@@ -35,7 +42,7 @@ if (-not $Out) {
 }
 
 $forge = Resolve-AssetForgeRoot (Split-Path -Parent $PSScriptRoot)
-if (-not $forge) { throw 'Asset Forge with mesh-gameready was not found. Set ASSETFORGE_ROOT to that folder.' }
+if (-not $forge) { Fail 'Asset Forge with mesh-gameready was not found beside this folder. Install it there, or set ASSETFORGE_ROOT to its folder (the one that holds src\assetforge).' }
 $repo = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $repo 'out\gameready'
 New-Item -ItemType Directory -Force -Path $project | Out-Null
@@ -62,7 +69,7 @@ Push-Location -LiteralPath $project
 try {
   if (-not (Test-Path -LiteralPath (Join-Path $project 'assetforge.json'))) {
     & $py -m assetforge init $project --name gameready
-    if ($LASTEXITCODE -ne 0) { throw "assetforge init failed ($LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) { Fail "assetforge init failed in $project (exit $LASTEXITCODE)" }
   }
   $raw = & $py @forgeArgs
   $code = $LASTEXITCODE
@@ -81,9 +88,9 @@ if ($DryRun) {
   exit 0
 }
 $rel = [string]$report.asset.primary.mesh
-if (-not $rel) { throw 'Asset Forge finished without a primary mesh' }
+if (-not $rel) { Fail 'Asset Forge finished without a primary mesh; its job record is under out\gameready\.assetforge\jobs' }
 $produced = Join-Path $project ($rel -replace '/', '\')
-if (-not (Test-Path -LiteralPath $produced)) { throw "game-ready GLB missing: $produced" }
+if (-not (Test-Path -LiteralPath $produced)) { Fail "Asset Forge reported $produced, but that file is not there" }
 Copy-Item -LiteralPath $produced -Destination $Out -Force
 Write-Host "wrote $Out"
 foreach ($step in $report.job.steps) {

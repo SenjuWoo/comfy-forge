@@ -90,7 +90,12 @@ python TOOLS/image_window.py paste --window win1\window.json --take win1\takes\<
 
 - `crop` feathers the mask (48 px by default) along the window edges that lie inside the
   image, and `paste` uses the same mask, so a take, and overlapping windows, blend
-  without a visible cut. `paste` never overwrites a file.
+  without a visible cut. `paste` never overwrites a file, and a base image with
+  transparency keeps it (save the result as `.png`; a `.jpg` target drops the alpha).
+- Every image is read upright: an EXIF rotation (a phone photo) is applied before the box
+  is measured, so `--box` is in the picture as you see it.
+- `sheet --columns` and `--tile` take a whole number of 1 or more; anything else is a bad
+  argument (exit 2).
 - Judge takes on the `sheet`: each take is shown pasted into its surroundings with its
   file name under it. A take that looks fine on its own can be wrong in place. Pick by
   file name, not by position in a list.

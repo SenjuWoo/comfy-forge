@@ -550,8 +550,42 @@ def resolve_settings(args):
     return s
 
 
+# Every warning of this run, for the closing JSON line. `generate` prints them with
+# its other progress lines; a command whose stdout is a document (build) keeps them
+# on stderr.
+WARNINGS = []
+_warn_stream = None
+
+
+def warnings_to(stream):
+    global _warn_stream
+    _warn_stream = stream
+
+
 def warn(message):
-    print(f"warn {message}", file=sys.stderr)
+    WARNINGS.append(message)
+    print(f"warn {message}", file=_warn_stream or sys.stderr, flush=True)
+
+
+def save_bytes(dest, data):
+    """Write a download under a .part name and rename it when it is complete, so a
+    run that dies halfway never leaves a truncated file that looks finished."""
+    part = dest + ".part"
+    try:
+        with open(part, "wb") as fh:
+            fh.write(data)
+        os.replace(part, dest)
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+
+
+def fail_line(log, message, files=(), code=1, prefix="FAIL "):
+    """The failure a person reads, then the JSON line a caller reads last: why there
+    is no result, and which files this run had already written."""
+    log(f"{prefix}{message}")
+    log(json.dumps({"ok": False, "error": {"message": message}, "files": list(files), "warnings": WARNINGS}))
+    return code
 
 
 def graph_for(s, seed, prefix, args):
@@ -577,66 +611,61 @@ def run_generate(args, out_stream=sys.stdout):
     def log(message):
         print(message, file=out_stream, flush=True)
 
+    warnings_to(out_stream)
     s = resolve_settings(args)
     if args.count < 1:
         raise UsageError("--count must be 1 or more")
     seeds = take_seeds(s.get("seed"), args.count)
+    takes, written = [], []
     prefix = f"audio/{slug(s['name'])}" if s["name"] else args.prefix
     graphs = [graph_for(s, seed, prefix, args) for seed in seeds]  # validates before any network call
 
     base, stats = ensure_backend(args.url, not getattr(args, "no_start", False), log)
     if not stats:
-        log(no_backend_message(args.url))
-        return 3
+        return fail_line(log, no_backend_message(args.url), code=3, prefix="")
     log(f"ok   backend     ComfyUI {stats.get('system', {}).get('comfyui_version', '?')} at {base}")
     try:
         problems = preflight(base, graphs[0][0], s["variant"])
         if problems:
-            for p in problems:
+            for p in problems[:-1]:
                 log(f"FAIL {p}")
-            return 1
+            return fail_line(log, problems[-1])
         submitted = []
         for seed, (graph, _lm) in zip(seeds, graphs):
             try:
                 res = http_json(base + "/prompt", {"prompt": graph, "client_id": uuid.uuid4().hex})
             except urllib.error.HTTPError as e:
-                log(f"FAIL /prompt rejected the graph: {e.read()[:600]!r}")
-                return 1
+                return fail_line(log, f"/prompt rejected the graph: {e.read()[:600]!r}")
             pid = res.get("prompt_id")
             if not pid:
-                log(f"FAIL no prompt_id in {res}")
-                return 1
+                return fail_line(log, f"no prompt_id in {res}")
             submitted.append((seed, pid))
             log(f"ok   queued      {pid} (variant {s['variant']}, seed {seed})")
 
         os.makedirs(args.out, exist_ok=True)
-        takes, written = [], []
         for seed, pid in submitted:
             entry, elapsed = wait_for(base, pid, args.timeout, log)
             status = entry.get("status", {})
             if status.get("status_str") == "error":
-                log(f"FAIL seed {seed}: execution error: {json.dumps(status.get('messages', ''))[:600]}")
-                return 1
+                return fail_line(log, f"seed {seed}: execution error: {json.dumps(status.get('messages', ''))[:600]}",
+                                 written)
             files = collect_audio(entry)
             if not files:
-                log(f"FAIL seed {seed}: the run produced no audio file")
-                return 1
+                return fail_line(log, f"seed {seed}: the run produced no audio file", written)
             take_files = []
             for item in files:
                 query = urllib.parse.urlencode({"filename": item["filename"], "subfolder": item.get("subfolder", ""),
                                                 "type": item.get("type", "output")})
                 data = http_bytes(f"{base}/view?{query}")
                 dest = os.path.abspath(unique_path(args.out, os.path.basename(item["filename"])))
-                with open(dest, "wb") as fh:
-                    fh.write(data)
+                save_bytes(dest, data)
                 info = audio_summary(dest)
                 seconds = info.get("seconds")
                 if info["bytes"] >= 20000:
                     info["music_seconds"] = music_seconds(dest, seconds or float(s["duration"]))
                 log(f"ok   audio       {dest} {info} in {elapsed:.1f}s")
                 if info["bytes"] < 20000:
-                    log("FAIL the audio file is suspiciously small")
-                    return 1
+                    return fail_line(log, f"{dest} is suspiciously small ({info['bytes']} bytes)", written + [dest])
                 if seconds is not None and abs(seconds - float(s["duration"])) > 1.5:
                     warn(f"{os.path.basename(dest)} is {seconds}s long; {s['duration']}s was asked for")
                 ends = info["music_seconds"]
@@ -648,12 +677,11 @@ def run_generate(args, out_stream=sys.stdout):
             takes.append({"seed": seed, "prompt_id": pid, "files": take_files})
             written.extend(take_files)
     except BackendError as e:
-        log(f"FAIL {e}")
-        return 1
+        return fail_line(log, str(e), written)
     except (urllib.error.URLError, OSError) as e:
-        log(f"FAIL backend connection: {e}")
-        return 1
-    log(json.dumps({"variant": s["variant"], "seed": seeds[0], "seeds": seeds, "files": written, "takes": takes}))
+        return fail_line(log, f"backend connection: {e}", written)
+    log(json.dumps({"ok": True, "variant": s["variant"], "seed": seeds[0], "seeds": seeds, "files": written,
+                    "takes": takes, "warnings": WARNINGS}))
     return 0
 
 
@@ -700,13 +728,30 @@ def cmd_variants(args):
     return 0
 
 
+def check_report(base, stats, names, problems_of, code_for):
+    """`check --json` for music and 3D: one JSON object, the same exit codes as the text form."""
+    if not stats:
+        print(json.dumps({"ok": False, "backend": None, "error": {"message": no_backend_message(base)}}))
+        return 3
+    variants = {name: problems_of(name) for name in names}
+    ready = [name for name, problems in variants.items() if not problems]
+    code = code_for(ready, variants)
+    print(json.dumps({"ok": code == 0, "backend": base, "comfyui_version": stats.get("system", {}).get("comfyui_version"),
+                      "ready": ready, "variants": {n: {"ready": not p, "problems": p} for n, p in variants.items()}}))
+    return code
+
+
 def cmd_check(args):
     base, stats = resolve_backend(args.url)
+    names = list(VARIANTS) if args.variant == "all" else [args.variant or DEFAULT_VARIANT]
+    if args.json:
+        return check_report(base if stats else args.url, stats, names,
+                            lambda name: preflight(base, build_graph(name, "check", "", duration=10), name),
+                            lambda ready, variants: 0 if ready else 1)
     if not stats:
         print(no_backend_message(args.url))
         return 3
     print(f"ok   backend     ComfyUI {stats.get('system', {}).get('comfyui_version', '?')} at {base}")
-    names = list(VARIANTS) if args.variant == "all" else [args.variant or DEFAULT_VARIANT]
     ready, failed = [], 0
     for name in names:
         problems = preflight(base, build_graph(name, "check", "", duration=10), name)
@@ -776,6 +821,7 @@ def make_parser():
     c = sub.add_parser("check", help="is the backend ready for a variant (or --variant all)")
     c.add_argument("--variant", default=DEFAULT_VARIANT, choices=list(VARIANTS) + ["all"])
     c.add_argument("--url", default=os.environ.get("COMFYUI_URL"), help=url_help)
+    c.add_argument("--json", action="store_true", help="one JSON object: backend, ready variants, problems per variant")
     b = sub.add_parser("build", help="write the API graph without contacting a backend")
     prompt_args(b)
     b.add_argument("--out", default="", help="write the graph here instead of stdout")
@@ -815,6 +861,17 @@ def main(argv=None):
     except UsageError as e:
         print(f"error  {e}", file=sys.stderr)
         return 2
+    except Exception as e:  # noqa: BLE001 - the last line of defence, see unexpected()
+        return unexpected(e)
+
+
+def unexpected(e):
+    """An error nobody planned for is one FAIL line and one JSON line, not a traceback
+    (COMFY_FORGE_DEBUG=1 shows it): a caller reads the last line either way."""
+    if os.environ.get("COMFY_FORGE_DEBUG"):
+        import traceback
+        traceback.print_exc()
+    return fail_line(print, f"unexpected {type(e).__name__}: {e} (set COMFY_FORGE_DEBUG=1 for the traceback)")
 
 
 if __name__ == "__main__":

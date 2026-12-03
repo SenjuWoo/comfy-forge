@@ -55,7 +55,7 @@ if ($otherDrive) {
   $crossDst = Join-Path "$otherDrive\" ("crossdst-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
   New-Item -ItemType Directory -Path $crossDst -Force | Out-Null
   $r4 = Set-ModelMirror -Source $crossFile -DestinationDirectory $crossDst
-  Check ($r4.Kind -eq 'copied') 'cross-volume falls back to a copy and says so'
+  Check ($r4.Kind -eq 'copied' -and $r4.Message -match 'different volume') 'cross-volume falls back to a copy and says so'
   Check (-not (Test-SameFile $crossFile (Join-Path $crossDst 'cross model.safetensors'))) 'copy is a separate file, not a false link'
   Check ((Get-Item (Join-Path $crossDst 'cross model.safetensors')).Length -eq (Get-Item $crossFile).Length) 'copy length matches'
   Remove-Item -LiteralPath $crossDst -Recurse -Force -ErrorAction SilentlyContinue
@@ -66,6 +66,28 @@ if ($otherDrive) {
 # 5. The identity carries the volume serial, not a drive-letter stand-in.
 $id = Get-FileIdentity $model
 Check ($id -and $id -notmatch '^[A-Za-z](:\\)?:') "file identity names the volume serial ($id)"
+
+# 5b. Names a shell would rewrite: %VAR% expands under cmd /c, and [ ] are wildcards
+#     to PowerShell's -Path / -Value. A sibling the bracket pattern matches proves the
+#     link points at the right file, not at whatever the pattern found.
+$odd = Join-Path $root 'odd names'
+New-Item -ItemType Directory -Path $odd -Force | Out-Null
+$pct = Join-Path $srcDir 'm %TEMP% x.safetensors'
+[IO.File]::WriteAllBytes($pct, [byte[]](10..90))
+Check ($null -ne (Get-FileIdentity $pct)) 'a %VAR% in a file name does not lose the file identity'
+$rp = Set-ModelMirror -Source $pct -DestinationDirectory $odd
+Check ($rp.Kind -eq 'linked') ("a %VAR% file name is hard-linked, not copied ($($rp.Kind): $($rp.Message))")
+Check (Test-SameFile $pct (Join-Path $odd 'm %TEMP% x.safetensors')) 'the %VAR% link shares the source identity'
+$brk = Join-Path $srcDir 'b[1].safetensors'
+$sib = Join-Path $srcDir 'b1.safetensors'
+[IO.File]::WriteAllBytes($brk, [byte[]](1..77))
+[IO.File]::WriteAllBytes($sib, [byte[]](200..250))
+$rb = Set-ModelMirror -Source $brk -DestinationDirectory $odd
+$brkDst = Join-Path $odd 'b[1].safetensors'
+Check ($rb.Kind -eq 'linked') ("a [ ] file name is hard-linked ($($rb.Kind): $($rb.Message))")
+Check ((Test-SameFile $brk $brkDst) -and -not (Test-SameFile $sib $brkDst)) 'the [ ] link points at the named file, not at a wildcard match'
+Check (-not (Test-Path -LiteralPath (Join-Path $odd 'b1.safetensors'))) 'no file was created under the wildcard-matched name'
+Check ([IO.File]::ReadAllText($lib) -notmatch 'cmd(\.exe)?\s+/c') 'the mirror runs no cmd /c command string'
 
 # 6. Missing source must not create anything.
 $r5 = Set-ModelMirror -Source (Join-Path $root 'nope.safetensors') -DestinationDirectory $dstDir

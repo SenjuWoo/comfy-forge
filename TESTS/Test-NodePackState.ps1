@@ -100,6 +100,10 @@ Check ($res -like 'aside:*') 'a folder with no .git is moved aside'
 Check (-not (Test-Path -LiteralPath $partial)) 'the occupied path is now free for the clone'
 Check (Test-Path -LiteralPath ($res.Substring(6)) -PathType Container) 'the moved folder still exists'
 Check ((Get-Content -LiteralPath (Join-Path $res.Substring(6) 'README.md') -Raw).Trim() -eq 'half cloned') 'its contents are preserved, not deleted'
+# ComfyUI skips only __pycache__ and folders ending in .disabled; anything else
+# under custom_nodes is imported, so a parked copy would load next to the clone.
+Check ($res.Substring(6).EndsWith('.disabled')) ('the parked folder ends in .disabled, so ComfyUI does not load it (' + (Split-Path -Leaf $res.Substring(6)) + ')')
+Check ((Split-Path -Parent $res.Substring(6)) -eq $dir) 'the parked folder stays beside the pack, where the user can find it'
 
 Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 if ($fail -eq 0) { Write-Host 'NODE PACK STATE: PASS'; exit 0 }

@@ -25,9 +25,10 @@ import hashlib
 import json
 import os
 import re
-import shutil
+import stat
 import sys
-import zipfile
+
+# shutil and zipfile are imported where they are used: --help and inspect start faster.
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 # WD14 v3 category column: 0 general, 1 artist, 3 copyright, 4 character, 9 rating.
@@ -81,14 +82,61 @@ COUNT_TAG = re.compile(r"^(?:\d\+?(?:girl|boy|other)s?|solo|solo focus|multiple 
 # What a manifest written before these settings existed was built with.
 LEGACY_SETTINGS = {"order": "source", "keep_bookkeeping": True, "drop_rating": False,
                    "min_side": 0, "keep_duplicates": True}
+TOOL_NAME = "comfy-forge anima_dataset"
+# Manifests this tool wrote, under every name it has had (0.5.9 was comfy-kit).
+OUR_TOOL_NAMES = (TOOL_NAME, "comfy-kit anima_dataset")
+# Root names the dataset itself uses: an image named trigger.png would want the
+# archive's trigger.txt as its caption.
+RESERVED_STEMS = ("trigger", "dataset-manifest")
+EXAMPLES = {
+    "build": 'python TOOLS/anima_dataset.py --images "<folder>" --mode convert --trigger <token> --zip <name>.zip',
+    "inspect": 'python TOOLS/anima_dataset.py inspect --images "<folder>"',
+    "validate": 'python TOOLS/anima_dataset.py validate "<folder-or-zip>"',
+}
+
+
+class Refused(SystemExit):
+    """The run refuses to start or to go on. Exit 1; `str(exc)` is the reason.
+
+    A SystemExit, so a caller that imports `main` sees the same exception as before.
+    """
+
+    def __init__(self, message: str, example: str | None = None):
+        super().__init__(message)
+        self.example = example
+
+
+class UsageFault(Exception):
+    """A bad argument. Exit 2, with one command that works."""
+
+    def __init__(self, parser, message: str):
+        super().__init__(message)
+        self.parser = parser
+
+
+class Parser(argparse.ArgumentParser):
+    """argparse that hands a bad argument back to `run_command` instead of exiting,
+    so a --json caller still gets a JSON document."""
+
+    def error(self, message):  # noqa: D401 - argparse API
+        raise UsageFault(self, message)
 
 
 def tagger_dir() -> str:
     root = os.environ.get("COMFY_KIT_TAGGER_DIR")
     if root:
         return root
+    # The same order as Get-ComfyForgeStateRoot in comfy-root-lib.ps1, which is where
+    # Install-Tagger.ps1 puts the weights.
+    state = os.environ.get("COMFY_FORGE_STATE_DIR")
+    if state:
+        return os.path.join(state, "taggers")
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    return os.path.join(base, "comfy-kit", "taggers")
+    local = os.path.join(base, "comfy-kit")
+    profile = os.path.join(os.path.expanduser("~"), ".comfy-kit")
+    if not os.path.isdir(local) and os.path.isdir(profile):
+        return os.path.join(profile, "taggers")
+    return os.path.join(local, "taggers")
 
 
 def find_model_files(name: str) -> tuple[str, str]:
@@ -97,20 +145,49 @@ def find_model_files(name: str) -> tuple[str, str]:
     return os.path.join(d, "model.onnx"), os.path.join(d, "selected_tags.csv")
 
 
+def tagger_unavailable(name: str = "eva02") -> str:
+    """Why `Tagger(name)` would fail, without loading it ("" when it should load)."""
+    import importlib.util
+
+    onnx_path, csv_path = find_model_files(name)
+    if not (os.path.isfile(onnx_path) and os.path.isfile(csv_path)):
+        return "weights not installed: TOOLS/Install-Tagger.ps1 -Name %s" % name
+    missing = [m for m in ("onnxruntime", "numpy") if importlib.util.find_spec(m) is None]
+    if missing:
+        return "%s not installed for %s" % (" and ".join(missing), sys.executable)
+    return ""
+
+
 class Tagger:
     """WD14 v3 on ONNX Runtime. Imported lazily so convert mode needs nothing."""
 
     def __init__(self, name: str = "eva02"):
-        import onnxruntime as ort
-
+        # Every failure here is a SystemExit with a fix in it: auto mode turns it into
+        # `missing-caption` for the images that needed the tagger, retag stops.
         onnx_path, csv_path = find_model_files(name)
-        if not os.path.isfile(onnx_path):
+        if not os.path.isfile(onnx_path) or not os.path.isfile(csv_path):
             raise SystemExit(
                 "tagger weights not found: %s\nrun: powershell -ExecutionPolicy Bypass -File TOOLS/Install-Tagger.ps1 -Name %s"
-                % (onnx_path, name))
+                % (onnx_path if not os.path.isfile(onnx_path) else csv_path, name))
+        try:
+            import numpy  # noqa: F401 - predict() needs it; fail here, before any image
+            import onnxruntime as ort
+        except ImportError as exc:
+            raise SystemExit(
+                "the tagger needs onnxruntime and numpy in the Python that runs this tool "
+                "(%s), and it has none: %s\nfix: %s -m pip install onnxruntime numpy "
+                "(onnxruntime-gpu for CUDA), or set COMFY_FORGE_PYTHON to a Python that has "
+                "them and run through TOOLS\\dataset.ps1"
+                % (sys.executable, exc, sys.executable)) from None
         self.name = name
-        self.session = ort.InferenceSession(
-            onnx_path, providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+        try:
+            self.session = ort.InferenceSession(
+                onnx_path, providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+        except Exception as exc:  # noqa: BLE001 - onnxruntime raises its own types
+            raise SystemExit(
+                "tagger model %s does not load (%s: %s)\nrun: powershell -ExecutionPolicy Bypass "
+                "-File TOOLS/Install-Tagger.ps1 -Name %s -Force"
+                % (onnx_path, type(exc).__name__, exc, name)) from None
         self.input_name = self.session.get_inputs()[0].name
         shape = self.session.get_inputs()[0].shape
         self.side = int(shape[1]) if isinstance(shape[1], int) else MODELS[name][1]
@@ -240,7 +317,7 @@ def read_caption_detail(path: str) -> tuple[list[str], list[str], dict[str, str]
             if not tag:
                 continue
             kind = "safety"
-        elif kind == "artist" or tag.startswith("@"):
+        elif kind == "artist" or is_artist_tag(tag):
             tag = "@" + tag.lstrip("@ ").strip()
             kind = "artist"
         if kind:
@@ -254,6 +331,12 @@ def read_caption_detail(path: str) -> tuple[list[str], list[str], dict[str, str]
 
 def is_bookkeeping(tag: str) -> bool:
     return tag in BOOKKEEPING or tag.endswith(" request") or tag.endswith(" commentary")
+
+
+def is_artist_tag(tag: str) -> bool:
+    """`@name` is how Anima reads an artist. A leading @ counts only when a letter or
+    digit follows it: the danbooru face tag `@_@` (`@ @`) is not the artist `@`."""
+    return len(tag) > 1 and tag[0] == "@" and tag[1].isalnum()
 
 
 def order_tags(tags: list[str], kinds: dict[str, str], categories: dict[str, int]) -> list[str]:
@@ -273,45 +356,68 @@ def order_tags(tags: list[str], kinds: dict[str, str], categories: dict[str, int
             return 3
         if kind == "copyright" or category == CAT_COPYRIGHT:
             return 4
-        if kind == "artist" or category == CAT_ARTIST or tag.startswith("@"):
+        if kind == "artist" or category == CAT_ARTIST or is_artist_tag(tag):
             return 5
         return 6
     return sorted(tags, key=section)
 
 
-def refine_tags(tags: list[str], kinds: dict[str, str], args) -> tuple[list[str], list[str]]:
-    """Drop what the settings say to drop before the caption policy runs.
+def identity_reason(tag: str, kinds: dict[str, str], categories: dict[str, int],
+                    concept_type: str, drop_artists: bool) -> str:
+    """Why the concept type or --drop-artists removes a tag ("" to keep it).
+
+    A tag counts as an artist, character or series when the source declared it so
+    (`artist:`, `character:` ...) or the tagger's category table says so.
+    """
+    kind = kinds.get(tag, "")
+    category = categories.get(tag.replace(" ", "_"), CAT_GENERAL) if categories else CAT_GENERAL
+    if drop_artists and (kind == "artist" or category == CAT_ARTIST):
+        return "artist"
+    if concept_type == "style" and (kind in ("character", "copyright")
+                                    or category in (CAT_COPYRIGHT, CAT_CHARACTER)):
+        return "style"
+    return ""
+
+
+def refine_tags(tags: list[str], kinds: dict[str, str], args,
+                categories: dict[str, int] | None = None) -> tuple[list[str], list[str]]:
+    """Drop what the settings say to drop, in one pass, before the caption is put together.
 
     Returns (kept, notes). Every removal is written down: nothing leaves a caption
-    without a line in the review file saying so.
+    without a line in the review file saying so. The first matching reason wins, in
+    this order: --exclude, bookkeeping, --drop-rating, --drop-artists, --type style.
     """
-    notes = []
-    kept = list(tags)
-    if args.exclude:
+    categories = categories or {}
+    gone: dict[str, list[str]] = {"exclude": [], "bookkeeping": [], "rating": [],
+                                  "artist": [], "style": []}
+    kept = []
+    for tag in tags:
         # An existing caption is filtered too: inspect tells you to --exclude a tag
-        # that sits in most captions, which only worked for tagger predictions.
-        # `some_painter` also removes the artist tag `@some painter`.
-        gone = [t for t in kept if t in args.exclude or t.lstrip("@") in args.exclude]
-        if gone:
-            kept = [t for t in kept if t not in gone]
-            notes.append("excluded %s" % ", ".join(gone))
-    if not args.keep_bookkeeping:
-        gone = [t for t in kept if is_bookkeeping(t)]
-        if gone:
-            kept = [t for t in kept if t not in gone]
-            notes.append("dropped %d post-bookkeeping tag(s): %s" % (len(gone), ", ".join(gone)))
-    if args.drop_rating:
-        kept = [t for t in kept if kinds.get(t) != "safety"]
-    if args.drop_artists:
-        gone = [t for t in kept if kinds.get(t) == "artist"]
-        if gone:
-            kept = [t for t in kept if t not in gone]
-            notes.append("dropped artist tag(s): %s" % ", ".join(gone))
-    if args.type == "style":
-        gone = [t for t in kept if kinds.get(t) in ("character", "copyright")]
-        if gone:
-            kept = [t for t in kept if t not in gone]
-            notes.append("style: dropped %s" % ", ".join(gone))
+        # that sits in most captions. `some_painter` also removes `@some painter`.
+        if args.exclude and (tag in args.exclude or tag.lstrip("@") in args.exclude):
+            reason = "exclude"
+        elif not args.keep_bookkeeping and is_bookkeeping(tag):
+            reason = "bookkeeping"
+        elif args.drop_rating and kinds.get(tag) == "safety":
+            reason = "rating"
+        else:
+            reason = identity_reason(tag, kinds, categories, args.type, args.drop_artists)
+        if reason:
+            gone[reason].append(tag)
+        else:
+            kept.append(tag)
+    notes = []
+    if gone["exclude"]:
+        notes.append("excluded %s" % ", ".join(gone["exclude"]))
+    if gone["bookkeeping"]:
+        notes.append("dropped %d post-bookkeeping tag(s): %s"
+                     % (len(gone["bookkeeping"]), ", ".join(gone["bookkeeping"])))
+    if gone["rating"]:
+        notes.append("dropped safety tag(s): %s" % ", ".join(gone["rating"]))
+    if gone["artist"]:
+        notes.append("dropped artist tag(s): %s" % ", ".join(gone["artist"]))
+    if gone["style"]:
+        notes.append("style: dropped %s" % ", ".join(gone["style"]))
     return kept, notes
 
 
@@ -319,6 +425,17 @@ def read_caption_file(path: str) -> tuple[list[str], list[str]]:
     """Booru caption file to tags. Returns (tags, problems)."""
     tags, problems, _kinds = read_caption_detail(path)
     return tags, problems
+
+
+def kept_caption(path: str) -> tuple[str, list[str], list[str]]:
+    """A caption already in the output folder: (text as written, its tags, problems).
+
+    The text is what gets kept and written back; it is never re-normalised, so a hand
+    edit keeps its letter case and a capitalised concept sentence stays as it was.
+    """
+    text = read_caption_text(path)[0].strip()
+    tags, problems, _kinds = read_caption_detail(path)
+    return text, tags, problems
 
 
 def tags_from_scores(scores: dict[str, float], categories: dict[str, int],
@@ -384,20 +501,24 @@ def apply_policy(tags: list[str], categories: dict[str, int], concept_type: str,
 
     Tags matching a word from the concept are moved to the front: the concept says
     what this LoRA is about, so what it names matters more than the rest.
+
+    The category filter is `identity_reason`, the same rule `refine_tags` applies
+    (with a note) in a build; a build calls `policy_tail` after it.
     """
+    out = [t for t in tags if not identity_reason(t, {}, categories, concept_type, drop_artists)]
+    return policy_tail(out, categories, concept_type, trigger, concept)
+
+
+def policy_tail(tags: list[str], categories: dict[str, int], concept_type: str,
+                trigger: str, concept: str = "") -> tuple[list[str], list[str]]:
+    """What the caption policy does after filtering: drop the trigger (it leads the
+    caption anyway), list unclassifiable tags for a style LoRA, move concept words up."""
     out = [t for t in tags if not trigger or t != normalize_tag(trigger)]
     unclassified: list[str] = []
-    if concept_type == "style":
-        if not categories:
-            # No category table at all: we cannot tell a character name from a pose.
-            # Keep everything and say so, rather than claiming a filter we did not do.
-            unclassified = list(out)
-        else:
-            out = [t for t in out
-                   if categories.get(t.replace(" ", "_"), CAT_GENERAL)
-                   not in (CAT_COPYRIGHT, CAT_CHARACTER)]
-    if drop_artists:
-        out = [t for t in out if categories.get(t.replace(" ", "_"), CAT_GENERAL) != CAT_ARTIST]
+    if concept_type == "style" and not categories:
+        # No category table at all: we cannot tell a character name from a pose.
+        # Keep everything and say so, rather than claiming a filter we did not do.
+        unclassified = list(out)
     words = set(concept_words(concept))
     if words:
         named = [t for t in out if words & set(re.findall(r"[a-z0-9]+", t))]
@@ -426,45 +547,102 @@ def compose_caption(tags: list[str], concept_type: str, trigger: str, concept: s
 
 # --------------------------------------------------------------- dataset build
 
-def list_images(folder: str, skip: str | None = None) -> list[str]:
-    """Every image under `folder`, never descending into the output dataset."""
-    skip_abs = os.path.abspath(skip) if skip else None
+def path_key(path: str) -> str:
+    """One spelling per file: resolved, and case-folded where the file system is."""
+    return os.path.normcase(os.path.realpath(path))
+
+
+def same_path(a: str, b: str) -> bool:
+    if os.path.exists(a) and os.path.exists(b):
+        try:
+            return os.path.samefile(a, b)
+        except OSError:
+            pass
+    return path_key(a) == path_key(b)
+
+
+def is_inside(child: str, parent: str) -> bool:
+    """True when `child` lies strictly below `parent`."""
+    c, p = path_key(child), path_key(parent)
+    return c != p and c.startswith(p.rstrip(os.sep) + os.sep)
+
+
+def is_our_manifest(path: str) -> bool:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f).get("tool") in OUR_TOOL_NAMES
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def list_images(folder: str, skip: str | None = None,
+                skipped: list[str] | None = None) -> list[str]:
+    """Every image under `folder`, never descending into the output dataset.
+
+    A subfolder holding a dataset-manifest.json is an earlier export, not source
+    material; its path relative to `folder` goes into `skipped` so the caller can say so.
+    """
+    skip_key = path_key(skip) if skip else None
     found = []
     for root, dirs, files in os.walk(folder):
-        if skip_abs:
-            dirs[:] = [d for d in dirs if os.path.abspath(os.path.join(root, d)) != skip_abs]
-        # A previous export is not source material: never caption our own output.
-        dirs[:] = [d for d in dirs
-                   if not os.path.isfile(os.path.join(root, d, "dataset-manifest.json"))]
+        if skip_key:
+            dirs[:] = [d for d in dirs if path_key(os.path.join(root, d)) != skip_key]
+        exports = [d for d in dirs if os.path.isfile(os.path.join(root, d, "dataset-manifest.json"))]
+        if exports:
+            if skipped is not None:
+                skipped.extend(os.path.relpath(os.path.join(root, d), folder) for d in exports)
+            dirs[:] = [d for d in dirs if d not in exports]
         for name in sorted(files):
             if os.path.splitext(name)[1].lower() in IMAGE_EXT:
                 found.append(os.path.join(root, name))
     return found
 
 
+def fold(rel: str) -> str:
+    """Case-folded relative name: NTFS and the upload trainer treat A.txt and a.txt as one."""
+    return rel.replace("\\", "/").casefold()
+
+
+def reserved_names() -> set[str]:
+    """Root names the dataset writes itself, so no image may claim them."""
+    return {fold(stem + ".txt") for stem in RESERVED_STEMS}
+
+
 def out_rel_for(source: str, root: str, taken: set[str]) -> str:
     """Relative output path, disambiguated when two images would share one caption.
 
     `same.png` and `same.jpg` are different images but both want `same.txt`, so the
-    second one is renamed to `same_jpg.jpg` - the pairing has to stay 1:1.
+    second one is renamed to `same_png.png` - the pairing has to stay 1:1. The new name
+    is checked too (`A_png.png` may already exist), with a counter until both the image
+    and the caption name are free. `taken` holds case-folded names; seed it with
+    `reserved_names()`.
     """
     rel_dir = os.path.relpath(os.path.dirname(source), root)
     rel_dir = "" if rel_dir == "." else rel_dir
     stem, ext = os.path.splitext(os.path.basename(source))
+    tag = ext.lstrip(".").lower()
     candidate = os.path.join(rel_dir, stem + ext)
     caption = os.path.join(rel_dir, stem + ".txt")
-    if caption.lower() in taken:
-        candidate = os.path.join(rel_dir, "%s_%s%s" % (stem, ext.lstrip(".").lower(), ext))
-        caption = os.path.join(rel_dir, "%s_%s.txt" % (stem, ext.lstrip(".").lower()))
-    taken.add(caption.lower())
+    counter = 1
+    while fold(candidate) in taken or fold(caption) in taken:
+        suffix = "_%s" % tag if counter == 1 else "_%s_%d" % (tag, counter)
+        candidate = os.path.join(rel_dir, stem + suffix + ext)
+        caption = os.path.join(rel_dir, stem + suffix + ".txt")
+        counter += 1
+    taken.add(fold(candidate))
+    taken.add(fold(caption))
     return candidate
 
 
 def image_is_readable(path: str) -> tuple[bool, str]:
+    """Decode the whole image. `verify()` alone checks structure and passes a JPEG
+    cut off half way, so the pixels are loaded too."""
     try:
         from PIL import Image
         with Image.open(path) as im:
             im.verify()
+        with Image.open(path) as im:
+            im.load()
         return True, ""
     except Exception as exc:  # noqa: BLE001
         return False, "%s: %s" % (type(exc).__name__, exc)
@@ -509,7 +687,8 @@ def flat_names(rels: list[str], prefix: str = "") -> dict[str, str]:
     """Archive names with no folders. A name used twice gets its folder path folded in,
     so `a/x.png` and `b/x.png` stay two files."""
     out: dict[str, str] = {}
-    taken: set[str] = set()
+    # At the archive root, trigger.txt and the manifest are the dataset's own files.
+    taken: set[str] = set() if prefix else {s.lower() for s in RESERVED_STEMS}
     for rel in rels:
         stem, ext = os.path.splitext(os.path.basename(rel))
         name = stem
@@ -538,9 +717,33 @@ def load_previous(out: str) -> tuple[dict[str, dict], dict]:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
         entries = {e["out_image"]: e for e in data.get("entries", []) if e.get("out_image")}
-        return entries, data.get("settings") or {}
-    except (OSError, ValueError, KeyError, TypeError):
+        return entries, data.get("settings") or legacy_settings(data)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}, {}
+
+
+def legacy_settings(data: dict) -> dict:
+    """Settings of a manifest written before the `settings` block existed.
+
+    Only what such a manifest recorded at the top level is returned (plus
+    LEGACY_SETTINGS, what the tool did then), and `_partial` tells the comparison to
+    look at these keys alone. A manifest with no `mode` either records nothing to
+    compare, so resume refuses it.
+    """
+    if "mode" not in data:
+        return {"_unknown": True}
+    out = {"_partial": True, **LEGACY_SETTINGS}
+    for key in ("mode", "type", "concept", "append_concept", "threshold",
+                "character_threshold", "max_tags"):
+        if key in data:
+            out[key] = data[key]
+    if "trigger" in data:
+        out["trigger"] = normalize_tag(data.get("trigger") or "")
+    if "concept" in out:
+        out["concept"] = (out["concept"] or "").strip()
+    if data.get("tagger"):
+        out["tagger"] = data["tagger"]
+    return out
 
 
 def config_signature(args) -> dict:
@@ -573,7 +776,10 @@ def build_entries(args, tagger_factory=None) -> tuple[list[dict], list[str]]:
     The tagger is initialised only when at least one image actually needs inference,
     after every kind is known - including images that only need it because they changed.
     """
-    images = list_images(args.images, skip=args.out)
+    skipped: list[str] = []
+    images = list_images(args.images, skip=args.out, skipped=skipped)
+    args.skipped_exports = skipped
+    args.tagger_loaded = False
     if args.limit:
         images = images[: args.limit]
     problems: list[str] = []
@@ -595,19 +801,33 @@ def build_entries(args, tagger_factory=None) -> tuple[list[dict], list[str]]:
                 "way to tell an edited caption from a stale one. Rerun with --force to rebuild "
                 "from the sources, or --out to a new folder." % args.out)
         signature = config_signature(args)
-        if prev_settings:
+        if prev_settings.get("_unknown"):
+            raise Refused(
+                "the manifest in %s records no settings, so resume cannot tell whether its captions "
+                "match this run; rerun with --force to rebuild them." % args.out)
+        if prev_settings.get("_partial"):
+            # Written before the settings block: compare only what it recorded.
+            prev_settings = {k: v for k, v in prev_settings.items() if k != "_partial"}
+            keys = set(prev_settings)
+        elif prev_settings:
             # A manifest from before a setting existed was built with the old behaviour.
             prev_settings = {**LEGACY_SETTINGS, **prev_settings}
-        if prev_settings and prev_settings != signature:
-            changed = sorted(k for k in set(prev_settings) | set(signature)
-                             if prev_settings.get(k) != signature.get(k))
-            raise SystemExit(
+            keys = set(prev_settings) | set(signature)
+        else:
+            keys = set()
+        changed = sorted(k for k in keys if prev_settings.get(k) != signature.get(k))
+        if changed:
+            raise Refused(
                 "the captions in %s were built with different settings (%s); rerun with --force "
                 "to rebuild them under the current settings." % (args.out, ", ".join(changed)))
 
-    taken: set[str] = set()
+    # Category data from the tagger's CSV, without loading the model; a loaded tagger
+    # replaces it below.
+    categories = load_categories(args.tagger)
+    taken: set[str] = reserved_names()
     plan = []
-    # Of several byte-identical images, export the one whose caption says the most.
+    # Of several byte-identical images, export the one whose caption says the most -
+    # counted after the filters, so five bookkeeping tags do not beat two real ones.
     digests = {path: sha256_of(path) for path in images}
     keeper: dict[str, str] = {}
     richness: dict[str, int] = {}
@@ -615,7 +835,10 @@ def build_entries(args, tagger_factory=None) -> tuple[list[dict], list[str]]:
         if not readable[path][0]:
             continue
         txt = os.path.splitext(path)[0] + ".txt"
-        tags = len(read_caption_detail(txt)[0]) if os.path.isfile(txt) else -1
+        tags = -1
+        if os.path.isfile(txt):
+            raw, _, kinds = read_caption_detail(txt)
+            tags = len(refine_tags(raw, kinds, args, categories)[0])
         if digests[path] not in keeper or tags > richness[digests[path]]:
             keeper[digests[path]] = path
             richness[digests[path]] = tags
@@ -640,22 +863,22 @@ def build_entries(args, tagger_factory=None) -> tuple[list[dict], list[str]]:
             unchanged = (previous.get("source_sha256") == digest
                          and previous.get("source_caption_sha256") == caption_digest)
             status = previous.get("status")
+            # The caption file is compared as written, not re-normalised: a capitalised
+            # --append-concept is not an edit, and a lowercase rewrite of yours is.
+            written = read_caption_text(out_caption_path)[0].strip()
+            recorded = (previous.get("caption") or "").strip()
             if status == "conflict":
                 # Unresolved stays unresolved: rerunning must not overwrite the caption you
                 # kept. Only editing that caption settles it; --force rebuilds from source.
-                kept_tags, _ = read_caption_file(out_caption_path)
-                still_mine = kept_tags and ", ".join(kept_tags) == (previous.get("caption") or "").strip()
-                kind = "conflict" if still_mine else "resolved"
+                kind = "conflict" if written and written == recorded else "resolved"
             elif status != "ok":
                 kind = base          # a failed entry is never reused, however often it is rerun
             elif unchanged:
                 kind = "resumed"
+            elif written and written != recorded:
+                kind = "conflict"
             else:
-                kept_tags, _ = read_caption_file(out_caption_path)
-                if kept_tags and ", ".join(kept_tags) != (previous.get("caption") or "").strip():
-                    kind = "conflict"
-                else:
-                    kind = base
+                kind = base
         size = image_dimensions(path) if readable[path][0] else (0, 0)
         skip = ""
         if readable[path][0]:
@@ -671,11 +894,11 @@ def build_entries(args, tagger_factory=None) -> tuple[list[dict], list[str]]:
 
     needs_inference = any(item["kind"] == "tag" for item in plan)
     tagger = None
-    categories = load_categories(args.tagger)
     if needs_inference:
         factory = tagger_factory or Tagger
         try:
             tagger = factory(args.tagger)
+            args.tagger_loaded = True
             categories = {name: cat for name, cat in getattr(tagger, "tags", [])} or categories
         except SystemExit as exc:
             if args.mode == "retag":
@@ -715,10 +938,12 @@ def build_entries(args, tagger_factory=None) -> tuple[list[dict], list[str]]:
             entries.append(entry)
             continue
 
+        # A caption already in the output folder is kept as written: the file text is
+        # the caption, its parsed tags only feed the counts and warnings.
         if item["kind"] == "resumed":
-            tags, cap_problems = read_caption_file(os.path.join(args.out, item["out_caption"]))
+            text, tags, cap_problems = kept_caption(os.path.join(args.out, item["out_caption"]))
             entry.update({"tags": tags, "origin": "resumed", "notes": cap_problems,
-                          "caption": ", ".join(tags)})
+                          "caption": text if tags else ""})
             if not tags:
                 entry["status"] = "empty-caption"
                 problems.append("%s: the resumed caption in the output folder is empty" % entry["image"])
@@ -727,9 +952,9 @@ def build_entries(args, tagger_factory=None) -> tuple[list[dict], list[str]]:
 
         if item["kind"] == "conflict":
             # Your caption, a source that moved under it: keep the work, say so, ship nothing.
-            kept_tags, _ = read_caption_file(os.path.join(args.out, item["out_caption"]))
+            text, kept_tags, _ = kept_caption(os.path.join(args.out, item["out_caption"]))
             entry.update({"tags": kept_tags, "origin": "grabber",
-                          "caption": ", ".join(kept_tags), "status": "conflict"})
+                          "caption": text, "status": "conflict"})
             entry["notes"].append("you edited this caption and its source changed too")
             problems.append(
                 "%s: you edited this caption and its source changed too; kept your caption, "
@@ -739,8 +964,8 @@ def build_entries(args, tagger_factory=None) -> tuple[list[dict], list[str]]:
 
         if item["kind"] == "resolved":
             # You edited a conflicted caption, which is the one way to settle it by hand.
-            tags, _ = read_caption_file(os.path.join(args.out, item["out_caption"]))
-            entry.update({"tags": tags, "origin": "manual", "caption": ", ".join(tags)})
+            text, tags, _ = kept_caption(os.path.join(args.out, item["out_caption"]))
+            entry.update({"tags": tags, "origin": "manual", "caption": text if tags else ""})
             entry["notes"].append("you resolved an earlier conflict")
             entries.append(entry)
             continue
@@ -777,20 +1002,22 @@ def build_entries(args, tagger_factory=None) -> tuple[list[dict], list[str]]:
             predicted = tags_from_scores(tagger.predict(path), categories, args.threshold,
                                          args.character_threshold, args.exclude, args.max_tags)
             if existing_tags:
-                added = [t for t in predicted if t not in existing_tags]
-                entry["notes"].append("added %d tag(s): %s" % (len(added), ", ".join(added) or "none"))
+                # --max-tags never cuts a tag you have; predictions fill what room is left.
+                # The note lists exactly the predictions that made it into the caption.
                 room = max(0, args.max_tags - len(existing_tags))
-                tags = normalize_tags(existing_tags + predicted[:room])
+                kept_predictions = predicted[:room]
+                added = [t for t in kept_predictions if t not in existing_tags]
+                entry["notes"].append("added %d tag(s): %s" % (len(added), ", ".join(added) or "none"))
+                tags = normalize_tags(existing_tags + kept_predictions)
                 origin = "grabber+tagger"
             else:
                 tags, origin = predicted, "tagger"
         else:
             tags, origin = existing_tags, "grabber"
 
-        tags, refine_notes = refine_tags(tags, kinds, args)
+        tags, refine_notes = refine_tags(tags, kinds, args, categories)
         entry["notes"].extend(refine_notes)
-        tags, unclassified = apply_policy(tags, categories, args.type, args.trigger,
-                                          args.drop_artists, args.concept)
+        tags, unclassified = policy_tail(tags, categories, args.type, args.trigger, args.concept)
         if args.order == "anima":
             tags = order_tags(tags, kinds, categories)
         entry["unclassified"] = unclassified
@@ -827,14 +1054,16 @@ def write_dataset(entries: list[dict], args) -> tuple[list[str], list[str]]:
     caption. Writes go through a temporary file and a replace, so an interrupted run
     never leaves a half-written pair behind.
     """
+    import shutil
+
     written, problems = [], []
     for entry in entries:
         if entry["status"] != "ok":
             continue
         image_out = os.path.join(args.out, entry["out_rel"])
         caption_out = os.path.join(args.out, entry["out_caption"])
-        os.makedirs(os.path.dirname(image_out) or args.out, exist_ok=True)
         try:
+            os.makedirs(os.path.dirname(image_out) or args.out, exist_ok=True)
             stale = True
             if os.path.exists(image_out):
                 try:
@@ -844,15 +1073,64 @@ def write_dataset(entries: list[dict], args) -> tuple[list[str], list[str]]:
             if stale:
                 if os.path.exists(image_out):
                     entry["notes"].append("image refreshed from source")
-                shutil.copy2(entry["source_path"], image_out + ".part")
-                os.replace(image_out + ".part", image_out)
-            with open(caption_out + ".part", "w", encoding="utf-8", newline="\n") as f:
-                f.write(entry["caption"] + "\n")
-            os.replace(caption_out + ".part", caption_out)
+                # copyfile, not copy2: copy2 carries a read-only source attribute over,
+                # and the next refresh of that copy then fails to replace it.
+                part = image_out + ".part"
+                make_writable(part)
+                shutil.copyfile(entry["source_path"], part)
+                st = os.stat(entry["source_path"])
+                os.utime(part, ns=(st.st_atime_ns, st.st_mtime_ns))
+                make_writable(image_out)
+                os.replace(part, image_out)
+            atomic_write(caption_out, entry["caption"] + "\n")
             written.append(entry["out_rel"])
         except OSError as exc:
-            problems.append("%s: %s" % (entry["out_rel"], exc))
+            # The folder no longer holds what the entry says: it is not ok, it is not
+            # archived, and the run exits 2.
+            for part in (image_out + ".part", caption_out + ".part"):
+                remove_quietly(part)
+            entry["status"] = "write-failed"
+            entry["notes"].append("could not write: %s" % exc)
+            problems.append("%s: could not write: %s" % (entry["out_rel"], exc))
     return written, problems
+
+
+def make_writable(path: str) -> None:
+    """Clear the read-only attribute of one of our own output files, if it has one."""
+    try:
+        mode = os.stat(path).st_mode
+        if not mode & stat.S_IWRITE:
+            os.chmod(path, mode | stat.S_IWRITE)
+    except OSError:
+        pass
+
+
+def remove_quietly(path: str) -> None:
+    try:
+        if os.path.isfile(path):
+            make_writable(path)
+            os.remove(path)
+    except OSError:
+        pass
+
+
+def atomic_write(path: str, data: str | bytes) -> None:
+    """Write `path` through `path.part` and a replace: a reader sees the old file or
+    the new one, never half of it. Text is UTF-8 with the newlines given."""
+    part = path + ".part"
+    make_writable(part)
+    try:
+        if isinstance(data, str):
+            with open(part, "w", encoding="utf-8", newline="") as f:
+                f.write(data)
+        else:
+            with open(part, "wb") as f:
+                f.write(data)
+        make_writable(path)
+        os.replace(part, path)
+    except OSError:
+        remove_quietly(part)
+        raise
 
 
 def prune_stale(previous: dict[str, dict], entries: list[dict], out_dir: str) -> tuple[list[str], list[str]]:
@@ -870,12 +1148,21 @@ def prune_stale(previous: dict[str, dict], entries: list[dict], out_dir: str) ->
     source, an empty caption - keeps the previous pair: the run already exits non-zero,
     and a transient outage must not cost the work. A conflict keeps its caption.
 
+    A path this run's entries own is never removed, compared as the file system sees
+    it: a source folder renamed by case (`Sub` to `sub`), or a new `a.jpg` that takes
+    `a.txt` and moves the old pair to `a_png.png`, must not cost the pair just written.
+
     Returns (removed relative paths, problems).
     """
-    current = {e["out_rel"] for e in entries if e["status"] not in ("duplicate", "too-small")}
+    owned = set()
+    for e in entries:
+        if e["status"] in ("duplicate", "too-small"):
+            continue
+        owned.add(path_key(os.path.join(out_dir, e["out_rel"])))
+        owned.add(path_key(os.path.join(out_dir, e["out_caption"])))
     removed, problems = [], []
     for rel, old in previous.items():
-        if rel in current or old.get("status") != "ok":
+        if old.get("status") != "ok":
             continue
         image = os.path.join(out_dir, rel)
         caption_rel = old.get("out_caption") or (os.path.splitext(rel)[0] + ".txt")
@@ -884,10 +1171,11 @@ def prune_stale(previous: dict[str, dict], entries: list[dict], out_dir: str) ->
                 (image, rel, lambda p: sha256_of(p) == old.get("source_sha256")),
                 (caption, caption_rel,
                  lambda p: read_caption_text(p)[0].strip() == (old.get("caption") or "").strip())):
-            if not os.path.isfile(path):
+            if path_key(path) in owned or not os.path.isfile(path):
                 continue
             try:
                 if ours(path):
+                    make_writable(path)
                     os.remove(path)
                     removed.append(rel_path)
                 else:
@@ -906,20 +1194,31 @@ def review_rows(entries: list[dict]) -> list[dict]:
 
 
 def write_review(entries: list[dict], out_dir: str) -> str:
+    import io
+
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, "_review.tsv")
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=["image", "origin", "tags", "caption", "notes"],
-                                delimiter="\t")
-        writer.writeheader()
-        for row in review_rows(entries):
-            writer.writerow(row)
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=["image", "origin", "tags", "caption", "notes"],
+                            delimiter="\t")
+    writer.writeheader()
+    for row in review_rows(entries):
+        writer.writerow(row)
+    atomic_write(path, buffer.getvalue())
     return path
 
 
-def dataset_warnings(entries: list[dict]) -> list[str]:
-    """Tags that get baked in, thin captions, and images that were left out."""
-    warnings = []
+def skipped_warning(skipped: list[str]) -> str:
+    """One line for source subfolders left out because they hold an earlier export."""
+    if not skipped:
+        return ""
+    return ("skipped %d subfolder(s) holding a dataset-manifest.json (an earlier export, not "
+            "source material): %s" % (len(skipped), ", ".join(skipped[:6]) + (" ..." if len(skipped) > 6 else "")))
+
+
+def dataset_warnings(entries: list[dict], skipped: list[str] | None = None) -> list[str]:
+    """Tags that get baked in, thin captions, images and folders that were left out."""
+    warnings = [skipped_warning(skipped)] if skipped else []
     ok = [e for e in entries if e["status"] == "ok"]
     counts: dict[str, int] = {}
     for entry in ok:
@@ -976,14 +1275,15 @@ def build_manifest(args, entries: list[dict], weights_sha: str | None = None) ->
         if entry["status"] != "ok":
             excluded[entry["status"]] = excluded.get(entry["status"], 0) + 1
     return {
-        "tool": "comfy-forge anima_dataset",
+        "tool": TOOL_NAME,
         "manifest_version": 2,
         "zip_layout": layout,
         "excluded": excluded,
         "sizes": size_summary(ok),
         "mode": args.mode,
         "type": args.type,
-        "trigger": args.trigger,
+        # The trigger as the captions carry it, so trigger.txt and validate agree with them.
+        "trigger": normalize_tag(args.trigger),
         "concept": args.concept,
         "append_concept": bool(args.append_concept),
         "tagger": args.tagger if args.mode in ("auto", "retag") else None,
@@ -1005,12 +1305,30 @@ def build_manifest(args, entries: list[dict], weights_sha: str | None = None) ->
                      "width": e.get("width", 0), "height": e.get("height", 0),
                      "zip_image": e["zip_image"], "zip_caption": e["zip_caption"]}
                     for e in entries],
-        "warnings": dataset_warnings(entries),
+        "warnings": dataset_warnings(entries, getattr(args, "skipped_exports", None)),
     }
 
 
+def is_our_archive(path: str) -> bool:
+    """A zip that holds a dataset-manifest.json this tool wrote."""
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(path) as zf:
+            data = json.loads(zf.read("dataset-manifest.json").decode("utf-8"))
+        return isinstance(data, dict) and data.get("tool") in OUR_TOOL_NAMES
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return False
+
+
 def export_zip(out_dir: str, manifest: dict, zip_path: str) -> str:
-    """Archive each image with the caption the manifest says belongs to it."""
+    """Archive each image with the caption the manifest says belongs to it.
+
+    Writes `zip_path` as given; the build writes to a `.part` and replaces the real
+    name only after `verify_zip` passed.
+    """
+    import zipfile
+
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for entry in manifest["entries"]:
             if entry["status"] != "ok":
@@ -1030,6 +1348,8 @@ def verify_zip(zip_path: str, manifest: dict) -> list[str]:
     Captions are compared as text and images by hash: a file with the right name and
     the wrong bytes is exactly the failure a name check cannot see.
     """
+    import zipfile
+
     problems = []
     with zipfile.ZipFile(zip_path) as zf:
         names = set(zf.namelist())
@@ -1065,7 +1385,8 @@ def sha256_of(path: str) -> str:
 
 def inspect_folder(folder: str, near: bool = True, near_limit: int = 4000) -> dict:
     """Read-only report on a source folder. Decides nothing and writes nothing."""
-    images = list_images(folder)
+    skipped: list[str] = []
+    images = list_images(folder, skipped=skipped)
     by_hash: dict[str, list[str]] = {}
     unreadable, missing_caption, sizes = [], [], []
     tag_counts: dict[str, int] = {}
@@ -1121,7 +1442,7 @@ def inspect_folder(folder: str, near: bool = True, near_limit: int = 4000) -> di
     if hashes:
         for i in range(len(hashes)):
             for j in range(i + 1, len(hashes)):
-                distance = bin(hashes[i][1] ^ hashes[j][1]).count("1")
+                distance = (hashes[i][1] ^ hashes[j][1]).bit_count()
                 if distance <= 4 and not (hashes[i][0] in exact and hashes[j][0] in exact):
                     near_pairs.append({"a": hashes[i][0], "b": hashes[j][0], "distance": distance})
     entries = [{"width": s["width"], "height": s["height"]} for s in sizes]
@@ -1147,8 +1468,21 @@ def inspect_folder(folder: str, near: bool = True, near_limit: int = 4000) -> di
     if baked:
         advice.append("in at least 80%% of captions: %s. If one of these is the concept itself, "
                       "leave it; if not, --exclude it or it gets baked in" % ", ".join(baked[:8]))
+    if skipped:
+        advice.append(skipped_warning(skipped))
+
+    # What the suggested build would leave out for a problem (exit 2 there, so exit 2 here).
+    problems = [] if usable else ["no usable image in the folder"]
+    problems += ["%s does not decode" % u["image"] for u in unreadable]
+    problems += ["%s: %s" % (c["caption"], c["problem"]) for c in caption_problems]
+    if missing_caption:
+        why = tagger_unavailable()
+        if why:
+            problems.append("%d image(s) have no caption and the tagger cannot run (%s)"
+                            % (len(missing_caption), why))
     return {
         "schema": 1, "folder": os.path.abspath(folder),
+        "problems": problems, "skipped_exports": skipped,
         "images": len(images), "usable": usable, "captioned": captioned,
         "missing_caption": missing_caption, "orphan_captions": orphans,
         "unreadable": unreadable, "caption_problems": caption_problems,
@@ -1182,6 +1516,10 @@ def print_inspect(report: dict) -> None:
           ", ".join("%s (%d)" % (t["tag"], t["count"]) for t in report["tags"]["top"][:10])))
     for line in report["advice"]:
         print("  - " + line)
+    if report["problems"]:
+        print("  the build would leave these out (exit 2):")
+        for line in report["problems"][:20]:
+            print("    " + line)
     print("next: " + report["next"])
 
 
@@ -1195,6 +1533,7 @@ def validate_dataset(path: str, trigger: str = "") -> dict:
     manifest recorded. Nothing is repaired.
     """
     import io
+    import zipfile
 
     problems: list[str] = []
     files: dict[str, object] = {}
@@ -1235,8 +1574,11 @@ def validate_dataset(path: str, trigger: str = "") -> dict:
     trigger = normalize_tag(trigger or (manifest or {}).get("trigger") or "")
 
     images = sorted(n for n in files if os.path.splitext(n)[1].lower() in IMAGE_EXT)
+    # A root trigger.txt is the archive's own file - unless a root image is named
+    # trigger, in which case it is that image's caption.
+    root_stems = {os.path.splitext(n)[0].lower() for n in images if "/" not in n}
     captions = {n for n in files if n.lower().endswith(".txt")
-                and os.path.basename(n).lower() not in ("trigger.txt",)}
+                and not (n.lower() == "trigger.txt" and "trigger" not in root_stems)}
     folders = {os.path.dirname(n) for n in images}
     if is_zip and len(folders) > 1:
         problems.append("images sit in %d different folders; an upload trainer expects the pairs "
@@ -1258,6 +1600,9 @@ def validate_dataset(path: str, trigger: str = "") -> dict:
             from PIL import Image
             with Image.open(io.BytesIO(data)) as im:
                 im.verify()
+            # verify() passes a truncated JPEG; decoding the pixels does not.
+            with Image.open(io.BytesIO(data)) as im:
+                im.load()
         except ImportError:
             pass
         except Exception as exc:  # noqa: BLE001
@@ -1281,8 +1626,13 @@ def validate_dataset(path: str, trigger: str = "") -> dict:
     if manifest:
         key = "zip_image" if is_zip else "out_image"
         recorded = [e for e in manifest.get("entries", []) if e.get("status") == "ok"]
+        # In a folder on a case-blind file system, `sub/x.png` in the manifest is the
+        # `Sub/x.png` on disk; an archive's names are exact.
+        folded = {} if is_zip else {fold(n): n for n in files}
         for entry in recorded:
             name = (entry.get(key) or entry.get("out_image") or "").replace("\\", "/")
+            if name not in files and fold(name) in folded and os.path.exists(os.path.join(path, name)):
+                name = folded[fold(name)]
             if name not in files:
                 problems.append("manifest lists %s but it is not here" % name)
             elif hashlib.sha256(read(name)).hexdigest() != entry.get("source_sha256"):
@@ -1301,38 +1651,105 @@ def validate_dataset(path: str, trigger: str = "") -> dict:
 
 # --------------------------------------------------------------------- main
 
+def error_document(command: str, code: int, message: str, example: str | None) -> dict:
+    """What --json prints when there is no report to print: ok false, the reason, and
+    one command that works."""
+    return {"schema": 1, "ok": False, "exit": code, "command": command,
+            "error": {"message": message, "example": example or EXAMPLES[command]}}
+
+
+def print_json(document: dict) -> None:
+    print(json.dumps(document, indent=2, ensure_ascii=False))
+
+
+def run_command(command: str, body, argv: list[str]) -> int:
+    """Run one command so that every way it can end has the documented exit code and,
+    with --json, stdout ends with exactly one JSON document.
+
+    0 done and clean; 1 refused or failed (a Refused/SystemExit with a message, an
+    unexpected exception, an archive that does not verify); 2 bad arguments, or the
+    command ran and something was left out or did not pass.
+
+    Without --json a refusal is re-raised as the SystemExit it is, so a caller that
+    imports `main` still catches it and reads the message from `str(exc)`.
+    """
+    json_mode = "--json" in argv
+    try:
+        return body(argv)
+    except UsageFault as exc:
+        exc.parser.print_usage(sys.stderr)
+        print("%s: error: %s" % (exc.parser.prog, exc), file=sys.stderr)
+        print("example: " + EXAMPLES[command], file=sys.stderr)
+        if json_mode:
+            print_json(error_document(command, 2, str(exc), EXAMPLES[command]))
+            return 2
+        raise SystemExit(2) from None
+    except SystemExit as exc:
+        if json_mode and isinstance(exc.code, str):
+            print(exc.code, file=sys.stderr)
+            print_json(error_document(command, 1, exc.code, getattr(exc, "example", None)))
+            return 1
+        raise
+    except Exception as exc:  # noqa: BLE001 - the last line of defence for --json callers
+        if not json_mode:
+            raise
+        import traceback
+
+        traceback.print_exc()
+        print_json(error_document(command, 1, "%s: %s" % (type(exc).__name__, exc), None))
+        return 1
+
+
 def main_inspect(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="anima_dataset.py inspect",
-                                 description="Report on a source folder. Writes nothing.")
-    ap.add_argument("--images", required=True)
-    ap.add_argument("--no-near", action="store_true", help="skip the near-duplicate pass")
-    ap.add_argument("--json", action="store_true")
+    ap = Parser(prog="anima_dataset.py inspect",
+                description="Report on a source folder. Writes nothing.",
+                epilog="Exit codes: 0 the suggested build would leave nothing out for a problem; "
+                       "2 it would (unreadable image, broken caption, no caption and no tagger), "
+                       "or a bad argument; 1 refused (not a folder).")
+    ap.add_argument("--images", required=True, help="source folder (read-only)")
+    ap.add_argument("--no-near", action="store_true",
+                    help="skip the near-duplicate pass (it compares every pair; slow past a few "
+                         "thousand images, and skipped by itself above 4000)")
+    ap.add_argument("--json", action="store_true", help="print the report as one JSON document")
     args = ap.parse_args(argv)
     if not os.path.isdir(args.images):
-        raise SystemExit("not a folder: " + args.images)
+        raise Refused("not a folder: " + args.images)
     report = inspect_folder(args.images, near=not args.no_near)
+    code = 0 if report["usable"] and not report["problems"] else 2
     if args.json:
-        print(json.dumps(report, indent=2, ensure_ascii=False))
+        doc = {"ok": code == 0, **report, "exit": code}
+        if code:
+            doc["error"] = {"message": "%d problem(s) the build would leave out"
+                                       % max(1, len(report["problems"])),
+                            "example": report["next"]}
+        print_json(doc)
     else:
         print_inspect(report)
-    return 0 if report["usable"] else 2
+    return code
 
 
 def main_validate(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="anima_dataset.py validate",
-                                 description="Check a dataset folder or archive. Changes nothing.")
+    ap = Parser(prog="anima_dataset.py validate",
+                description="Check a dataset folder or archive. Changes nothing.",
+                epilog="Exit codes: 0 PASS; 2 FAIL (each problem is listed) or a bad argument; "
+                       "1 an unexpected error.")
     ap.add_argument("path", help="dataset folder or .zip")
     ap.add_argument("--trigger", default="", help="expect every caption to start with this")
-    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--json", action="store_true", help="print the report as one JSON document")
     args = ap.parse_args(argv)
     report = validate_dataset(args.path, args.trigger)
+    code = 0 if report["status"] == "PASS" else 2
     if args.json:
-        print(json.dumps(report, indent=2, ensure_ascii=False))
+        doc = {"ok": code == 0, **report, "exit": code}
+        if code:
+            doc["error"] = {"message": "validation failed: %d problem(s)" % len(report["problems"]),
+                            "example": EXAMPLES["validate"]}
+        print_json(doc)
     else:
         print("%s  %s  %d pair(s)" % (report["status"], report["path"], report["pairs"]))
         for problem in report["problems"]:
             print("  - " + problem)
-    return 0 if report["status"] == "PASS" else 2
+    return code
 
 
 def tool_version() -> str:
@@ -1356,16 +1773,55 @@ def main(argv: list[str] | None = None, tagger_factory=None) -> int:
         except (AttributeError, ValueError):
             pass
     if argv and argv[0] == "inspect":
-        return main_inspect(argv[1:])
+        return run_command("inspect", main_inspect, argv[1:])
     if argv and argv[0] == "validate":
-        return main_validate(argv[1:])
+        return run_command("validate", main_validate, argv[1:])
     if argv and argv[0] == "build":
         argv = argv[1:]
-    ap = argparse.ArgumentParser(
+    return run_command("build", lambda a: main_build(a, tagger_factory), argv)
+
+
+def check_paths(args) -> None:
+    """Refuse, before anything is read or written, every --out and --zip that would put
+    a source file or a file this tool did not write at risk."""
+    images, out = args.images, args.out
+    example = 'python TOOLS/anima_dataset.py --images "%s" --out "<new folder>" ...' % images
+    if same_path(out, images):
+        raise Refused("--out must differ from --images; sources are read-only", example)
+    if is_inside(images, out):
+        raise Refused("--images (%s) is inside --out (%s); the dataset would be written over its "
+                      "own sources. Pick an --out outside the source folder." % (images, out), example)
+    occupied = os.path.isdir(out) and bool(os.listdir(out))
+    if occupied and is_inside(out, images) and not is_our_manifest(os.path.join(out, "dataset-manifest.json")):
+        # Its images would be skipped as the output folder, then overwritten.
+        # --force does not override this: it cannot tell your files from a run that was
+        # cut off before its manifest was written.
+        raise Refused("--out (%s) is inside --images and holds files but no dataset-manifest.json "
+                      "from this tool; they would be skipped as source and then overwritten. "
+                      "If it is a dataset an interrupted run left behind, delete or move that "
+                      "folder; otherwise pick an --out outside --images." % out, example)
+    if occupied and not args.force and not args.resume and not args.dry_run:
+        raise Refused("output folder is not empty: %s (pass --force to write into it - pairs are "
+                      "refreshed from source and other files stay - or --resume to keep existing "
+                      "captions)" % out)
+    zip_path = args.zip_path
+    if zip_path and not args.dry_run and os.path.exists(zip_path):
+        if os.path.isdir(zip_path):
+            raise Refused("--zip names a folder: %s" % zip_path)
+        if not args.force and not is_our_archive(zip_path):
+            raise Refused("--zip %s already exists and is not an archive this tool wrote; pass "
+                          "--force to replace it, or name a new file" % zip_path)
+
+
+def main_build(argv: list[str], tagger_factory=None) -> int:
+    ap = Parser(
         description="Build an Anima LoRA dataset from a folder.",
         epilog="Other commands: `inspect --images DIR` reports on a source folder; "
                "`validate PATH` checks a finished folder or archive. "
-               "Exit codes: 0 clean, 1 archive does not match, 2 something was left out or failed.")
+               "Exit codes: 0 clean; 1 refused or failed (output folder, resume settings, "
+               "--zip target, archive that does not verify); 2 a bad argument, or an image "
+               "was left out for a problem (an exact duplicate left out does not count). "
+               "--dry-run exits as the real run would.")
     ap.add_argument("--version", action="version", version="comfy-forge " + tool_version())
     ap.add_argument("--images", required=True, help="source folder (read-only)")
     ap.add_argument("--out", default=None,
@@ -1373,18 +1829,27 @@ def main(argv: list[str] | None = None, tagger_factory=None) -> int:
     ap.add_argument("--mode", default="auto", choices=MODES,
                     help="auto: use existing .txt, tag what has none; convert: existing only; "
                          "retag: tagger merges into existing tags")
-    ap.add_argument("--type", default="character", choices=TYPES)
+    ap.add_argument("--type", default="character", choices=TYPES,
+                    help="kind of LoRA: style drops character and series tags (by prefix or "
+                         "category); character, outfit and object keep every tag")
     ap.add_argument("--trigger", default="",
                     help="caption token for the concept; used for every --type, style included")
     ap.add_argument("--concept", default="", help="one sentence describing the shared idea")
     ap.add_argument("--append-concept", action="store_true",
                     help="add the concept sentence to every caption")
-    ap.add_argument("--tagger", default="eva02", choices=sorted(MODELS))
-    ap.add_argument("--threshold", type=float, default=0.35)
-    ap.add_argument("--character-threshold", type=float, default=0.50)
-    ap.add_argument("--max-tags", type=int, default=40)
+    ap.add_argument("--tagger", default="eva02", choices=sorted(MODELS),
+                    help="WD14 v3 tagger: eva02 (more accurate) or swinv2 (faster, smaller)")
+    ap.add_argument("--threshold", type=float, default=0.35,
+                    help="tagger score a general tag needs (default 0.35)")
+    ap.add_argument("--character-threshold", type=float, default=0.50,
+                    help="tagger score a character or series tag needs (default 0.50)")
+    ap.add_argument("--max-tags", type=int, default=40,
+                    help="cap on tagger predictions per caption (default 40); in retag it caps "
+                         "your tags plus predictions but never cuts one of yours; a caption read "
+                         "from a .txt is not cut")
     ap.add_argument("--exclude", default="", help="comma-separated tags to drop")
-    ap.add_argument("--drop-artists", action="store_true")
+    ap.add_argument("--drop-artists", action="store_true",
+                    help="drop artist tags (@name, artist: prefix, artist category)")
     ap.add_argument("--order", default="anima", choices=ORDERS,
                     help="anima: quality, safety, count, character, series, artist, general; "
                          "source: keep the order the tags came in")
@@ -1395,11 +1860,16 @@ def main(argv: list[str] | None = None, tagger_factory=None) -> int:
     ap.add_argument("--min-side", type=int, default=0,
                     help="leave out images whose short side is under this many pixels")
     ap.add_argument("--keep-duplicates", action="store_true",
-                    help="keep byte-identical images instead of exporting only the first")
+                    help="keep byte-identical images instead of exporting only the one whose "
+                         "caption keeps the most tags")
     ap.add_argument("--resume", action="store_true", help="keep captions already in --out")
-    ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--force", action="store_true", help="write into a non-empty --out")
-    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--dry-run", action="store_true",
+                    help="print the plan, write nothing; exits as the real run would")
+    ap.add_argument("--force", action="store_true",
+                    help="write into a non-empty --out (files are refreshed from source, other "
+                         "files stay); also lets --zip replace a file it did not write")
+    ap.add_argument("--limit", type=int, default=0,
+                    help="only the first N images, in folder order (0 = all); for a trial run")
     ap.add_argument("--zip", dest="zip_path", default=None, help="write and verify an upload archive")
     ap.add_argument("--zip-layout", default="flat", choices=ZIP_LAYOUTS,
                     help="flat: every pair at the archive root (Civitai upload); tree: keep source "
@@ -1412,31 +1882,32 @@ def main(argv: list[str] | None = None, tagger_factory=None) -> int:
     say = (lambda *a: print(*a, file=sys.stderr)) if args.json else print
 
     if not os.path.isdir(args.images):
-        raise SystemExit("not a folder: " + args.images)
+        raise Refused("not a folder: " + args.images)
     args.out = args.out or os.path.join(args.images, "anima-dataset")
-    if os.path.abspath(args.out) == os.path.abspath(args.images):
-        raise SystemExit("--out must differ from --images; sources are read-only")
-    if (os.path.isdir(args.out) and os.listdir(args.out)
-            and not args.force and not args.resume and not args.dry_run):
-        raise SystemExit("output folder is not empty: %s (pass --force to replace, "
-                         "--resume to keep existing captions)" % args.out)
+    check_paths(args)
 
     entries, problems = build_entries(args, tagger_factory)
+    # The weights are hashed only when this run loaded the tagger: hashing 1.2 GB for a
+    # folder that needed no inference cost every run several seconds.
     weights_sha = None
-    if args.mode in ("auto", "retag") and not args.dry_run:
+    if getattr(args, "tagger_loaded", False) and not args.dry_run:
         onnx_path, _ = find_model_files(args.tagger)
         weights_sha = sha256_of(onnx_path) if os.path.isfile(onnx_path) else None
     manifest = build_manifest(args, entries, weights_sha)
 
-    def result(code: int, **extra) -> int:
+    def result(code: int, error: str = "", **extra) -> int:
         if args.json:
-            print(json.dumps({
-                "schema": 1, "exit": code, "out": os.path.abspath(args.out),
+            doc = {
+                "schema": 1, "ok": code == 0, "exit": code, "out": os.path.abspath(args.out),
                 "dry_run": bool(args.dry_run), "images_seen": manifest["images_seen"],
                 "images_exported": manifest["images_exported"], "excluded": manifest["excluded"],
                 "sources": manifest["sources"], "sizes": manifest["sizes"],
                 "warnings": manifest["warnings"], "problems": problems, **extra,
-            }, indent=2, ensure_ascii=False))
+            }
+            if code:
+                doc["error"] = {"message": error or "%d problem(s); see problems" % len(problems),
+                                "example": EXAMPLES["build"]}
+            print_json(doc)
         return code
 
     if args.dry_run:
@@ -1444,8 +1915,12 @@ def main(argv: list[str] | None = None, tagger_factory=None) -> int:
             say("%-44s %-16s %s" % (entry["out_rel"], entry["status"], entry["caption"][:70]))
         say("\n%d seen, %d exportable, nothing written (--dry-run)"
             % (len(entries), manifest["images_exported"]))
-        return result(0, captions=[{"image": e["out_rel"], "status": e["status"],
-                                    "caption": e["caption"]} for e in entries])
+        for problem in problems[:20]:
+            say("  -", problem)
+        # Exits as the real run would: 2 when it would leave an image out for a problem.
+        return result(2 if problems else 0,
+                      captions=[{"image": e["out_rel"], "status": e["status"],
+                                 "caption": e["caption"]} for e in entries])
 
     previous_entries, _ = load_previous(args.out)
     written, write_problems = write_dataset(entries, args)
@@ -1455,10 +1930,12 @@ def main(argv: list[str] | None = None, tagger_factory=None) -> int:
     if stale:
         say("removed %d file(s) a previous run exported that are no longer in the dataset: %s"
             % (len(stale), ", ".join(stale[:6]) + (" ..." if len(stale) > 6 else "")))
+    # Built again after the write: an entry whose write failed is no longer ok, and the
+    # manifest and the archive must say what the folder really holds.
+    manifest = build_manifest(args, entries, weights_sha)
     os.makedirs(args.out, exist_ok=True)
     manifest_path = os.path.join(args.out, "dataset-manifest.json")
-    with open(manifest_path, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
+    atomic_write(manifest_path, json.dumps(manifest, indent=2))
     review_path = write_review(entries, args.out)
 
     if manifest["warnings"]:
@@ -1468,14 +1945,28 @@ def main(argv: list[str] | None = None, tagger_factory=None) -> int:
 
     archive = None
     if args.zip_path:
-        export_zip(args.out, manifest, args.zip_path)
-        zip_problems = verify_zip(args.zip_path, manifest)
+        import zipfile
+
+        # Written beside the target and moved over it only once it verified: a failed
+        # run never leaves a broken archive under the name you asked for.
+        part = args.zip_path + ".part"
+        try:
+            make_writable(part)
+            export_zip(args.out, manifest, part)
+            zip_problems = verify_zip(part, manifest)
+            if not zip_problems:
+                make_writable(args.zip_path)
+                os.replace(part, args.zip_path)
+        except (OSError, zipfile.BadZipFile) as exc:
+            zip_problems = ["could not write the archive: %s" % exc]
         if zip_problems:
-            say("archive does NOT match the dataset:")
+            remove_quietly(part)
+            say("archive does NOT match the dataset; %s was not written:" % args.zip_path)
             for problem in zip_problems:
                 say("  -", problem)
             problems.extend(zip_problems)
-            return result(1, archive={"path": os.path.abspath(args.zip_path), "verified": False})
+            return result(1, error="archive does not match the dataset",
+                          archive={"path": os.path.abspath(args.zip_path), "verified": False})
         archive = {"path": os.path.abspath(args.zip_path), "layout": args.zip_layout,
                    "verified": bool(manifest["images_exported"]),
                    "pairs": manifest["images_exported"]}

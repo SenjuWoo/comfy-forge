@@ -67,6 +67,28 @@ def repo_reachable(slug):
     return None
 
 
+def pin_verdict(name, slug, sha):
+    """("ok" | "problem" | "unresolved", message) for one pinned commit."""
+    code, text = run_gh(["api", f"repos/{slug}/commits/{sha}"])
+    verdict = classify(code, text)
+    if verdict == "missing":
+        # A 404 alone cannot tell "no such commit" from "no such repo", so
+        # confirm the repository is reachable before calling it a failure.
+        reach = repo_reachable(slug)
+        if reach is False:
+            return "unresolved", f"{name}: repository {slug} is not accessible"
+        if reach is None:
+            # The repository check itself was inconclusive (rate limit, network,
+            # auth): a missing commit is then not proven.
+            return "unresolved", f"{name}: commit {sha[:7]} not found and {slug} could not be checked"
+        # This is exactly how the previous lock broke: the recorded SHA
+        # belonged to a different repository entirely.
+        return "problem", f"{name}: commit {sha[:7]} does not exist in {slug}"
+    if verdict == "unknown":
+        return "unresolved", f"{name}: could not ask GitHub about {sha[:7]}"
+    return "ok", ""
+
+
 def main():
     try:
         lock = json.load(open(LOCK, encoding="utf-8"))
@@ -104,19 +126,11 @@ def main():
         if not slug:
             problems.append(f"{name}: url is not a github.com repository")
             continue
-        code, text = run_gh(["api", f"repos/{slug}/commits/{sha}"])
-        verdict = classify(code, text)
-        if verdict == "missing":
-            # A 404 alone cannot tell "no such commit" from "no such repo", so
-            # confirm the repository is reachable before calling it a failure.
-            if repo_reachable(slug) is False:
-                unresolved.append(f"{name}: repository {slug} is not accessible")
-            else:
-                # This is exactly how the previous lock broke: the recorded SHA
-                # belonged to a different repository entirely.
-                problems.append(f"{name}: commit {sha[:7]} does not exist in {slug}")
-        elif verdict == "unknown":
-            unresolved.append(f"{name}: could not ask GitHub about {sha[:7]}")
+        verdict, msg = pin_verdict(name, slug, sha)
+        if verdict == "problem":
+            problems.append(msg)
+        elif verdict == "unresolved":
+            unresolved.append(msg)
 
     if problems:
         for p in problems:
@@ -151,7 +165,32 @@ def self_test():
             ok = False
     if ok:
         print("ok   401/403/422/404/rate-limit/timeout classify correctly")
-        print("ok   a reachable repo with a missing commit is FAIL, not UNVERIFIED")
+
+    # The commit lookup says 404; the repository lookup decides what that means.
+    global run_gh
+    real = run_gh
+    repo_answers = [
+        ((0, "{}"), "problem", "a reachable repo with a missing commit is FAIL"),
+        ((1, "HTTP 404: Not Found"), "unresolved", "an inaccessible repo is UNVERIFIED"),
+        ((1, "API rate limit exceeded"), "unresolved", "an inconclusive repo check is UNVERIFIED, not FAIL"),
+        ((127, "gh not found"), "unresolved", "a repo check gh could not run is UNVERIFIED, not FAIL"),
+    ]
+    sha = "0" * 40
+    try:
+        for repo_answer, want, label in repo_answers:
+            def fake(args, _repo=repo_answer):
+                if args[-1].endswith("/commits/" + sha):
+                    return 1, "HTTP 404: Not Found"
+                return _repo
+            run_gh = fake
+            got, msg = pin_verdict("pack", "o/r", sha)
+            if got != want:
+                print(f"FAIL {label}: got {got} ({msg})")
+                ok = False
+            else:
+                print(f"ok   {label}")
+    finally:
+        run_gh = real
     return 0 if ok else 1
 
 

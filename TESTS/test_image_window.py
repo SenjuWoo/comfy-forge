@@ -115,6 +115,34 @@ def main():
         code, _, out = run("crop", "--image", full, "--box", "1,2,3", "--out", os.path.join(tmp, "bad"))
         check(code == 2, "a malformed --box is refused (exit 2)", out)
 
+        # 0.14.0 audit #12: a base with transparency keeps it outside the window.
+        clear = os.path.join(tmp, "clear.png")
+        base = Image.new("RGBA", (600, 400), (0, 0, 255, 0))
+        base.paste((0, 0, 255, 255), (0, 0, 300, 400))
+        base.save(clear)
+        cwin = os.path.join(tmp, "clear win")
+        run("crop", "--image", clear, "--box", "100,100,128,128", "--out", cwin)
+        code, res, out = run("paste", "--window", os.path.join(cwin, "window.json"), "--take", take,
+                             "--out", os.path.join(tmp, "clear fixed.png"))
+        img = load(res["file"]) if res else None
+        check(code == 0 and img and img.mode == "RGBA" and img.getpixel((500, 300))[3] == 0
+              and img.getpixel((50, 50))[3] == 255 and img.getpixel((164, 164))[:3] == (255, 0, 0),
+              "#12 paste keeps the base image's transparency", out)
+
+        # #23: EXIF orientation is applied, so the window is cut from the image as it is seen.
+        turned = os.path.join(tmp, "turned.jpg")
+        exif = Image.Exif()
+        exif[0x0112] = 6                      # rotate 90 on display: 1000 x 600 shows as 600 x 1000
+        Image.new("RGB", (1000, 600), (200, 200, 0)).save(turned, exif=exif.tobytes())
+        code, res, out = run("crop", "--image", turned, "--box", "0,700,256,256", "--out", os.path.join(tmp, "turned win"))
+        check(code == 0 and res, "#23 crop measures the image after its EXIF rotation", out)
+
+        # #26: a zero --columns or --tile is a bad argument, not a crash.
+        for flag in ("--columns", "--tile"):
+            code, _, out = run("sheet", "--window", os.path.join(moved, "window.json"), "--takes", take,
+                               "--out", os.path.join(tmp, "zero.png"), flag, "0")
+            check(code == 2 and "Traceback" not in out, "#26 %s 0 is refused with exit 2" % flag, out[-200:])
+
     print("IMAGE WINDOW: %s" % ("PASS" if not fail else "%d FAILED" % fail))
     return 1 if fail else 0
 

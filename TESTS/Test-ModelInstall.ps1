@@ -163,6 +163,70 @@ Check ($r.State -eq 'installed') 'a recorded transaction is completed on the nex
 Check ((Get-FileHash -LiteralPath $crash2 -Algorithm SHA256).Hash -eq $hash) 'the recovered destination holds the verified bytes'
 Check (-not (Test-Path -LiteralPath ($crash2 + '.install-txn.json'))) 'the transaction marker is cleared'
 
+# --- crash recovery after the manifest changed ----------------------------
+# The marker belongs to an older identity. The parked file is still the user's
+# model: it goes back first, and a failed new download must not leave the
+# destination empty with the old model orphaned as .replaced-*.
+$crash3 = Join-Path $tmp 'crashed3.safetensors'
+$oldBytes = [byte[]](100..140)
+$backup3 = $crash3 + '.replaced-20260101-000002-aaa111'
+[IO.File]::WriteAllBytes($backup3, $oldBytes)
+$oldSha = (Get-FileHash -LiteralPath $backup3 -Algorithm SHA256).Hash
+@{ identity = ('0' * 64) + '|' + $oldBytes.Length; backup = $backup3; destination = $crash3 } |
+  ConvertTo-Json -Compress | Set-Content -LiteralPath ($crash3 + '.install-txn.json') -NoNewline -Encoding utf8
+$r = Install-ModelFile -Destination $crash3 -Url 'http://x' -ExpectedBytes $payload.Length `
+  -ExpectedSha256 $hash -Downloader (Make-Downloader -Bytes $payload -Fail)
+Check ($r.State -eq 'failed') 'a failed download after a crash under an older manifest reports failed'
+Check ((Test-Path -LiteralPath $crash3) -and (Get-FileHash -LiteralPath $crash3 -Algorithm SHA256).Hash -eq $oldSha) 'the parked model is restored even though the manifest identity changed'
+Check (-not (Test-Path -LiteralPath $backup3)) 'the old model is not left orphaned as .replaced-*'
+Check (-not (Test-Path -LiteralPath ($crash3 + '.install-txn.json'))) 'the stale transaction marker is cleared'
+
+# --- a zero-byte id file ---------------------------------------------------
+# A crash between creating the staging directory and writing its id leaves an
+# empty file. Reading it must not throw on every later run.
+$zero = Join-Path $tmp 'zero-id.safetensors'
+$zStage = Get-ModelStageRoot -Destination $zero -Identity ((Get-ModelPartialIdentity -Sha256 $hash -Bytes $payload.Length))
+New-Item -ItemType Directory -Path $zStage -Force | Out-Null
+[IO.File]::WriteAllBytes((Join-Path $zStage 'id'), [byte[]]@())
+$r = Install-ModelFile -Destination $zero -Url 'http://x' -ExpectedBytes $payload.Length `
+  -ExpectedSha256 $hash -Downloader (Make-Downloader -Bytes $payload)
+if ($r.State -ne 'installed') { Write-Host "     zero-id case: $($r.Message)" }
+Check ($r.State -eq 'installed') 'a zero-byte id file does not block the install'
+
+# --- staging directories do not pile up -----------------------------------
+$pile = Join-Path $tmp 'pile\pile.safetensors'
+New-Item -ItemType Directory -Path (Split-Path -Parent $pile) -Force | Out-Null
+$pileId = Get-ModelPartialIdentity -Sha256 $hash -Bytes $payload.Length
+# An identity stage this run cannot prove is its own (bad id, data inside) stays.
+$pStage = Get-ModelStageRoot -Destination $pile -Identity $pileId
+New-Item -ItemType Directory -Path $pStage -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $pStage 'id') -Value 'garbage' -NoNewline -Encoding ascii
+[IO.File]::WriteAllBytes((Join-Path $pStage 'data'), [byte[]](1..3))
+# A stage from an older manifest: its id hashes to its own name, so it is ours.
+$oldId = ('a' * 64) + '|999'
+$oldStage = Get-ModelStageRoot -Destination $pile -Identity $oldId
+New-Item -ItemType Directory -Path $oldStage -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $oldStage 'id') -Value $oldId -NoNewline -Encoding ascii
+[IO.File]::WriteAllBytes((Join-Path $oldStage 'data'), [byte[]](1..9))
+# A stage whose id does not match its name is not provably ours.
+$liar = $pile + '.stage-ffffffffffff'
+New-Item -ItemType Directory -Path $liar -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $liar 'id') -Value $oldId -NoNewline -Encoding ascii
+# Each failed run leaves partial bytes, the way a dropped connection does.
+for ($i = 0; $i -lt 3; $i++) {
+  [void](Install-ModelFile -Destination $pile -Url 'http://x' -ExpectedBytes $payload.Length `
+    -ExpectedSha256 $hash -Downloader (Make-Downloader -Bytes $payload -Truncate))
+}
+$pileDir = Split-Path -Parent $pile
+Check (@(Get-ChildItem -LiteralPath $pileDir -Directory -Filter '.comfy-forge-stage-*').Count -eq 0) 'failed runs create no per-run guid staging directories'
+$fallback = @(Get-ChildItem -LiteralPath $pileDir -Directory | Where-Object { $_.Name -like 'pile.safetensors.stage-*' -and $_.FullName -ne $pStage -and $_.FullName -ne $liar })
+Check ($fallback.Count -eq 1) ("three failed runs share one fallback staging directory ($($fallback.Count))")
+Check (-not (Test-Path -LiteralPath $oldStage)) 'a stage from an older manifest identity is removed'
+Check ((Test-Path -LiteralPath (Join-Path $pStage 'data')) -and (Test-Path -LiteralPath $liar)) 'stages that cannot be proven ours are left alone'
+$r = Install-ModelFile -Destination $pile -Url 'http://x' -ExpectedBytes $payload.Length `
+  -ExpectedSha256 $hash -Downloader (Make-Downloader -Bytes $payload)
+Check ($r.State -eq 'installed' -and $fallback.Count -ge 1 -and -not (Test-Path -LiteralPath $fallback[0].FullName)) 'a later success installs and removes the fallback stage'
+
 # --- a fresh tree with only a parent folder ------------------------------
 $fresh = Join-Path $tmp 'fresh\models\diffusion_models\deep'
 $r = Install-ModelFile -Destination (Join-Path $fresh 'new.safetensors') -Url 'http://x' `

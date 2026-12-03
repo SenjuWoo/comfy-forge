@@ -12,9 +12,26 @@ python TOOLS/anima_dataset.py [build]  --images <folder> [options]
 python TOOLS/anima_dataset.py validate <folder-or-zip> [--trigger token] [--json]
 ```
 
-`inspect` and `validate` change nothing. Exit codes: `0` clean, `1` the archive does not
-match the dataset, `2` something was left out for a problem or failed (the reason is printed and is in
-`_review.tsv`). An exact duplicate that is left out is expected and does not change the exit code. From PowerShell, `TOOLS\dataset.ps1` forwards its arguments unchanged.
+`inspect` and `validate` change nothing. From PowerShell, `TOOLS\dataset.ps1` forwards its
+arguments unchanged, empty ones (`--trigger ''`) and embedded quotes included, and passes the
+exit code on.
+
+### Exit codes and `--json`
+
+| exit | build | inspect | validate |
+|---|---|---|---|
+| `0` | clean | the suggested build would leave nothing out | PASS |
+| `1` | refused or failed: `--images` is not a folder, a bad `--out` or `--zip` target, resume under other settings or without a manifest, an archive that does not verify, an unexpected error | `--images` is not a folder, an unexpected error | an unexpected error |
+| `2` | a bad argument, or an image was left out for a problem (the reason is printed and is in `_review.tsv`) | a bad argument, no usable image at all, or the build would leave an image out for a problem: an unreadable image, a broken caption file, or images with no caption while the tagger cannot run | a bad argument, or FAIL (every problem is listed) |
+
+An exact duplicate that is left out is expected and does not change the exit code.
+`--dry-run` exits as the real run would. A bad argument prints the fault and one command that works.
+
+With `--json`, stdout ends with exactly one JSON document however the command ends. It carries
+`"ok"` (true only for exit `0`) and `"exit"`; when `ok` is false it also carries
+`"error": {"message": ..., "example": ...}`, where `example` is a command that works. A
+refusal or a bad argument prints only that error document; a run that finished prints its
+full report with the `error` added.
 
 ### Look before you build
 
@@ -22,7 +39,12 @@ match the dataset, `2` something was left out for a problem or failed (the reaso
 have none, which captions have no image, which files do not decode, which images are
 byte-identical, which are the same picture resized or re-encoded (a difference hash, within
 4 bits of 64), how large the short sides are, which tags lead the counts and which sit in at
-least 80% of captions. It ends with the build command that fits the folder.
+least 80% of captions. It ends with the build command that fits the folder, and lists what that
+build would leave out for a problem (`problems` in the JSON). A subfolder that holds a
+`dataset-manifest.json` is an earlier export, not source material: it is skipped by `inspect`
+and by the build, and both say which ones (`skipped_exports`, and a line in the warnings).
+`--no-near` skips the near-duplicate pass, which compares every pair; above 4000 images it is
+skipped anyway.
 
 ### Check before you upload
 
@@ -50,9 +72,17 @@ powershell -ExecutionPolicy Bypass -File TOOLS/Install-Tagger.ps1              #
 powershell -ExecutionPolicy Bypass -File TOOLS/Install-Tagger.ps1 -Name swinv2  # half the download, slightly weaker
 ```
 
-Apache-2.0 weights (SmilingWolf WD14 v3), stored in `%LOCALAPPDATA%\comfy-kit\taggers`.
-Nothing is added to ComfyUI's Python environment — inference runs on the ONNX Runtime it
-already ships. **Convert mode needs none of this.**
+Apache-2.0 weights (SmilingWolf WD14 v3), stored in `%LOCALAPPDATA%\comfy-kit\taggers`
+(`COMFY_KIT_TAGGER_DIR` moves them). The installer checks a file already there the way it
+checks a download - the published size and the ONNX start for `model.onnx`, at least 1000
+bytes and the `tag_id,name,category` header for `selected_tags.csv` - and fetches it again
+when it fails.
+
+Inference also needs `onnxruntime` (`onnxruntime-gpu` for CUDA) and `numpy` in the Python that
+runs the tool; nothing is installed for you. `python -m pip install onnxruntime numpy`, or set
+`COMFY_FORGE_PYTHON` to a Python that already has them and run through `TOOLS\dataset.ps1`.
+Without them, `auto` leaves the uncaptioned images out as `missing-caption`, names the
+interpreter and the fix, and exits 2; `retag` refuses. **Convert mode needs none of this.**
 
 ## Modes
 
@@ -62,8 +92,10 @@ already ships. **Convert mode needs none of this.**
 | `convert` | existing captions only; reports every image that has none | no |
 | `retag` | tagger adds to existing tags as a baseline; nothing is dropped silently | yes |
 
-`retag` keeps your tags and appends new predictions, recording how many it added. It never
-replaces a tag you already have. `auto` and `convert` load no ONNX Runtime at all when every
+`retag` keeps your tags and appends new predictions, recording which ones it added. It never
+replaces a tag you already have. `--max-tags` caps tagger predictions: a tagged caption holds at
+most that many; in `retag` your tags plus the predictions fill up to it, but none of yours is
+cut. A caption read from a `.txt` is never cut. `auto` and `convert` load no ONNX Runtime at all when every
 image already has a caption - a pure grabber folder works on a machine with no tagger
 installed.
 
@@ -85,8 +117,10 @@ style LoRA needs, so `--type style --trigger mystyle` keeps `mystyle`.
 concept says "painterly fantasy", a `painterly` tag leads. That is the whole mechanism: the
 tool matches words, it does not understand the concept and it invents nothing.
 
-**Style filtering needs category data.** Categories come from the tagger's CSV, which is read
-without loading the model, so `convert` mode can filter too. With no CSV at all nothing is
+**Style filtering needs category data.** Categories come from a `character:` / `copyright:`
+prefix in the source or the tagger's CSV, which is read without loading the model, so
+`convert` mode can filter too. Every tag dropped this way is named in the notes column
+(`style: dropped ...`). With no CSV at all nothing is
 filtered — every tag is kept and listed in `_review.tsv` with a warning, because guessing
 which tag is a character name corrupts captions silently.
 
@@ -112,7 +146,12 @@ never copied into a caption:
 | `meta:name` | `name`, placed with the quality tags unless it is bookkeeping |
 | `rating:g` / `s` / `q` / `e` (or the words) | `safe` / `sensitive` / `nsfw` / `explicit` (dropped by `--drop-rating`) |
 
-A colon alone does not make a prefix: `:3`, `re:zero` and `nier:automata` stay whole.
+A colon alone does not make a prefix: `:3`, `re:zero` and `nier:automata` stay whole. A
+leading `@` makes an artist only when a letter or digit follows it, so the face tag `@_@`
+stays a tag (`@ @`).
+
+Every tag a setting removes - `--exclude`, bookkeeping, `--drop-rating`, `--drop-artists`,
+`--type style` - is named in the notes column of `_review.tsv`.
 
 **Bookkeeping tags.** Tags that describe the post rather than the picture are dropped:
 `tagme`, `commentary`, anything ending in ` request` or ` commentary`, `translated`,
@@ -134,9 +173,10 @@ Every image that is not exported has a status in the manifest and the review fil
 
 | status | meaning |
 |---|---|
-| `duplicate` | byte-identical to another image; the copy with the richer caption is kept (`--keep-duplicates` exports all) |
+| `duplicate` | byte-identical to another image; the copy whose caption keeps the most tags after the filters is kept (`--keep-duplicates` exports all) |
 | `too-small` | short side under `--min-side` |
-| `unreadable` | the file does not decode |
+| `unreadable` | the file does not decode (every pixel is decoded, so a truncated JPEG counts) |
+| `write-failed` | the image or caption could not be written to the output folder; left out of the manifest's pairs and the archive |
 | `missing-caption` | no `.txt`, and the mode or the missing tagger means none is written |
 | `empty-caption` | the caption ended up with no tags |
 | `conflict` | you edited the caption and its source changed too (see below) |
@@ -148,19 +188,34 @@ the better one is a judgement.
 
 `_review.tsv` opens in any spreadsheet: image, where the caption came from (`grabber`,
 `tagger`, `grabber+tagger`, `resumed`), tag count, the final caption, and notes. Edit the
-caption in the output folder and re-run with `--resume` — your edit is kept.
+caption in the output folder and re-run with `--resume` — your edit is kept exactly as you
+wrote it, letter case included.
 
 ## Rerunning and changed inputs
 
 Output is synchronised, not trusted. Every image is hashed against its source, so a `--force`
 run after you edit or replace a picture writes the new bytes instead of leaving the old
-picture beside the new caption. Captions and images are written through a temporary file and
-a rename, so an interrupted run cannot leave half a pair.
+picture beside the new caption. Captions, images, the manifest, `_review.tsv` and the archive
+are written through a `.part` file and a rename, so an interrupted run cannot leave half a
+file. A copy never inherits a read-only attribute from its source, and a read-only file the
+tool wrote earlier is refreshed anyway.
+
+**Where the output may go.** `--out` must not be `--images` (compared as the file system sees
+it, so letter case and links do not fool it), and `--images` must not lie inside `--out`.
+`--out` may lie inside `--images` (the default `<images>/anima-dataset` does) only while it is
+empty or holds a dataset this tool wrote; any other folder there would be skipped as source
+and then overwritten, so the run refuses, `--force` or not. A run cut off before it wrote
+its manifest leaves exactly such a folder: delete or move it, or pick an `--out` outside
+`--images`. Two images never share an output name, even when
+names differ only in letter case, and no image takes the dataset's own `trigger.txt`: a
+source `trigger.png` is exported as `trigger_png.png`.
 
 A pair an earlier run exported is removed when its source is gone or it is now left out as a
 duplicate or too small, so the folder still validates. Only files that still hold what the tool
-wrote are removed; a caption or image you changed by hand is kept and reported. A failed
-regeneration (no tagger this time, say) keeps the previous pair and exits non-zero.
+wrote are removed, and never a file this run's pairs own (a source folder renamed only by
+letter case, or a new `a.jpg` that now owns `a.txt`); a caption or image you changed by hand
+is kept and reported. A failed regeneration (no tagger this time, say) keeps the previous pair
+and exits non-zero.
 
 `--resume` knows what the sources looked like last run, because the manifest records a hash
 of every source image *and* every source caption:
@@ -174,11 +229,16 @@ of every source image *and* every source caption:
 - **no readable manifest** — resume refuses to run, at any folder depth and even for a
   corrupt manifest file. Without history there is no way to tell your edit from a stale
   caption, so it stops before writing anything and asks for `--force` (rebuild from source)
-  or a new `--out`.
+  or a new `--out`. (An `--out` inside `--images` with no manifest is refused even with
+  `--force`; see "Where the output may go".)
 - **settings changed** — `--type`, `--trigger`, `--concept`, thresholds, `--max-tags`,
   `--exclude`, `--drop-artists`, `--order`, `--min-side`, the bookkeeping, rating and duplicate
   switches or the tagger are recorded in the manifest. Resume refuses to
-  mix captions built under different ones.
+  mix captions built under different ones. A manifest from before the settings block is
+  compared on what it recorded (`mode`, `type`, `trigger`, `concept`, thresholds, `--max-tags`)
+  plus the old defaults; one that records no settings at all is refused.
+- **what counts as your edit** — the caption file is compared as written with the caption the
+  manifest recorded, so a capitalised `--append-concept` sentence is not mistaken for an edit.
 
 **Resolving a conflict** is deliberate, never automatic. Rerunning alone changes nothing: the
 caption stays exactly as you left it and the run keeps exiting non-zero. Two ways out:
@@ -195,35 +255,46 @@ An archive is only called verified when it actually holds pairs.
 
 ## The archive
 
-`--zip` writes images and their captions, `trigger.txt`, and the manifest. The default
+`--zip` writes images and their captions, `trigger.txt` (the trigger as the captions carry it,
+`mira_oc` as `mira oc`), and the manifest. The default
 layout is `flat`: every pair at the archive root, which is what an upload trainer expects,
 with names kept unique when two source folders hold the same file name. `--zip-layout tree`
 keeps the source folders; `--zip-layout kohya --repeats N` puts the pairs in one
-`<repeats>_<trigger>` folder. The archive is then
+`<repeats>_<trigger>` folder. The archive is written as `<name>.zip.part`,
 **reopened and verified against the manifest** — every pair must exist and every caption
-must match, or the run fails instead of handing you a broken archive.
+must match — and only then renamed to the name you gave. If it does not verify, the run exits
+1 and the name you gave is left as it was.
+
+`--zip` replaces an existing file only when it is an archive this tool wrote (it holds our
+`dataset-manifest.json`) or `--force` is given; anything else is refused before the run starts.
 
 ## Options that matter
 
 | flag | why |
 |---|---|
-| `--out` | output folder; defaults to `<images>/anima-dataset` and must differ from `--images` |
+| `--out` | output folder; defaults to `<images>/anima-dataset`; see "Where the output may go" |
 | `--mode` | `auto`, `convert`, `retag` |
 | `--type` | `character`, `style`, `outfit`, `object` |
+| `--tagger` | `eva02` (default, more accurate) or `swinv2` (faster, smaller) |
 | `--threshold` | general tag cutoff, default 0.35 |
 | `--character-threshold` | copyright/character cutoff, default 0.50 |
-| `--max-tags` | cap per caption, default 40 |
+| `--max-tags` | cap on tagger predictions per caption, default 40; never cuts a tag from a `.txt` (see Modes) |
 | `--exclude` | tags to strip, e.g. `watermark,signature`, from existing captions and tagger output alike; an artist name also removes its `@name` tag; each removal is noted in `_review.tsv` |
-| `--drop-artists` | remove artist tags (artist LoRA bleed) |
+| `--drop-artists` | remove artist tags (artist LoRA bleed): `@name`, an `artist:` prefix, or the artist category |
 | `--resume` | keep captions already in the output folder; regenerate any whose source image changed |
-| `--force` | write into a non-empty output folder, refreshing anything whose source changed |
-| `--dry-run` | print the plan, write nothing |
+| `--force` | write into a non-empty output folder: pairs are refreshed from source and other files stay (nothing is wiped first); also lets `--zip` replace a file it did not write |
+| `--dry-run` | print the plan, write nothing; exits as the real run would |
+| `--limit N` | only the first N images in folder order (0, the default, is all); for a trial run |
 | `--zip` | write and verify the upload archive |
 | `--zip-layout` | `flat` (default), `tree`, `kohya` with `--repeats` |
 | `--order` | `anima` (default) or `source` |
 | `--min-side` | leave out images under this short side |
 | `--keep-duplicates`, `--keep-bookkeeping`, `--drop-rating` | turn a default filter off, or the safety tag off |
-| `--json` | one machine-readable result on stdout |
+| `--json` | one machine-readable result on stdout, also on failure (see Exit codes) |
+| `inspect --no-near` | skip the near-duplicate pass |
+
+`tagger_weights_sha256` in the manifest is the hash of the tagger weights when this run loaded
+the tagger, and `null` when no image needed it (the 1.2 GB file is not hashed for nothing).
 
 ## What it warns you about
 

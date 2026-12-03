@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "comfy-forge",
+  "entry": {
+    "title": "comfy-forge (image stack)",
+    "repo": "https://github.com/SenjuWoo/comfy-forge",
+    "install": {
+      "kind": "source_only",
+      "asset": "comfy-forge-*.zip",
+      "checksums": "SHA256SUMS",
+      "entrypoint": "TOOLS/image-stack.ps1"
+    },
+    "update": {
+      "entrypoint": null,
+      "note": "git pull --ff-only in the checkout (or check out a release tag), then `comfy-forge install`; docs/UPDATING.md"
+    },
+    "doctor": {
+      "entrypoint": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "TOOLS/image-stack.ps1", "doctor"]
+    },
+    "verify": {
+      "entrypoint": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "TOOLS/image-stack.ps1", "verify", "-Quick", "-Json"]
+    },
+    "launchers": ["comfy-forge", "comfy-dataset", "comfy-music", "comfy-3d"],
+    "markers": ["VERSION", "TOOLS/image-stack.ps1"],
+    "capabilities": {
+      "cli": "TOOLS/image-stack.ps1",
+      "list": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "TOOLS/image-stack.ps1", "capabilities"],
+      "route": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "TOOLS/image-stack.ps1", "route", "-Prompt", "<request>"],
+      "mcp": false,
+      "skills": [],
+      "gui": false
+    },
+    "requires": [
+      "Windows PowerShell 5.1 or PowerShell 7",
+      "python 3.11+",
+      "SwarmUI or ComfyUI",
+      "model weights (several GB, fetched by the tool on request)",
+      "Pillow optional (dataset and image-window tools)",
+      "Node.js optional (ComfyUI MCP)",
+      "AssetForge optional (game-ready meshes)",
+      "GPU-Forge optional (read-only view of the card)"
+    ],
+    "platforms": ["windows"],
+    "notes": "Owns generation through a local SwarmUI/ComfyUI: images, edits, 3D models from a picture or text, ACE-Step music, checkpoint merges, LoRA dataset preparation. `comfy-forge doctor` prints every lane with its command and a `health` verdict split by cause; `comfy-forge route -Prompt \"...\"` names the command for a job. Asset production and export belong to AssetForge.",
+    "launch": [
+      { "name": "comfy-forge", "launcher": "TOOLS/image-stack.ps1" },
+      { "name": "comfy-dataset", "launcher": "TOOLS/dataset.ps1" },
+      { "name": "comfy-music", "launcher": "TOOLS/music.ps1" },
+      { "name": "comfy-3d", "launcher": "TOOLS/model3d.ps1" }
+    ]
+  }
+}

@@ -1,24 +1,87 @@
 # Mirror helpers: expose a finished checkpoint in a second model tree.
 # Dot-sourced by image-stack.ps1 and by TESTS\Test-Mirror.ps1, so the logic can
 # be exercised without running the CLI.
+#
+# No command string goes through a shell. Running fsutil and mklink through cmd
+# expanded a %VAR% inside a file name, so the identity of such a file was never read and the
+# mirror fell back to a copy labelled "different volume"; fsutil's output was also
+# parsed with an English-only pattern. The identity now comes from the file handle
+# (kernel32), and the link from New-Item with the target escaped, because
+# PowerShell 5.1 resolves New-Item's -Value as a wildcard ([ ] in a name).
+
+function Initialize-FileIdApi {
+  if ('ComfyForge.FileId' -as [type]) { return $true }
+  try {
+    Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+namespace ComfyForge {
+  public static class FileId {
+    [StructLayout(LayoutKind.Sequential)]
+    struct FILE_ID_INFO {
+      public ulong VolumeSerialNumber;
+      [MarshalAs(UnmanagedType.ByValArray, SizeConst = 16)] public byte[] FileId;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct BY_HANDLE_FILE_INFORMATION {
+      public uint FileAttributes;
+      public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime, LastAccessTime, LastWriteTime;
+      public uint VolumeSerialNumber, FileSizeHigh, FileSizeLow, NumberOfLinks, FileIndexHigh, FileIndexLow;
+    }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr sa, uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetFileInformationByHandleEx(SafeFileHandle h, int infoClass, out FILE_ID_INFO info, uint size);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetFileInformationByHandle(SafeFileHandle h, out BY_HANDLE_FILE_INFORMATION info);
+
+    // "<volume serial>:<file id>", or null when the file cannot be opened.
+    // Zero access rights and full sharing: a model another process holds open
+    // still answers. FileIdInfo (class 18) carries the 128-bit id ReFS needs;
+    // the older call covers file systems that do not implement it.
+    public static string Get(string path) {
+      if (path.Length >= 248 && !path.StartsWith(@"\\?\")) {
+        path = path.StartsWith(@"\\") ? @"\\?\UNC\" + path.Substring(2) : @"\\?\" + path;
+      }
+      using (SafeFileHandle h = CreateFileW(path, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero)) {
+        if (h.IsInvalid) return null;
+        FILE_ID_INFO fi;
+        if (GetFileInformationByHandleEx(h, 18, out fi, (uint)Marshal.SizeOf(typeof(FILE_ID_INFO))) && fi.FileId != null) {
+          return fi.VolumeSerialNumber.ToString("X16") + ":" + BitConverter.ToString(fi.FileId).Replace("-", "");
+        }
+        BY_HANDLE_FILE_INFORMATION bi;
+        if (GetFileInformationByHandle(h, out bi)) {
+          return ((ulong)bi.VolumeSerialNumber).ToString("X16") + ":" +
+                 bi.FileIndexHigh.ToString("X8") + bi.FileIndexLow.ToString("X8");
+        }
+      }
+      return null;
+    }
+  }
+}
+'@
+    return $true
+  } catch { return $false }
+}
 
 function Get-FileIdentity([string]$Path) {
   # (volume serial, file id) is the only reliable Windows answer to "same file?".
   # Length and name say nothing: a copy and a hard link look identical to both.
-  $full = [IO.Path]::GetFullPath($Path)
-  if (-not (Test-Path -LiteralPath $full)) { return $null }
-  # "Z:\" -> "Z". The old TrimEnd('') removed nothing, so fsutil was asked about
-  # "Z:\:" and the volume serial was never read.
-  $drive = [IO.Path]::GetPathRoot($full).TrimEnd('\').TrimEnd(':')
-  $idRaw = (& cmd.exe /c "fsutil file queryfileid `"$full`" 2>nul") -join ' '
-  if ($idRaw -notmatch 'File ID is 0x([0-9a-fA-F]+)') { return $null }
-  $id = $Matches[1]
-  # `fsutil fsinfo volumeinfo` needs an elevated shell ("Access is denied" for a
-  # normal user); the WMI disk record gives the same serial without elevation.
-  $serial = $null
-  try { $serial = (Get-CimInstance Win32_LogicalDisk -Filter ("DeviceID='{0}:'" -f $drive) -ErrorAction Stop).VolumeSerialNumber } catch { }
-  if (-not $serial) { $serial = $drive }
-  return ("{0}:{1}" -f $serial, $id)
+  # A probe: $null when the file is missing or the identity cannot be read.
+  try {
+    $full = [IO.Path]::GetFullPath($Path)
+    if (-not (Test-Path -LiteralPath $full)) { return $null }
+    if (-not (Initialize-FileIdApi)) { return $null }
+    return [ComfyForge.FileId]::Get($full)
+  } catch { return $null }
+}
+
+function Get-VolumeSerial([string]$Path) {
+  # The volume part of the identity; works for a directory too.
+  $id = Get-FileIdentity $Path
+  if (-not $id) { return $null }
+  return $id.Split(':')[0]
 }
 
 function Test-SameFile([string]$A, [string]$B) {
@@ -36,7 +99,7 @@ function Copy-FileVerified([string]$Source, [string]$Destination) {
   # Stage then move, so a failed copy never leaves a truncated file in place.
   # Verified by SHA-256, not length: equal sizes say nothing about equal bytes.
   $staging = "$Destination.staging-" + [guid]::NewGuid().ToString('N').Substring(0, 8)
-  Copy-Item -LiteralPath $Source -Destination $staging -Force
+  [IO.File]::Copy($Source, $staging, $true)
   if ((Get-FileHash256 $staging) -ne (Get-FileHash256 $Source)) {
     Remove-Item -LiteralPath $staging -Force -ErrorAction SilentlyContinue
     throw 'copy checksum mismatch'
@@ -47,11 +110,10 @@ function Copy-FileVerified([string]$Source, [string]$Destination) {
 function Set-ModelMirror {
   param(
     [Parameter(Mandatory)][string]$Source,
-    [Parameter(Mandatory)][string]$DestinationDirectory,
-    [string]$Enabled = $true
+    [Parameter(Mandatory)][string]$DestinationDirectory
   )
   $src = [IO.Path]::GetFullPath($Source)
-  $dst = [IO.Path]::GetFullPath((Join-Path $DestinationDirectory (Split-Path -Leaf $Source)))
+  $dst = [IO.Path]::GetFullPath([IO.Path]::Combine($DestinationDirectory, [IO.Path]::GetFileName($src)))
 
   if (-not (Test-Path -LiteralPath $src)) { return @{ Kind = 'error'; Message = "source not found: $src" } }
   if ($src -ieq $dst) {
@@ -70,12 +132,22 @@ function Set-ModelMirror {
     Move-Item -LiteralPath $dst -Destination $aside -Force
     $asideName = Split-Path -Leaf $aside
   }
-  $null = & cmd.exe /c "mklink /H `"$dst`" `"$src`" 2>nul"
+  # -Path is taken literally; -Value (the target) is resolved as a wildcard in
+  # PowerShell 5.1, so it is escaped or `b[1].x` would link `b1.x`.
+  $linkError = $null
+  try { New-Item -ItemType HardLink -Path $dst -Value ([WildcardPattern]::Escape($src)) -ErrorAction Stop | Out-Null }
+  catch { $linkError = $_.Exception.Message }
   if ((Test-Path -LiteralPath $dst) -and (Test-SameFile $src $dst)) {
     $msg = if ($asideName) { "hard link verified; earlier file kept as $asideName" } else { 'hard link verified' }
     return @{ Kind = 'linked'; Message = $msg }
   }
-  # Not the same file id: different volume, or the link did not take.
+  # Not the same file id. Say why only when it is known: different volume serials,
+  # or the link call's own error.
+  $why = 'the hard link did not take'
+  $sv = Get-VolumeSerial $src
+  $dv = Get-VolumeSerial $DestinationDirectory
+  if ($sv -and $dv -and $sv -ne $dv) { $why = 'different volume' }
+  elseif ($linkError) { $why = 'hard link failed: ' + $linkError }
   if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Force }
   try {
     Copy-FileVerified $src $dst
@@ -90,5 +162,5 @@ function Set-ModelMirror {
     }
     return @{ Kind = 'error'; Message = 'copy failed; destination removed' }
   }
-  return @{ Kind = 'copied'; Message = 'copied and verified by SHA-256 (different volume)' }
+  return @{ Kind = 'copied'; Message = "copied and verified by SHA-256 ($why)" }
 }

@@ -1,9 +1,9 @@
 name: release-verify
 
-# A stable release must be provable from its own tag. This runs the release-identity
-# test on the tagged tree plus every offline check CI runs, so a tag that still
-# declares an RC version - the v0.5.0 mistake - fails here instead of shipping.
-# Checks that need the network or a backend (lock pins, MCP) stay in ci.yml.
+# A release must be provable from its own tag: this runs the gate on the tagged
+# tree (so a tag whose VERSION, changelog or state disagree fails here instead of
+# shipping), builds the archive twice from the tag, attests it and publishes it
+# with its checksums. Maintainers build the same archive with the same script.
 on:
   push:
     tags: ['v*']
@@ -15,105 +15,58 @@ permissions:
 jobs:
   verify:
     runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write        # create the release and upload its files
+      id-token: write        # sign the attestation
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The same interpreter ci.yml pins, so the tag gate tests what the PR gate tested.
+      # The same interpreter ci.yml's required job pins.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
 
-      - name: Install merge dependencies
+      - name: Install test dependencies
         run: |
-          python -m pip install --quiet --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --quiet --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu torch
           python -m pip install --quiet --disable-pip-version-check safetensors numpy pillow
 
-      - name: Release identity (tag, VERSION, changelog, state)
+      - name: Gate on the tagged tree
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMFY_PYTHON: python
+        run: ./TOOLS/preflight.ps1 -AllowUnverified
+
+      - name: Build the archive twice and compare
+        if: github.ref_type == 'tag'
+        run: python TOOLS/build_release.py "${{ github.ref_name }}" --out release
+
+      - name: Attest the archive
+        if: github.ref_type == 'tag'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/comfy-forge-*.zip
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
         shell: pwsh
-        run: ./TESTS/Test-Release.ps1
-
-      - name: PowerShell parse gate
-        shell: powershell
-        run: ./TESTS/Test-PsSyntax.ps1
-
-      - name: Installer gate (no downloads)
-        shell: powershell
-        run: ./TESTS/Test-AnimaInstall.ps1
-
-      - name: CLI surface
-        shell: powershell
-        run: ./TESTS/Test-CliSurface.ps1
-
-      - name: MCP config write keeps the rest of the file
-        run: python TESTS/test_mcp_config.py
-
-      - name: Weight installers (root discovery, missing drive, dry run)
-        run: python TESTS/test_installers.py
-
-      - name: Merge math
-        run: python TESTS/test_merge.py
-
-      - name: Merge artifacts (ownership, cleanup, failed copy)
-        run: python TESTS/test_merge_artifacts.py
-
-      - name: Mirror safety
-        shell: powershell
-        run: ./TESTS/Test-Mirror.ps1
-
-      - name: Workflow structure and shipped recipe
-        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          python TESTS/validate_workflows.py
-          $code = $LASTEXITCODE
-          if ($code -eq 3) { Write-Host "::warning::workflow topology UNVERIFIED on this runner"; exit 0 }
-          if ($code -ne 0) { exit $code }
-
-      - name: Workflow lineage gate self-test (synthetic)
-        run: python TESTS/validate_workflows.py --self-test
-
-      - name: Shipped workflow converts to an executable graph
-        run: python TESTS/test_workflow_convert.py
-
-      - name: Node packs must not call removed ComfyUI APIs
-        run: python TESTS/test_nodepack_compat.py
-
-      - name: 3D generation lock
-        run: python TESTS/test_3d_generation.py
-
-      - name: 3D tool (templates to API graphs, lock, installer, stub backend)
-        run: python TESTS/test_model3d.py
-
-      - name: generate, start, stop, capabilities (stub backend, real processes)
-        run: python TESTS/test_generate.py
-
-      - name: Image window helper (crop, feathered mask, paste, contact sheet)
-        run: python TESTS/test_image_window.py
-
-      - name: Music (ACE-Step 1.5) generator vs templates vs installer, stub backend
-        run: python TESTS/test_music.py
-
-      - name: Music installer (stuck-connection reconnect, resume, size check)
-        run: python TESTS/test_music_install.py
-
-      - name: Dataset captions, pipeline and regressions
-        run: |
-          python TESTS/test_dataset_prep.py
-          python TESTS/test_dataset_pipeline.py
-          python TESTS/test_dataset_regressions.py
-
-      - name: Model install safety (includes real HTTP resume)
-        shell: pwsh
-        run: ./TESTS/Test-ModelInstall.ps1
-
-      - name: Node pack state evaluation
-        shell: pwsh
-        run: ./TESTS/Test-NodePackState.ps1
-
-      - name: Dependency resolver and lock validator self-tests
-        run: |
-          python TOOLS/check_deps.py --self-test
-          python TOOLS/validate-lock.py --self-test
-
-      - name: Version consistency
-        shell: pwsh
-        run: ./TESTS/Test-Version.ps1
+          # The notes are this version's section of CHANGELOG.md.
+          $lines = Get-Content -LiteralPath CHANGELOG.md
+          $start = -1; $end = $lines.Count
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^## ') { if ($start -lt 0) { $start = $i } else { $end = $i; break } }
+          }
+          if ($start -lt 0) { throw 'CHANGELOG.md has no version heading' }
+          $lines[($start + 1)..($end - 1)] | Set-Content -LiteralPath release/notes.md -Encoding utf8
+          $files = @(Get-ChildItem release/comfy-forge-*.zip, release/SHA256SUMS, release/MANIFEST.json, release/RECEIPT.json | ForEach-Object { $_.FullName })
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) { gh release upload $env:TAG @files --clobber }
+          else { gh release create $env:TAG @files --verify-tag --title "comfy-forge $($env:TAG.TrimStart('v'))" --notes-file release/notes.md }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

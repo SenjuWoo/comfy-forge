@@ -13,7 +13,11 @@
     build    --images <folder> [...]      write the dataset (default command)
     validate <folder-or-zip>              check a finished dataset or archive
 
-  Exit codes: 0 clean, 1 archive does not match, 2 something was left out or failed.
+  Exit codes: 0 clean; 1 refused or failed (bad output folder or --zip target,
+  resume settings, an archive that does not verify, an unexpected error); 2 a bad
+  argument, an image left out for a problem, or validate FAIL. With --json every
+  outcome ends stdout with one JSON document ("ok", and "error" when not ok).
+  Arguments arrive as typed, empty ones (--trigger '') and embedded quotes included.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File TOOLS\dataset.ps1 inspect --images "D:\shots"

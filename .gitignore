@@ -1,11 +1,15 @@
 # Local model checkpoints and renders never belong in the repo.
 out/
 artifacts/
+release/
+
+# Lessons dropped by other sessions: a local inbox, read and deleted by the maintainer.
+lessons/
 *.safetensors
 *.part
 
 # The upstream ComfyUI MCP checkout is a dependency, not source. Install it with
-# `npx -y comfyui-mcp@0.52.206` (see README) instead of committing a fork.
+# `npx` at the version in config/dependencies.lock.json (see README) instead of committing a fork.
 TOOLS/comfyui-mcp/
 
 # Editor / OS noise

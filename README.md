@@ -88,6 +88,9 @@ powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 stop             
 |---|---|
 | `status` | Frontend, models, server, ComfyUI port, node packs, music and 3D lanes, each with a fix line |
 | `capabilities` | The same as one JSON object, for a program to read |
+| `doctor` | That JSON as a health check: `health.ok`, and every problem by cause (toolchain, discovery, payload) with the command that fixes it. Always exits 0 |
+| `route -Prompt "<request>"` | Which lane and command fit a request, with its guide, as JSON |
+| `verify` | Every local check with one verdict; `-Quick`, `-Only <pattern>`, `-Json` (ends with a `failures` list) |
 | `start` / `stop` | Start SwarmUI headless and wait until its ComfyUI backend can render / stop the backend `start` launched (never one you started, never one mid-render without `-Force`) |
 | `install` | Models, both node packs (HaDeS + RES4LYF) and the Python merge modules: whatever is missing |
 | `presets` | List the presets; `-Name "<preset>"` prints one preset's settings |
@@ -95,6 +98,9 @@ powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 stop             
 | `merge` | Write a merged `.safetensors` and refresh SwarmUI's model list. [docs/MERGE.md](docs/MERGE.md) |
 | `mcp` | Print a ready client config for the ComfyUI MCP server; `-Write -Agent claude` (or a path) adds it to a JSON agent config, keeping everything else and a backup |
 | `python` | Print the interpreter the stack uses (the one with torch) |
+
+With `-Json`, a command that fails still ends with one JSON object (`"ok": false`, the
+message and one working example), and a mistyped verb or flag is named with an example.
 
 The other lanes are Python tools with `variants`, `check`, `build` and `generate` subcommands:
 
@@ -327,10 +333,10 @@ the `trellis2` variant and the five non-`aio` music variants (weights not instal
 ## Tests
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS/preflight.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify
 ```
 
-runs every local suite: PowerShell parse gate, installers, CLI surface, mirror, model
+(`-Quick` for the fast loop, `-Json` for a result that ends in a `failures` list) runs every local suite: PowerShell parse gate, installers, CLI surface, mirror, model
 install transactions, node-pack state, merge math and artifacts, 3D and music generators
 against their templates and a stand-in backend, the dataset pipeline, the dependency lock
 and the MCP surface. With a backend running, `TESTS/integration_live.py`,
@@ -340,7 +346,7 @@ More in [docs/TESTING.md](docs/TESTING.md).
 ## Layout
 
 ```text
-TOOLS/image-stack.ps1            the CLI: status, capabilities, doctor, start, stop, install, presets, generate, merge, mcp
+TOOLS/image-stack.ps1            the CLI: doctor, route, status, capabilities, start, stop, install, presets, generate, merge, mcp, verify
 TOOLS/model3d.py, model3d.ps1    image or text to a 3D model through the shipped templates
 TOOLS/game-ready.ps1             a generated .glb to a game-ready mesh (AssetForge does the work)
 TOOLS/music.py, music.ps1        ACE-Step 1.5 song generation through ComfyUI
@@ -352,6 +358,7 @@ presets/                         42 presets, hash-pinned manifest, 3D and music 
 workflows/                       ComfyUI merge and generate graphs
 docs/                            guides per lane, maintainer map, images
 TESTS/                           every suite; TOOLS/preflight.ps1 runs them all
+TOOLS/build_release.py           the release archive, built twice, with checksums, manifest and receipt
 ```
 
 ## Licence
