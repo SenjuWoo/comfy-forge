@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.14.1 - orphaned backend detection, companion manifest kind
+
+Fixes
+- A ComfyUI backend that outlived the SwarmUI that started it (its parent process is
+  gone) still answered `/system_stats` and `/object_info`, so `status` called it the
+  music and 3D target, and `music.py` / `model3d.py` sent jobs to it. It has no
+  console, so every sampler failed with `OSError [Errno 22]`, and it held VRAM. Such
+  a listener is now passed over by discovery (`image-stack.ps1`, `music.py`,
+  `model3d.py`); `status` prints a warning with the `taskkill` line that ends it, and
+  `doctor` / `capabilities` list it under `backend.orphaned` and as a `discovery`
+  health warning. With only an orphan answering, the backend is started fresh as
+  before. Reproducer: `TESTS/test_music.py` (`test_orphaned_backend`).
+- `uabs-companion.json` declared `install.kind: source_only` while naming the release
+  archive and `SHA256SUMS`; the bundle's registry rejects that pair and fell back to
+  its built-in row. The kind is now `release_zip`, which is what the release
+  publishes.
+
 ## v0.14.0 - owner upgrade: safe dataset builds, verified downloads, one gate, reproducible releases
 
 Nothing was removed or renamed: every command, flag, file format, preset and model

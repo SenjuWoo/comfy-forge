@@ -434,7 +434,54 @@ def test_music_seconds():
         check(music.music_seconds(os.path.join(tmp, "missing.flac"), 6.0) is None, "an unreadable file gives no answer, not a guess")
 
 
+def test_orphaned_backend():
+    """A backend whose launcher is gone is reported and passed over; a live one is not (Windows)."""
+    if os.name != "nt":
+        print("skip orphaned_backend: Windows only")
+        return
+    import socket
+
+    def free_port():
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            return s.getsockname()[1]
+
+    stub = os.path.join(REPO, "TESTS", "fixtures", "backend_stub.py")
+    orphan_port, live_port = free_port(), free_port()
+    live = None
+    orphan_pid = None
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            # The launcher starts the stub detached and exits at once, like a SwarmUI that died.
+            launcher = ("import subprocess,sys; subprocess.Popen([sys.executable, sys.argv[1], '--port', sys.argv[2], "
+                        "'--record', sys.argv[3]], creationflags=0x00000008|0x00000200, close_fds=True)")
+            subprocess.run([sys.executable, "-c", launcher, stub, str(orphan_port), tmp], check=True, timeout=30)
+            live = subprocess.Popen([sys.executable, stub, "--port", str(live_port), "--record", tmp],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            deadline = time.time() + 20
+            while time.time() < deadline and len(music.open_ports([orphan_port, live_port])) < 2:
+                time.sleep(0.2)
+            found = music.orphaned_ports([orphan_port, live_port])
+            orphan_pid = found.get(orphan_port)
+            check(orphan_port in found, "a backend whose launcher exited is reported as orphaned " + str(found))
+            check(live_port not in found, "a backend whose launcher is alive is not reported " + str(found))
+            os.environ["COMFY_FORGE_PROBE_PORTS"] = f"{orphan_port},{live_port}"
+            base, stats = music.resolve_backend(None)
+            check(base == f"http://127.0.0.1:{live_port}" and stats, "discovery skips the orphan and takes the live backend " + str(base))
+            os.environ["COMFY_FORGE_PROBE_PORTS"] = str(orphan_port)
+            check(music.resolve_backend(None) == (None, None), "an orphan alone is not a backend")
+        finally:
+            os.environ.pop("COMFY_FORGE_PROBE_PORTS", None)
+            if live:
+                live.kill()
+                live.wait(timeout=10)
+            pid = orphan_pid or music._listener_pids([orphan_port]).get(orphan_port)
+            if pid:
+                subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+
+
 def main():
+    test_orphaned_backend()
     test_variants()
     test_installer_table()
     test_graph_rules()

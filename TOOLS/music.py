@@ -224,12 +224,119 @@ def probe_ports():
     return PROBE_PORTS
 
 
+def _listener_pids(ports):
+    """{port: pid} for the local TCP listeners on these ports (Windows netstat; {} elsewhere).
+
+    The state column of netstat is translated on non-English Windows, so a listener
+    is recognised by its foreign address (0.0.0.0:0 or [::]:0), not by the word.
+    """
+    if os.name != "nt" or not ports:
+        return {}
+    try:
+        out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, errors="replace",
+                             timeout=15, stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    found = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[0].upper() == "TCP" and parts[2] in ("0.0.0.0:0", "[::]:0", "*:*"):
+            try:
+                port, pid = int(parts[1].rsplit(":", 1)[1]), int(parts[-1])
+            except ValueError:
+                continue
+            if port in ports and pid:
+                found.setdefault(port, pid)
+    return found
+
+
+def _process_table():
+    """{pid: (parent pid, exe name, creation time or None)} from a Toolhelp snapshot."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                    ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_size_t),
+                    ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                    ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long),
+                    ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k32.OpenProcess.restype = wintypes.HANDLE
+    snap = k32.CreateToolhelp32Snapshot(0x2, 0)
+    if not snap or snap == wintypes.HANDLE(-1).value:
+        return {}
+    table = {}
+    try:
+        entry = Entry()
+        entry.dwSize = ctypes.sizeof(Entry)
+        ok = k32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            table[entry.th32ProcessID] = [entry.th32ParentProcessID, entry.szExeFile, None]
+            ok = k32.Process32NextW(snap, ctypes.byref(entry))
+    finally:
+        k32.CloseHandle(snap)
+    for pid, row in table.items():
+        handle = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            continue
+        times = [wintypes.FILETIME() for _ in range(4)]
+        if k32.GetProcessTimes(handle, *[ctypes.byref(t) for t in times]):
+            row[2] = (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+        k32.CloseHandle(handle)
+    return {pid: tuple(row) for pid, row in table.items()}
+
+
+def orphaned_ports(ports):
+    """{port: pid} for listeners whose launcher is gone.
+
+    A ComfyUI that outlived the SwarmUI that started it still answers /system_stats
+    and /object_info, but it lost its console: every sampler fails with
+    OSError [Errno 22] and it holds VRAM. Its parent process no longer exists (or the
+    parent id now belongs to a younger process). Python launchers in between (a venv
+    redirector) are walked through. Unknown (not Windows, no access) is not orphaned.
+    """
+    listeners = _listener_pids(list(ports))
+    if not listeners:
+        return {}
+    try:
+        table = _process_table()
+    except (OSError, AttributeError, ValueError):
+        return {}
+    orphans = {}
+    for port, pid in listeners.items():
+        current = pid
+        for _ in range(4):
+            row = table.get(current)
+            if not row:
+                break
+            parent = table.get(row[0])
+            if parent is None or (parent[2] and row[2] and parent[2] > row[2]):
+                orphans[port] = pid
+                break
+            if not parent[1].lower().startswith("python"):
+                break
+            current = row[0]
+    return orphans
+
+
 def resolve_backend(url):
-    """(base url, system_stats) for --url, COMFYUI_URL, or the first port that answers."""
+    """(base url, system_stats) for --url, COMFYUI_URL, or the first port that answers.
+
+    A port whose listener lost its launcher (orphaned_ports) is passed over: it answers
+    but cannot sample.
+    """
     if url:
         base = url.rstrip("/")
         return base, backend_up(base)
-    for port in open_ports(probe_ports()):
+    candidates = open_ports(probe_ports())
+    orphans = orphaned_ports(candidates)
+    for port in orphans:
+        print(f"warning: ComfyUI on port {port} (pid {orphans[port]}) outlived the SwarmUI that started it "
+              "and cannot sample; skipped. Stop it: taskkill /PID " + str(orphans[port]) + " /T /F", file=sys.stderr)
+    for port in [p for p in candidates if p not in orphans]:
         base = f"http://127.0.0.1:{port}"
         stats = backend_up(base, timeout=5)
         if stats:

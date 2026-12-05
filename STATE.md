@@ -6,11 +6,11 @@ window or manual server start, and a clean hand-off to Asset Forge. It also keep
 that stack installed, merges checkpoints, and prepares LoRA datasets. No training,
 no upload.
 
-**Version** - 0.14.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+**Version** - 0.14.1 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
-**NEXT ACTION** - nothing is owed: every row of `PLAN.md` is complete and v0.14.0 is
-released (tag = `2624ba5`). Candidates, in order of value:
+**NEXT ACTION** - nothing is owed: v0.14.1 (row U20) is released; row U21 is its
+release record, evidence in the release itself. Candidates, in order of value:
 1. ComfyUI newer than 0.45 once SwarmUI bundles it: rerun `test_nodepack_compat.py`,
    `integration_live.py` and the 3D and music checks, then update `verified_on` in
    `config/dependencies.lock.json`.
