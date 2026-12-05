@@ -5,7 +5,7 @@
     "title": "comfy-forge (image stack)",
     "repo": "https://github.com/SenjuWoo/comfy-forge",
     "install": {
-      "kind": "source_only",
+      "kind": "release_zip",
       "asset": "comfy-forge-*.zip",
       "checksums": "SHA256SUMS",
       "entrypoint": "TOOLS/image-stack.ps1"

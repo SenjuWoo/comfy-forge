@@ -337,8 +337,12 @@ function Get-ComfyUIPort {
   # Asked more than once per run (status prints it twice); the answer does not change.
   if ($null -ne $script:ComfyUIPortCache) { return $script:ComfyUIPortCache }
   $found = 0
+  $open = Get-OpenLocalPorts (Get-ProbePorts)
+  $orphans = Get-OrphanedPorts $open
   # An open socket is not a ComfyUI: only a port that answers /system_stats counts.
-  foreach ($p in (Get-OpenLocalPorts (Get-ProbePorts))) {
+  # An orphaned backend answers too but cannot sample, so it is passed over.
+  foreach ($p in $open) {
+    if ($orphans.ContainsKey($p)) { continue }
     try {
       $r = Invoke-RestMethod -Uri "http://127.0.0.1:$p/system_stats" -TimeoutSec 5 -UseBasicParsing
       if ($r.system) { $found = $p; break }
@@ -347,6 +351,49 @@ function Get-ComfyUIPort {
   }
   $script:ComfyUIPortCache = $found
   return $found
+}
+
+function Get-OrphanedPorts([int[]]$Ports) {
+  # Map port -> pid (hashtable: an ordered map indexes an int key by position) of listeners whose launcher is gone. A ComfyUI that
+  # outlived the SwarmUI that started it still answers /system_stats and
+  # /object_info but lost its console: every sampler fails with OSError [Errno 22]
+  # and it holds VRAM. Its parent process no longer exists, or the parent id now
+  # belongs to a younger process; python launchers in between are walked through.
+  # Same rule as orphaned_ports in TOOLS\music.py. Cached per run; unknown = none.
+  if ($null -eq $script:OrphanCache) { $script:OrphanCache = @{} }
+  $result = @{}
+  $todo = @($Ports | Where-Object { -not $script:OrphanCache.ContainsKey([int]$_) })
+  if ($todo.Count) {
+    foreach ($p in $todo) { $script:OrphanCache[[int]$p] = 0 }
+    try {
+      $listeners = @{}
+      foreach ($line in (& netstat -ano 2>$null)) {
+        $parts = -split $line
+        if ($parts.Count -ge 5 -and $parts[0] -eq 'TCP' -and $parts[2] -in @('0.0.0.0:0', '[::]:0')) {
+          $lp = 0; $lpid = 0
+          if ([int]::TryParse(($parts[1] -split ':')[-1], [ref]$lp) -and [int]::TryParse($parts[-1], [ref]$lpid) -and $lpid -and $todo -contains $lp -and -not $listeners.ContainsKey($lp)) { $listeners[$lp] = $lpid }
+        }
+      }
+      if ($listeners.Count) {
+        $procs = @{}
+        foreach ($pr in (Get-CimInstance Win32_Process -ErrorAction Stop)) { $procs[[int]$pr.ProcessId] = $pr }
+        foreach ($lp in $listeners.Keys) {
+          $cur = $listeners[$lp]
+          for ($i = 0; $i -lt 4; $i++) {
+            $row = $procs[[int]$cur]
+            if (-not $row) { break }
+            $parent = $procs[[int]$row.ParentProcessId]
+            if (-not $parent -or ($parent.CreationDate -and $row.CreationDate -and $parent.CreationDate -gt $row.CreationDate)) { $script:OrphanCache[$lp] = $listeners[$lp]; break }
+            if ($parent.Name -notlike 'python*') { break }
+            $cur = [int]$row.ParentProcessId
+          }
+        }
+      }
+    }
+    catch { }
+  }
+  foreach ($p in $Ports) { if ($script:OrphanCache[[int]$p]) { $result[[int]$p] = $script:OrphanCache[[int]$p] } }
+  return $result
 }
 
 function Get-ProbePorts {
@@ -696,6 +743,10 @@ function Show-Status {
 
   $cp = Get-ComfyUIPort
   if ($cp) { Ok "comfyui  ComfyUI API on port $cp (MCP, music and 3D target)" } else { Note 'comfyui  no ComfyUI API port answered' }
+  $orphans = Get-OrphanedPorts (Get-OpenLocalPorts (Get-ProbePorts))
+  foreach ($op in $orphans.Keys) {
+    Write-Host ("warning  ComfyUI on port {0} (pid {1}) outlived the SwarmUI that started it: it answers but cannot sample (no console) and holds VRAM. Stop it: taskkill /PID {1} /T /F" -f $op, $orphans[$op]) -ForegroundColor Yellow
+  }
 
   Show-Requirements
   Show-Music
@@ -799,6 +850,7 @@ function Get-CapabilitiesReport {
   $port = if ($Port) { $Port } else { Get-SwarmPort }
   $swarmUp = [bool]($swarm -and (Test-SwarmUp $port))
   $cp = Get-ComfyUIPort
+  $orphanMap = Get-OrphanedPorts (Get-OpenLocalPorts (Get-ProbePorts))
   $rec = Read-BackendRecord
   $py = Find-Python
   $ps = 'powershell -NoProfile -ExecutionPolicy Bypass -File'
@@ -837,6 +889,7 @@ function Get-CapabilitiesReport {
     backend = [ordered]@{
       swarmui                = [ordered]@{ root = $swarm; running = $swarmUp; url = $(if ($swarmUp) { "http://127.0.0.1:$port" } else { $null }) }
       comfyui                = [ordered]@{ root = $comfy; running = [bool]$cp; url = $(if ($cp) { "http://127.0.0.1:$cp" } else { $null }) }
+      orphaned               = @(foreach ($op in $orphanMap.Keys) { [ordered]@{ port = [int]$op; pid = [int]$orphanMap[$op]; stop = "taskkill /PID $($orphanMap[$op]) /T /F" } })
       started_by_comfy_forge = [bool]$rec
       log                    = $(if ($rec) { $rec.log } else { $null })
       start                  = "$cli start"
@@ -938,7 +991,10 @@ function Get-Health($Report, [string]$Python) {
   if (-not (Test-CommandExists 'git')) { $problems += & $add 'toolchain' 'git' 'git is not on PATH; node packs cannot be installed or checked' 'install Git for Windows' 'warning' }
   if (-not $Report.lanes.mcp.ready) { $problems += & $add 'toolchain' 'node' 'node or npx is not on PATH; the MCP server cannot start' 'install Node.js 18 or newer' 'warning' }
 
-  $checked.discovery = @('install record', 'frontend', 'checkpoints', 'node packs')
+  $checked.discovery = @('install record', 'frontend', 'checkpoints', 'node packs', 'orphaned backend')
+  foreach ($o in @($Report.backend.orphaned)) {
+    $problems += & $add 'discovery' 'orphaned backend' "ComfyUI on port $($o.port) (pid $($o.pid)) outlived the SwarmUI that started it: it answers /system_stats but every sampler fails (OSError 22, no console) and it holds VRAM; music, 3D and MCP skip it" "$($o.stop), then $($Report.backend.start) if a backend is wanted" 'warning'
+  }
   if ($script:InstallRecordError) { $problems += & $add 'discovery' 'install record' "$($Report.install_record.path) is unreadable: $script:InstallRecordError" "$($Report.backend.start -replace ' start$', ' install') writes it again" }
   if (-not $Report.backend.swarmui.root -and -not $Report.backend.comfyui.root) {
     $problems += & $add 'discovery' 'frontend' 'no SwarmUI or ComfyUI install was found' 'install SwarmUI and run its launch-windows.bat once, or set SWARMUI_ROOT / COMFYUI_ROOT to the install folder'
