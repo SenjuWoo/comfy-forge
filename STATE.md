@@ -9,8 +9,8 @@ no upload.
 **Version** - 0.14.1 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
-**NEXT ACTION** - nothing is owed: v0.14.1 (row U20) is released; row U21 is its
-release record, evidence in the release itself. Candidates, in order of value:
+**NEXT ACTION** - nothing is owed: v0.14.1 (rows U20-U21) is released and
+verified (row U21 closed with release evidence, PLAN.md). Candidates, in order of value:
 1. ComfyUI newer than 0.45 once SwarmUI bundles it: rerun `test_nodepack_compat.py`,
    `integration_live.py` and the 3D and music checks, then update `verified_on` in
    `config/dependencies.lock.json`.
@@ -50,5 +50,5 @@ be installed; pass `--checkpoint`.
 - The four-way merge graph end to end in CI (needs the donor set and a GPU).
 - ComfyUI newer than the version in the lock.
 
-**Last release and its evidence** - recorded in `PLAN.md` (rows U18, U19) and in the
+**Last release and its evidence** - recorded in `PLAN.md` (rows U18-U21) and in the
 release itself (`SHA256SUMS`, `RECEIPT.json`, attestation).
