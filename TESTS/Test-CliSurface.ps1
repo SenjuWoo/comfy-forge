@@ -394,6 +394,17 @@ if ($r.Exit -eq 1 -and $j -and $j.ok -eq $false -and $j.verb -eq 'generate' -and
   Pass 'a failed -Json run still ends with one JSON object (ok=false, the message)'
 } else { Fail "generate failure JSON: exit=$($r.Exit) $($r.Text.Trim())" }
 
+# 0.16.0 audit A20: a number option given text is a refusal with the JSON line, not
+# a PowerShell binding error that ends the run before -Json can answer.
+foreach ($case in @(@('-Width', 'abc', 'whole number'), @('-Cfg', '1,5', 'a number'), @('-Seed', '1.5', 'whole number'))) {
+  $r = Invoke-Cli @('generate', '-Prompt', 'x', $case[0], $case[1], '-NoStart', '-Json')
+  $j = Get-LastJson $r.Text
+  if ($r.Exit -eq 1 -and $j -and $j.ok -eq $false -and $j.error.message -match [regex]::Escape($case[0]) -and
+      $j.error.message -match $case[2] -and $j.error.example -match [regex]::Escape($case[0]) -and $r.Text -notmatch 'ParameterArgument|CategoryInfo') {
+    Pass "A20 $($case[0]) $($case[1]) is refused with the JSON line and an example"
+  } else { Fail "A20 $($case[0]) $($case[1]): exit=$($r.Exit) $($r.Text.Trim())" }
+}
+
 $r = Invoke-Cli @('presets', '-Json')
 $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
 if ($r.Exit -eq 0 -and $j -and $j.count -ge 1 -and @($j.presets).Count -eq $j.count -and $j.presets[0].name -and $j.presets[0].family) {

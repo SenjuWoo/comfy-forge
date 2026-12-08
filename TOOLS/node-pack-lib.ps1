@@ -31,8 +31,13 @@ function Invoke-GitText([string]$Dir, [string[]]$GitArgs) {
 
 function Test-GitCommand {
   # Some Windows installs ship a `git` shim that fails instead of a repository.
-  $r = Invoke-GitText (Get-Location).Path @('--version')
-  return ($r.Code -eq 0)
+  # Asked once per process: whether git runs does not change mid-run, and every
+  # pack evaluation asked again (a git process each).
+  if ($null -eq $script:GitCommandOk) {
+    $r = Invoke-GitText (Get-Location).Path @('--version')
+    $script:GitCommandOk = ($r.Code -eq 0)
+  }
+  return $script:GitCommandOk
 }
 
 function Get-NodePackState([string]$Dir, $Pin) {
