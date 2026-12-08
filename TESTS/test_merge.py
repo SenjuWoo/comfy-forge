@@ -422,6 +422,44 @@ def main():
     else:
         print("skip anchor hard-link case: this volume cannot hard-link")
 
+    # --- 0.16.0 audit (A07, A19) ---------------------------------------------
+    fp8 = getattr(torch, "float8_e4m3fn", None)
+    if fp8 is not None:
+        fp8_path = os.path.join(tmp, "donor-fp8.safetensors")
+        save_file({k: (v.to(fp8) if v.dtype == torch.bfloat16 else v) for k, v in base.items()}, fp8_path)
+        try:
+            merge_anima.main(["--base", base_path, "--donor", a_path, "--donor", fp8_path,
+                              "--out", os.path.join(tmp, "fp8-out.safetensors")])
+            refused = ""
+        except SystemExit as e:
+            refused = str(e.code)
+        check("F8_E4M3" in refused and not os.path.exists(os.path.join(tmp, "fp8-out.safetensors")),
+              f"A07 an fp8 donor is refused, not blended as raw values ({refused[:80]})")
+    else:
+        print("skip A07 fp8 donor: this torch has no float8_e4m3fn")
+    try:
+        merge_anima.main(["--base", base_path, "--donor", a_path, "--weights", "0.5,",
+                          "--out", os.path.join(tmp, "bad-weights.safetensors")])
+        msg = ""
+    except SystemExit as e:
+        msg = str(e.code)
+    check("--weights" in msg and "0.5," in msg, f"A19 --weights '0.5,' names the fault ({msg[:80]})")
+    nested = os.path.join(tmp, "new folder", "deeper", "merged.safetensors")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = merge_anima.main(["--base", base_path, "--donor", a_path, "--donor", b_path,
+                                 "--out", nested])
+    check(code in (0, None) and os.path.isfile(nested), "A19 --out in a folder that does not exist yet is made")
+    import subprocess
+    plain = os.environ.get("COMFY_FORGE_PLAIN_PYTHON") or "python"
+    try:
+        r = subprocess.run([plain, os.path.join(os.path.dirname(HERE), "TOOLS", "merge_anima.py"), "--help"],
+                           capture_output=True, text=True, timeout=60)
+        check(r.returncode == 0 and "--donor" in r.stdout,
+              f"A19 --help works on any python, torch or not (exit {r.returncode}, {r.stderr[-120:]})")
+    except OSError:
+        print("skip A19 --help without torch: no plain python on PATH")
+
     print("MERGE MATH: " + ("PASS" if FAIL == 0 else f"{FAIL} FAILED"))
     return 1 if FAIL else 0
 
