@@ -30,10 +30,12 @@
   Never download. Present files are still verified and the state is recorded;
   a missing file is reported as not downloaded, which is not a failure.
 .PARAMETER Force
-  Skip the "already present" search and run every file through the install
-  transaction: a destination that already verifies is left alone (reported as
-  already present), one that differs is kept as <name>.replaced-<time> and
-  replaced by the verified download.
+  Skip the "already present" search (the manifest name, its aliases and
+  subfolders, trusted by the recorded hash) and run every file through the
+  install transaction at its manifest name. With or without -Force, a file at the
+  manifest name whose hash differs is kept as <name>.replaced-<time> and replaced
+  by the verified download: these are the manifest's own files, and a mismatch is
+  a damaged or outdated copy.
 .PARAMETER SwarmUIRoot
   Use this SwarmUI install. It must hold SwarmUI.sln, Data\Backends.fds and
   Models; a folder without them is an error, never a silent fallback.
@@ -97,15 +99,6 @@ if (Test-Path -LiteralPath $common) {
           (Test-Path -LiteralPath ([IO.Path]::Combine($legacy, 'anima-swarmui.json')))) { return $legacy }
     }
     return $own
-  }
-  function Get-UabsPackRoot {
-    $here = $PSScriptRoot
-    $p = $here
-    for ($i = 0; $i -lt 4 -and $p; $i++) {
-      if (Test-Path -LiteralPath (Join-Path $p 'BUNDLED-TOOLS\CATALOG.json')) { return $p }
-      $p = Split-Path -Parent $p
-    }
-    return $null
   }
   function Test-UabsPathWithin {
     param([string]$Path, [string]$Root)
@@ -341,7 +334,7 @@ function Set-UabsCachedHash {
 }
 
 function Install-UabsAnimaIntoFrontend {
-  param([string]$Frontend, [string]$Root, [object]$ModelDirs, $Files, [hashtable]$Cache)
+  param([object]$ModelDirs, $Files, [hashtable]$Cache)
   $report = New-Object System.Collections.Generic.List[object]
   $failures = 0
 
@@ -378,7 +371,13 @@ function Install-UabsAnimaIntoFrontend {
         Write-UabsInfo ($entry.filename + ' - already present, verified')
         continue
       }
-      if ($existing) { Write-UabsWarn ($entry.filename + ' present but hash differs; the existing file will be kept as a backup.') }
+      if ($existing) {
+        # Only a file at the manifest name is moved aside; an alias or a copy in a
+        # subfolder is left where it is and the verified file is written beside it.
+        $atDest = [string]::Equals([IO.Path]::GetFullPath($existing), [IO.Path]::GetFullPath($dest), [StringComparison]::OrdinalIgnoreCase)
+        if ($atDest) { Write-UabsWarn ($entry.filename + ' present but hash differs; it will be kept as ' + $entry.filename + '.replaced-<time> and replaced.') }
+        else { Write-UabsWarn ($entry.filename + ': ' + $existing + ' differs from the manifest; it is left alone and the verified file is written to ' + $dest) }
+      }
     }
     # What is at the destination now, for the status text: nothing, or a file
     # that is not the manifest's (wrong size or wrong hash).
@@ -505,7 +504,7 @@ foreach ($sroot in @($found.SwarmUI)) {
     $skipped++
     continue
   }
-  $res = Install-UabsAnimaIntoFrontend -Frontend 'SwarmUI' -Root $sroot -ModelDirs $modelDirs -Files $files -Cache $verified
+  $res = Install-UabsAnimaIntoFrontend -ModelDirs $modelDirs -Files $files -Cache $verified
   $totalFailures += $res.Failures
 
   # Copy the presets alongside the install so they are easy to import.
@@ -551,7 +550,7 @@ foreach ($croot in @($found.ComfyUI)) {
     continue
   }
   $modelDirs = Get-UabsComfyUIModelRoot -ComfyRoot $croot
-  $res = Install-UabsAnimaIntoFrontend -Frontend 'ComfyUI' -Root $croot -ModelDirs $modelDirs -Files $files -Cache $verified
+  $res = Install-UabsAnimaIntoFrontend -ModelDirs $modelDirs -Files $files -Cache $verified
   $totalFailures += $res.Failures
 }
 
@@ -561,8 +560,25 @@ if (-not $CheckOnly) {
   $statePath = Join-Path (Get-UabsStateRoot) 'anima-swarmui.json'
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $statePath) | Out-Null
   $live = @()
+  # An explicit -SwarmUIRoot/-ComfyUIRoot says where to install this time, not that
+  # the frontends recorded before are gone: the 3D, music and face-video installers
+  # read this record first, so dropping them would send those to a test folder. The
+  # earlier entries that still pass their marker test stay first, in their order.
+  if ($SwarmUIRoot -or $ComfyUIRoot) {
+    foreach ($p in @(Get-UabsPreviousFrontends)) {
+      $ok = ($p.kind -eq 'SwarmUI' -and (Test-UabsSwarmUIRoot $p.root)) -or
+            ($p.kind -eq 'ComfyUI' -and (Test-UabsComfyUIRoot $p.root))
+      if ($ok) { $live += [pscustomobject]@{ kind = [string]$p.kind; root = [string]$p.root } }
+    }
+  }
   foreach ($sroot in @($found.SwarmUI)) { $live += [pscustomobject]@{ kind = 'SwarmUI'; root = $sroot } }
   foreach ($croot in @($found.ComfyUI)) { $live += [pscustomobject]@{ kind = 'ComfyUI'; root = $croot } }
+  # One entry per frontend, the first spelling kept (paths compare case-blind on Windows).
+  $seenRoots = @{}
+  $live = @($live | Where-Object {
+    $k = $_.kind + '|' + ([string]$_.root).TrimEnd('\').ToLowerInvariant()
+    if ($seenRoots.ContainsKey($k)) { $false } else { $seenRoots[$k] = $true; $true }
+  })
   $state = [ordered]@{
     schema = 1
     ran_at = (Get-Date).ToString('o')

@@ -42,6 +42,21 @@ Check ($LASTEXITCODE -eq 0) 'offline run exits 0'
 Check ($out -match 'offline mode, not downloaded') 'offline says the file was skipped'
 Check (@(Get-ChildItem -LiteralPath $swarm -Recurse -Filter '*.part' -ErrorAction SilentlyContinue).Count -eq 0) 'offline wrote no partial file'
 
+# 4a. 0.16.0 audit A05: an explicit root installs there but keeps the frontends the
+# record already named; the weight installers read that record first.
+$stA5 = Join-Path $fx 'state a05'; New-Item -ItemType Directory -Force -Path $stA5 | Out-Null
+$swarm2 = Join-Path $fx 'SwarmUI second'
+New-Item -ItemType Directory -Force -Path (Join-Path $swarm2 'Data'), (Join-Path $swarm2 'Models') | Out-Null
+New-Item -ItemType File -Force -Path (Join-Path $swarm2 'SwarmUI.sln'), (Join-Path $swarm2 'Data\Backends.fds') | Out-Null
+$gone = Join-Path $fx 'SwarmUI gone'
+$seed = @{ schema = 1; frontends = @(@{ kind = 'SwarmUI'; root = $swarm }, @{ kind = 'SwarmUI'; root = $gone }) }
+[IO.File]::WriteAllText((Join-Path $stA5 'anima-swarmui.json'), ($seed | ConvertTo-Json -Depth 5))
+$null = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Offline -NoKnownRoots -SwarmUIRoot $swarm2 -StateDir $stA5 2>&1 | Out-String
+$recA5 = [IO.File]::ReadAllText((Join-Path $stA5 'anima-swarmui.json')) | ConvertFrom-Json
+$rootsA5 = @($recA5.frontends | ForEach-Object { [string]$_.root })
+Check ($rootsA5.Count -eq 2 -and $rootsA5[0] -eq $swarm -and $rootsA5[1] -eq ([IO.Path]::GetFullPath($swarm2))) ("A05 -SwarmUIRoot keeps the recorded frontend first and adds its own (" + ($rootsA5 -join '; ') + ')')
+Check ($rootsA5 -notcontains $gone) 'A05 a recorded frontend that no longer exists is dropped'
+
 # 4b. COMFY_FORGE_STATE_DIR moves the record for the installer too, not only for
 # image-stack.ps1: `install` runs this script without -StateDir, so before 0.11.2 an
 # isolated state folder was read by one and written by the other.
