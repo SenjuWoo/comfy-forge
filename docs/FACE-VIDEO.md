@@ -94,6 +94,9 @@ If a portrait tracks badly at 0.4B, that is the first thing to re-test.
   checkpoint is a top-down person model, and a crowd or a small tilted head is not what it is asked
   to find. The shipped template's `auto_pad_tight` crop mode helps on tight close-ups. Both eyes,
   nose and mouth should be in frame and unobstructed.
+* **Even pixel dimensions only.** The video encoder (libx264/yuv420p) refuses odd widths or heights,
+  and used to fail only at the save step, after the whole graph had run. The tool now refuses odd
+  sizes up front and names the fix; resize the portrait to even dimensions first.
 * **Read the overlay before rendering.** `pose` writes an overlay MP4 with the dots on the portrait;
   frame 0 should show dot rings on the irises and dots along the lids, brows, nose and lips. If the
   dots are off the features, fix the input image, not the video prompt: the video model follows the
@@ -101,9 +104,12 @@ If a portrait tracks badly at 0.4B, that is the first thing to re-test.
 * **Carry the `prompt_hint` into `video`.** The dots drive positions, but skin deformation cues
   (a bunched cheek on a strong wink, a tongue) are not landmark positions. `pose` prints the
   template's hint; pass it as `--hint` so it is appended to the video prompt, as upstream recommends.
-* **Anime faces work.** The 0.4B checkpoint tracked an Anima portrait (star-highlight eyes, small
+* **Anime and photoreal faces both work.** The 0.4B checkpoint tracked an Anima portrait (star-highlight eyes, small
   nose, wide grin) cleanly in the check below, including with the head tilted about 15 degrees.
-  Photoreal portraits are the upstream pack's home ground but are not what was tested here.
+  Three photoreal portraits (frontal, ~25 degree tilt, squinting smile) tracked the same way on
+  2026-12-08, and the frontal one's Wan render held identity with the wink landing mid-cycle.
+  Expect some skin smoothing on photoreal renders (a beauty-filter drift) and the winking side's
+  brow can fade at the bottom of the wink; ear dots also sit loosely when hair hides the ears.
 
 ## What it does not do
 
@@ -118,7 +124,7 @@ If a portrait tracks badly at 0.4B, that is the first thing to re-test.
 
 ## Verified and not verified
 
-Checked on 2026-12-07 on an RTX 4080 SUPER (16 GB), ComfyUI 0.45.0 through SwarmUI's backend.
+Checked on 2026-12-07 (Anima) and 2026-12-08 (photoreal) on an RTX 4080 SUPER (16 GB), ComfyUI 0.45.0 through SwarmUI's backend.
 
 | claim | how it was checked |
 |---|---|
@@ -129,5 +135,7 @@ Checked on 2026-12-07 on an RTX 4080 SUPER (16 GB), ComfyUI 0.45.0 through Swarm
 | the template conversion, installer rows, lock pins and tool agree | `TESTS/test_facevideo.py` (graph shapes, flat autogrow keys, loader names against installer rows, lock SHAs) and `TESTS/test_nodepack_compat.py` (no removed-API calls in either pack) |
 | download integrity | each file is checked against the byte count and SHA-256 Hugging Face publishes (pinned commit) before it is moved into place |
 | the 1B pose checkpoint tracks better | **not run**: not downloaded; the 0.4B passed the tracking check |
-| photoreal portraits, crowd or strongly tilted full-frame portraits | **not run**: the test portrait is an Anima face crop, slightly tilted |
+| photoreal portraits track and render | pose runs on face crops of three photographs (frontal relaxed eyes, ~25 degree head tilt, squinting closed-eye smile): overlay frames show iris clusters, lid/brow/nose/lip dots on the features in all three (ear dots sit loosely where hair hides the ears). Video on the frontal portrait: identity held, the template's wink lands asymmetrically mid-cycle with forehead lines; skin is smoothed vs the source and the winking side's brow fades near the bottom of the wink. Render 138.6 s |
+| odd pixel dimensions | refused up front (launch repro): 1347x1500 and 2419x3225 crops ran the pose graph, then failed inside SaveVideo (`avcodec_open2 libx264`). `facevideo.py` now refuses odd sizes in `check_image` with the resize fix (exit 2), pinned in `TESTS/test_facevideo.py` |
+| crowd shots and strongly tilted full-frame portraits | **not run**: tests used face crops, Anima and photoreal; a tilted photoreal face crop (~25 degrees) tracked cleanly at pose level |
 | LTX 2.5 / MiniMax H3 video lanes, music-band drivers, head motion | **not run**: weights not installed, templates not shipped |

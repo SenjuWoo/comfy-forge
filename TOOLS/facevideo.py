@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -482,6 +483,37 @@ def log_to_stderr(message):
     print(message, file=sys.stderr)
 
 
+def image_size(path):
+    """(width, height) of a PNG, JPEG or WebP, read from its header."""
+    with open(path, "rb") as fh:
+        head = fh.read(32)
+        if head[:8] == b"\x89PNG\r\n\x1a\n":
+            return struct.unpack(">II", head[16:24])
+        if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+            kind = head[12:16]
+            if kind == b"VP8X":
+                return (int.from_bytes(head[24:27], "little") + 1, int.from_bytes(head[27:30], "little") + 1)
+            if kind == b"VP8L":
+                bits = int.from_bytes(head[21:25], "little")
+                return ((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1)
+            if kind == b"VP8 ":
+                return (struct.unpack("<H", head[26:28])[0] & 0x3FFF, struct.unpack("<H", head[28:30])[0] & 0x3FFF)
+        if head[:2] == b"\xff\xd8":
+            fh.seek(2)
+            while True:
+                marker = fh.read(2)
+                if len(marker) < 2 or marker[0] != 0xFF:
+                    break
+                if marker[1] in (0xD8, 0x01) or 0xD0 <= marker[1] <= 0xD7:
+                    continue
+                size = struct.unpack(">H", fh.read(2))[0]
+                if 0xC0 <= marker[1] <= 0xCF and marker[1] not in (0xC4, 0xC8, 0xCC):
+                    height, width = struct.unpack(">HH", fh.read(5)[1:5])
+                    return (width, height)
+                fh.seek(size - 2, 1)
+    raise UsageError(f"{path} is not a PNG, JPEG or WebP image this tool can read")
+
+
 def check_image(path, what):
     if not path:
         raise UsageError(f"--image is required for this command")
@@ -489,6 +521,12 @@ def check_image(path, what):
         raise UsageError(f"{what} not found: {path}")
     if os.path.splitext(path)[1].lower() not in IMAGE_EXT:
         raise UsageError(f"{what} must be a .png, .jpg or .webp file: {path}")
+    width, height = image_size(path)
+    if width % 2 or height % 2:
+        # SaveVideo's libx264/yuv420p rejects odd dimensions, but only after the whole
+        # graph has run; fail here instead, where the fix is obvious.
+        raise UsageError(f"{what} is {width}x{height}: odd dimensions fail the video encoder "
+                         "(libx264/yuv420p); resize it to even width and height first")
     return path
 
 
