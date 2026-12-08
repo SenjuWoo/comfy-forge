@@ -79,7 +79,7 @@ Call the Python tool directly, or `TOOLS\dataset.ps1` from PowerShell. Do not ro
 
 1. `check` first (`--variant all` lists every variant). It finds the backend itself: `--url`, `COMFYUI_URL`, then ports 8188 and 7820-7832. Exit 3 means no backend, 1 means a node or model file is missing (it names the installer set).
 2. `build` writes the API graph with no backend, for review or for another submitter.
-3. `generate` prints one JSON line last (`files`, `seeds`, `takes`); every audio file has a `<file>.json` sidecar. Reproduce or vary a take with `--from <sidecar>` (plus `--reseed` for new seeds). Warnings (early silence, long lyrics) go to stderr.
+3. `generate` prints one JSON line last (`files`, `seeds`, `takes`); every audio file has a `<file>.json` sidecar. Reproduce or vary a take with `--from <sidecar>` (plus `--reseed` for new seeds). Warnings (early silence, long lyrics, a skipped orphaned backend) print with the progress lines and are listed in the closing line's `warnings`.
 4. With no `--url` and nothing answering, `generate` starts the backend headless. An explicit `--url` or `COMFYUI_URL` is never replaced by another server.
 5. Call `TOOLS\music.ps1` or `music.py` directly. Do not route music arguments through `image-stack.ps1` (`--out`, `--seed`, `--format` bind to its parameters).
 6. The six `presets/music/` files are upstream templates; `TESTS/test_music.py` fails if the generator drifts from them. Change a variant by changing both together.
@@ -92,7 +92,7 @@ Call the Python tool directly, or `TOOLS\dataset.ps1` from PowerShell. Do not ro
 2. Feed one frontal face: crop a full scene to the face before `pose`/`video`. Read the overlay MP4's first frame before rendering video - if the dots are off the irises/lids/lips, fix the input image, not the prompt.
 3. `pose` prints the template's `prompt_hint`; pass it to `video --hint` (the dots carry geometry, the hint carries deformation cues). `morph` retargets `--expression` faces onto `--image` and interpolates; the shipped template takes exactly 3 expressions.
 4. Verified on this machine (2026-12-07/08, RTX 4080 SUPER, ComfyUI 0.45.0): 0.4B dots track an Anima portrait and three photoreal face crops (frontal, ~25 degree tilt, squinting) cleanly; Wan 2.2 VACE FP8 at 512x704x81 took ~95-140 s at 13.9 GB peak VRAM with identity held on both (some skin smoothing). Odd pixel dimensions are refused up front (libx264 cannot encode them). The 1B checkpoint, LTX/MiniMax lanes and full-frame crowd inputs are **not** verified - see `docs/FACE-VIDEO.md`.
-5. Call `TOOLS\facevideo.ps1` or `facevideo.py` directly, never through `image-stack.ps1`.
+5. Call `TOOLS\facevideo.ps1` or `facevideo.py` directly, never through `image-stack.ps1`. It shares music's backend helpers (parallel port probe, orphan skip, headless start, `.part` downloads); a bad command line on `pose`/`morph`/`video` is exit 2 with the JSON line, checked before the backend starts.
 6. The graphs come from the `presets/facevideo/` templates (upstream SYSTMS-Pose examples, checkpoint swapped to the pinned 0.4B; `NOTICE.md` beside them). `TESTS/test_facevideo.py` fails if the conversion drifts.
 
 ## Working with Asset Forge

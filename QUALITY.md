@@ -4,21 +4,21 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 0.15.1
-Commit: 09df700abc1c
+Version: 0.16.0
+Commit: c2c4f04
 Date: 2026-12-08
-Assessor: Hermes session (code profile), from the full gate run, live face-video renders (pose/morph/video opened and inspected frame by frame, Anima and photoreal) and the v0.15.0 release verification; not from reading the code alone
+Assessor: Claude session (0.16.0 audit), from the full gate, each PLAN row's verify command run at c2c4f04, the live layer with a backend (integration_live, MCP workflow, face-video registration, integration_music) and a pose render opened frame by frame; not from reading the code alone
 Verdict: usable-with-gaps
 Bar: ComfyUI's own API scripts and SwarmUI's API as a driver for an agent: one call, a file and a JSON line back, no window
 
 | Dimension | Score | Evidence |
 |---|---|---|
-| Works as asked (every requested feature, end to end) | 4 | run: face-video lane end to end on this machine - pose and morph pose videos in seconds, Wan 2.2 VACE portrait-to-video rendered on Anima and photoreal portraits (frontal, tilted, squinting crops); image, 3D (pixal3d) and music (aio) as before; trellis2, five music variants, the 1B pose checkpoint and the LTX/MiniMax lanes never ran (no weights) |
-| Output quality (look, feel, sound, craft against the bar) | 3 | seen: Wan frames opened on Anima and photoreal - identity and composition held and the template's wink lands mid-cycle, but renders add painterly grain/freckling (Anima) and skin smoothing with a fading wink-side brow (photoreal); judged by eye on frames, no reference set |
-| Robustness (errors, edge cases, bad input, other mods/apps) | 4 | run: full gate 32/32 with no unverified checks; the autogrow silent-drop trap was reproduced live (nested dict -> poses=0, frozen morph), fixed to flat dotted keys and pinned in TESTS/test_facevideo.py; typed-flag errors (`-Width abc`) still come from PowerShell with no JSON line |
-| Code and data health (structure, no dead or copied leftovers) | 3 | file: image-stack.ps1 is one large script; backend discovery repeats per lane tool by design; the facevideo widget table is hand-verified against /object_info and count-checked on every conversion |
-| Install, docs and packaging (a stranger can use it) | 3 | cmd: release archive built twice, attested and checksum-verified for 0.15.0 (PLAN.md U25); docs/FACE-VIDEO.md carries the verified/not-verified table; a clean-machine install was never run |
-| Evidence (what was really run or seen, not assumed) | 4 | cmd: gate ELIGIBLE with zero unverified on this machine; run: live renders inspected frame by frame (dots on features, wink visible, frame-diff motion numbers); release hashes, attestation and zero alerts verified per release |
+| Works as asked (every requested feature, end to end) | 4 | run: image (integration_live), MCP workflow, music aio (integration_music, same seed identical samples), face-video pose on a new Anima portrait (81 frames, 6.0 s) all on this machine; the Wan video render, trellis2, five music variants and the 1B pose checkpoint did not run this session |
+| Output quality (look, feel, sound, craft against the bar) | 3 | seen: pose overlay frames 0/20/40 - dots on eyes, brows, nose, lips, mouth wave visible; Wan frames not re-judged this release (0.15.1 notes grain and skin smoothing stand) |
+| Robustness (errors, edge cases, bad input, other mods/apps) | 4 | run: gate 30 pass / 0 fail on the code tree (2 unverified without a backend, both pass live); 0.16.0 regression cases each fail on the old code and pass on the new (dataset, image_window, merge, installers, mirror, py-launch, face-video CLI, number options) |
+| Code and data health (structure, no dead or copied leftovers) | 3 | file: face video's copied backend layer removed (onto music's helpers), dead installer helpers gone; image-stack.ps1 is still one 2,100-line script |
+| Install, docs and packaging (a stranger can use it) | 3 | cmd: Test-Release and the repository contract pass; docs updated for every changed behaviour; a clean-machine install was never run |
+| Evidence (what was really run or seen, not assumed) | 4 | cmd: every complete PLAN row carries `cmd:... @ c2c4f04 exit=n`; before/after numbers measured interleaved on the same machine; Python 3.15 only in CI |
 
 Scores: 1 broken, 2 works in part, 3 works with clear gaps, 4 good with small
 gaps, 5 matches the bar. A 4 or 5 needs evidence from running, seeing or
@@ -27,12 +27,12 @@ than the lowest score allows.
 
 ## Weakest points
 - A clean-machine install (SwarmUI from zero, or a standalone ComfyUI) has never been run.
-- Face video is verified on face crops only (Anima plus photoreal frontal/tilted/squinting at pose level, video on Anima and one photoreal). Full-frame crowd or strongly tilted inputs, the 1B checkpoint and the LTX/MiniMax lanes are untested.
-- Wrong-type flag values are reported by PowerShell itself, with no example and no JSON line.
+- Face video is verified on face crops only; full-frame crowd or strongly tilted inputs, the 1B checkpoint and the LTX/MiniMax lanes are untested, and the Wan render was not re-run this release.
+- image-stack.ps1 is one large script; a change there has a wide blast radius, held by Test-CliSurface and the repository contract.
 
 ## Not checked
 - trellis2 and the music variants other than aio: weights not installed here.
-- PowerShell 7 outside CI.
+- PowerShell 7 and Python 3.15 outside CI.
 - The orphan check on a non-English Windows (netstat's state column is not read, but not run there).
 
 ## Next to raise the score

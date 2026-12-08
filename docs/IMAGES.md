@@ -34,6 +34,10 @@ Nothing has to be running first. When SwarmUI does not answer, `generate` starts
 | `-NoStart` | do not start the backend | |
 | `-Port n` | a SwarmUI the caller started; never starts another | |
 
+A number option given something that is not a number (`-Width abc`, `-Cfg 1,5`, `-Seed 1.5`)
+is refused with the option named and an example, and `-Json` still ends with the JSON line.
+Numbers are read with a dot as the decimal mark whatever the Windows language.
+
 ## Which model is used
 
 1. `-Model`, when given. A bare name such as `woomixAnima_v180` is matched against SwarmUI's list; a name that fits two files is refused with both paths.

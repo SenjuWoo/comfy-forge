@@ -6,14 +6,14 @@ window or manual server start, and a clean hand-off to Asset Forge. It also keep
 that stack installed, merges checkpoints, and prepares LoRA datasets. No training,
 no upload.
 
-**Version** - 0.15.1 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+**Version** - 0.16.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
-**NEXT ACTION** - 0.16.0 audit in progress (`PLAN.md` rows A01-A32, ranked). Work the
-rows top-down in groups: dataset/image_window/merge (A01-A03, A07, A12-A14, A16-A19,
-A27), installers (A04-A06, A08-A11, A21-A22, A24, A29), face-video onto the shared
-helpers (A15, A23, A25), image-stack (A20, A26), CI (A28); gate after each group.
-Still open after 0.16.0: ComfyUI newer than 0.45 once SwarmUI bundles it; `install`
+**NEXT ACTION** - 0.16.0 audit: rows A01-A30 complete with evidence (`PLAN.md`);
+A31 (verifier pass, gate on the final tree) and A32 (release v0.16.0 through the
+project's path: PR, `test` green on the exact commit, squash merge, tag,
+release-verify, hashes and attestation, alerts, checkout on the tag, doctor) are the
+last two rows. Still open after 0.16.0: ComfyUI newer than 0.45 once SwarmUI bundles it; `install`
 on a clean machine; the five music variants and `trellis2` not installed here.
 
 **How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (rows with their
@@ -41,6 +41,7 @@ be installed; pass `--checkpoint`.
 **Unverified** - stated, not claimed:
 - A clean-machine install, and a standalone (non-SwarmUI) ComfyUI install from zero.
 - PowerShell 7 outside CI (local runs use Windows PowerShell 5.1).
+- Python 3.15 outside CI (no local 3.15; the `test-python-315` job is its only run).
 - Music variants other than `aio`, and the `trellis2` 3D variant (weights not installed).
 - The four-way merge graph end to end in CI (needs the donor set and a GPU).
 - ComfyUI newer than the version in the lock.
@@ -51,6 +52,6 @@ be installed; pass `--checkpoint`.
   squinting), Wan 2.2 VACE FP8 at 512x704 on Anima and on one photoreal portrait
   (`docs/FACE-VIDEO.md`).
 
-**Last release and its evidence** - recorded in `PLAN.md` (rows U18-U21 for 0.14.x,
-U22-U25 for 0.15.0, U26 for 0.15.1) and in the
+**Last release and its evidence** - recorded in `PLAN.md` (rows A01-A32 for 0.16.0; earlier
+releases in Git history) and in the
 release itself (`SHA256SUMS`, `RECEIPT.json`, attestation).

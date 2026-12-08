@@ -68,15 +68,18 @@ python TOOLS/anima_dataset.py --images "shots" --out "shots-dataset" ^
 ## Install the tagger (once, only needed for uncaptioned images)
 
 ```
+powershell -ExecutionPolicy Bypass -File TOOLS/Install-Tagger.ps1 -WhatIf      # what would be fetched
 powershell -ExecutionPolicy Bypass -File TOOLS/Install-Tagger.ps1              # eva02, best quality, ~1.2 GB
 powershell -ExecutionPolicy Bypass -File TOOLS/Install-Tagger.ps1 -Name swinv2  # half the download, slightly weaker
 ```
 
 Apache-2.0 weights (SmilingWolf WD14 v3), stored in `%LOCALAPPDATA%\comfy-kit\taggers`
-(`COMFY_KIT_TAGGER_DIR` moves them). The installer checks a file already there the way it
-checks a download - the published size and the ONNX start for `model.onnx`, at least 1000
-bytes and the `tag_id,name,category` header for `selected_tags.csv` - and fetches it again
-when it fails.
+(`COMFY_KIT_TAGGER_DIR` moves them). Every file is pinned to a Hugging Face commit with its
+byte count and SHA-256, and goes through the same download transaction as the other
+installers: staged beside the destination, resumed after a dropped connection, checked, then
+moved into place. A file already there at the published size is kept; one of another size is
+fetched again; `-Force` hashes a present file and replaces it only when it does not verify.
+A failure is one line naming the file and the reason, then the command that resumes (exit 1).
 
 Inference also needs `onnxruntime` (`onnxruntime-gpu` for CUDA) and `numpy` in the Python that
 runs the tool; nothing is installed for you. `python -m pip install onnxruntime numpy`, or set
