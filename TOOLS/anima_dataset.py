@@ -762,6 +762,36 @@ def config_signature(args) -> dict:
             "keep_duplicates": args.keep_duplicates}
 
 
+def refuse_limit_over_dataset(args, images: list[str]) -> None:
+    """Refuse a `--limit` trial that would cost pairs an earlier run exported.
+
+    The limit cuts the source list, so every pair an earlier full run made from an
+    image past the limit looks like a removed source: `prune_stale` deleted it, and
+    the manifest and zip shrank to the trial. Names are worked out over the whole
+    list exactly as the build does (the limit keeps a prefix, so the kept images get
+    the same names), and only pairs whose source is still there count. A dry run
+    writes nothing and is never refused.
+    """
+    if args.dry_run:
+        return
+    previous, _ = load_previous(args.out)
+    if not previous:
+        return
+    exported = {path_key(os.path.join(args.out, rel))
+                for rel, old in previous.items() if old.get("status") == "ok"}
+    taken = reserved_names()
+    cut = [rel for i, rel in enumerate(out_rel_for(p, args.images, taken) for p in images)
+           if i >= args.limit and path_key(os.path.join(args.out, rel)) in exported]
+    if cut:
+        raise Refused(
+            "--limit %d would drop %d pair(s) an earlier run exported to %s (%s) from its "
+            "folder, manifest and archive: their sources are only past the limit. Run the "
+            "trial into its own folder, or leave --limit out."
+            % (args.limit, len(cut), args.out, ", ".join(cut[:3]) + (" ..." if len(cut) > 3 else "")),
+            'python TOOLS/anima_dataset.py --images "%s" --out "%s-trial" --limit %d ...'
+            % (args.images, args.out.rstrip("\\/"), args.limit))
+
+
 def build_entries(args, tagger_factory=None) -> tuple[list[dict], list[str]]:
     """One entry per image: where its caption came from and what it says.
 
@@ -780,7 +810,8 @@ def build_entries(args, tagger_factory=None) -> tuple[list[dict], list[str]]:
     images = list_images(args.images, skip=args.out, skipped=skipped)
     args.skipped_exports = skipped
     args.tagger_loaded = False
-    if args.limit:
+    if args.limit and len(images) > args.limit:
+        refuse_limit_over_dataset(args, images)
         images = images[: args.limit]
     problems: list[str] = []
 
@@ -941,7 +972,19 @@ def build_entries(args, tagger_factory=None) -> tuple[list[dict], list[str]]:
         # A caption already in the output folder is kept as written: the file text is
         # the caption, its parsed tags only feed the counts and warnings.
         if item["kind"] == "resumed":
-            text, tags, cap_problems = kept_caption(os.path.join(args.out, item["out_caption"]))
+            kept_path = os.path.join(args.out, item["out_caption"])
+            if read_caption_text(kept_path)[1]:
+                # Not UTF-8 (a hand edit saved in a legacy code page): writing the decoded
+                # text back would turn every unreadable byte into U+FFFD for good. The
+                # file is left exactly as it is, out of the archive, and the run says so.
+                entry.update({"origin": "resumed", "status": "caption-not-utf8"})
+                entry["notes"].append("the caption in the output folder is not UTF-8; left as it is")
+                problems.append("%s: %s is not UTF-8 (a hand edit in another code page?); it was "
+                                "left untouched and out of the dataset - save it as UTF-8 and "
+                                "run --resume again" % (entry["image"], item["out_caption"]))
+                entries.append(entry)
+                continue
+            text, tags, cap_problems = kept_caption(kept_path)
             entry.update({"tags": tags, "origin": "resumed", "notes": cap_problems,
                           "caption": text if tags else ""})
             if not tags:
@@ -1329,7 +1372,10 @@ def export_zip(out_dir: str, manifest: dict, zip_path: str) -> str:
     """
     import zipfile
 
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+    # strict_timestamps=False: a source dated before 1980 (some extractors write
+    # epoch 0) or after 2107 is stored as the nearest date a zip can hold, instead
+    # of ZipFile.write raising half-way through the archive.
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as zf:
         for entry in manifest["entries"]:
             if entry["status"] != "ok":
                 continue
@@ -1437,13 +1483,18 @@ def inspect_folder(folder: str, near: bool = True, near_limit: int = 4000) -> di
                     orphans.append(os.path.relpath(full, folder))
 
     duplicates = [group for group in by_hash.values() if len(group) > 1]
-    exact = {name for group in duplicates for name in group}
+    # Two copies of one file are already an exact duplicate; only that pair is left
+    # out of the near list. Members of two different exact groups can still be near
+    # each other, and that is the pair the near list exists to show.
+    group_of = {name: index for index, group in enumerate(duplicates) for name in group}
     near_pairs = []
     if hashes:
         for i in range(len(hashes)):
             for j in range(i + 1, len(hashes)):
                 distance = (hashes[i][1] ^ hashes[j][1]).bit_count()
-                if distance <= 4 and not (hashes[i][0] in exact and hashes[j][0] in exact):
+                same_group = (hashes[i][0] in group_of
+                              and group_of.get(hashes[j][0]) == group_of[hashes[i][0]])
+                if distance <= 4 and not same_group:
                     near_pairs.append({"a": hashes[i][0], "b": hashes[j][0], "distance": distance})
     entries = [{"width": s["width"], "height": s["height"]} for s in sizes]
     usable = len(images) - len(unreadable)
@@ -1534,6 +1585,7 @@ def validate_dataset(path: str, trigger: str = "") -> dict:
     """
     import io
     import zipfile
+    import zlib
 
     problems: list[str] = []
     files: dict[str, object] = {}
@@ -1544,13 +1596,27 @@ def validate_dataset(path: str, trigger: str = "") -> dict:
         except (zipfile.BadZipFile, OSError) as exc:
             return {"schema": 1, "path": os.path.abspath(path), "kind": "archive", "pairs": 0,
                     "status": "FAIL", "problems": ["not a readable zip: %s" % exc]}
-        bad = archive.testzip()
+        try:
+            bad = archive.testzip()
+        except (zipfile.BadZipFile, zlib.error, EOFError, OSError) as exc:
+            # testzip() catches only a CRC mismatch; a member that does not inflate
+            # raises here. The per-member reads below name every bad one.
+            bad = None
+            problems.append("archive does not decompress cleanly: %s" % exc)
         if bad:
             problems.append("corrupt member in archive: " + bad)
         for name in archive.namelist():
             if not name.endswith("/"):
                 files[name] = name
-        read = archive.read
+
+        def read(key):
+            # A member that fails its CRC or does not inflate is a FAIL with its name,
+            # not a traceback: testzip() above only reports the first bad one.
+            try:
+                return archive.read(key)
+            except (zipfile.BadZipFile, zlib.error, EOFError, OSError) as exc:
+                problems.append("cannot read %s from the archive: %s" % (key, exc))
+                return None
     elif os.path.isdir(path):
         archive = None
         for root, _dirs, names in os.walk(path):
@@ -1567,8 +1633,9 @@ def validate_dataset(path: str, trigger: str = "") -> dict:
 
     manifest = None
     if "dataset-manifest.json" in files:
+        blob = read("dataset-manifest.json")
         try:
-            manifest = json.loads(read("dataset-manifest.json").decode("utf-8"))
+            manifest = json.loads(blob.decode("utf-8")) if blob is not None else None
         except (ValueError, UnicodeDecodeError) as exc:
             problems.append("dataset-manifest.json does not parse: %s" % exc)
     trigger = normalize_tag(trigger or (manifest or {}).get("trigger") or "")
@@ -1585,6 +1652,7 @@ def validate_dataset(path: str, trigger: str = "") -> dict:
                         "together" % len(folders))
     seen_stems: dict[str, str] = {}
     hashes: dict[str, str] = {}
+    digests: dict[str, str] = {}
     pairs = 0
     for name in images:
         stem = os.path.splitext(name)[0]
@@ -1592,7 +1660,10 @@ def validate_dataset(path: str, trigger: str = "") -> dict:
             problems.append("%s and %s share one caption name" % (seen_stems[stem.lower()], name))
         seen_stems[stem.lower()] = name
         data = read(name)
+        if data is None:
+            continue
         digest = hashlib.sha256(data).hexdigest()
+        digests[name] = digest
         if digest in hashes:
             problems.append("%s is a byte-for-byte duplicate of %s" % (name, hashes[digest]))
         hashes.setdefault(digest, name)
@@ -1611,7 +1682,10 @@ def validate_dataset(path: str, trigger: str = "") -> dict:
         if caption_name not in captions:
             problems.append("%s has no caption" % name)
             continue
-        text = read(caption_name).decode("utf-8", errors="replace").strip()
+        blob = read(caption_name)
+        if blob is None:
+            continue
+        text = blob.decode("utf-8", errors="replace").strip()
         if not text:
             problems.append("%s is empty" % caption_name)
             continue
@@ -1635,8 +1709,15 @@ def validate_dataset(path: str, trigger: str = "") -> dict:
                 name = folded[fold(name)]
             if name not in files:
                 problems.append("manifest lists %s but it is not here" % name)
-            elif hashlib.sha256(read(name)).hexdigest() != entry.get("source_sha256"):
-                problems.append("%s is not the image the manifest recorded" % name)
+            else:
+                # Hashed once above for every image; read again only for a name the
+                # image pass did not cover.
+                digest = digests.get(name)
+                if digest is None and name not in images:
+                    blob = read(name)
+                    digest = hashlib.sha256(blob).hexdigest() if blob is not None else None
+                if digest is not None and digest != entry.get("source_sha256"):
+                    problems.append("%s is not the image the manifest recorded" % name)
         if len(recorded) != len(images):
             problems.append("manifest records %d pair(s), found %d image(s)" % (len(recorded), len(images)))
     if not images:
@@ -1819,8 +1900,9 @@ def main_build(argv: list[str], tagger_factory=None) -> int:
         epilog="Other commands: `inspect --images DIR` reports on a source folder; "
                "`validate PATH` checks a finished folder or archive. "
                "Exit codes: 0 clean; 1 refused or failed (output folder, resume settings, "
-               "--zip target, archive that does not verify); 2 a bad argument, or an image "
-               "was left out for a problem (an exact duplicate left out does not count). "
+               "--zip target, a --limit trial that would drop earlier pairs, archive that does not "
+               "verify); 2 a bad argument, an image left out for a problem (an exact duplicate "
+               "left out does not count), or nothing exported. "
                "--dry-run exits as the real run would.")
     ap.add_argument("--version", action="version", version="comfy-forge " + tool_version())
     ap.add_argument("--images", required=True, help="source folder (read-only)")
@@ -1894,6 +1976,12 @@ def main_build(argv: list[str], tagger_factory=None) -> int:
         onnx_path, _ = find_model_files(args.tagger)
         weights_sha = sha256_of(onnx_path) if os.path.isfile(onnx_path) else None
     manifest = build_manifest(args, entries, weights_sha)
+    if not manifest["images_exported"]:
+        # A dataset with no pair is not a result: `inspect` already calls this exit 2,
+        # and a build that "succeeds" with an empty manifest and zip hid it.
+        problems.append("no image was exported (%d seen in %s)%s" % (
+            len(entries), args.images,
+            "; see the statuses in _review.tsv" if entries else ": the folder holds no image"))
 
     def result(code: int, error: str = "", **extra) -> int:
         if args.json:
@@ -1957,7 +2045,7 @@ def main_build(argv: list[str], tagger_factory=None) -> int:
             if not zip_problems:
                 make_writable(args.zip_path)
                 os.replace(part, args.zip_path)
-        except (OSError, zipfile.BadZipFile) as exc:
+        except (OSError, ValueError, zipfile.BadZipFile) as exc:
             zip_problems = ["could not write the archive: %s" % exc]
         if zip_problems:
             remove_quietly(part)

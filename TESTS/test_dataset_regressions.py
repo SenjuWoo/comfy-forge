@@ -13,6 +13,9 @@ The 0.14.0 audit (`audit_0_14`) adds one block per finding, numbered as in the a
 output/source path guards, prune and naming collisions, failed writes, truncated
 images, a missing onnxruntime, trigger.txt collisions, duplicate ranking, `@_@`,
 verbatim resume, read-only sources, JSON on failure, legacy manifests, --zip overwrite.
+The 0.16.0 audit (`audit_0_16`) adds DS1-DS6: --limit over a built dataset, non-UTF-8
+hand edits on resume, pre-1980 timestamps in the zip, a corrupt archive member, an
+empty build, near duplicates across exact groups.
 
 Needs Pillow. Run: python TESTS/test_dataset_regressions.py
 """
@@ -432,6 +435,108 @@ def audit_0_14(tmp):
           "#20 the retag note lists only the predictions that were kept: %s %s" % (note, entry["tags"]))
 
 
+def audit_0_16(tmp):
+    """0.16.0 audit, findings DS1-DS6 (PLAN.md A01, A03, A12, A13, A16, A17)."""
+    src = os.path.join(tmp, "a16src")
+    os.makedirs(src)
+    for i in range(6):
+        picture(os.path.join(src, "p%d.png" % i), (30 + i * 30, 90, 160 - i * 20), size=(96, 96))
+        write(os.path.join(src, "p%d.txt" % i), "1girl, tag%d" % i)
+
+    # DS1: a --limit trial into a built dataset must not delete the pairs past the limit.
+    out = os.path.join(tmp, "a16out")
+    code, _, err = cli("--images", src, "--out", out, "--mode", "convert")
+    check(code == 0, "A01 full build exits 0 (%s)" % err[-200:])
+    code, stdout, err = cli("--images", src, "--out", out, "--mode", "convert", "--force",
+                            "--limit", "2", "--json")
+    doc = last_json(stdout) or {}
+    pngs = [f for f in os.listdir(out) if f.endswith(".png")]
+    check(code == 1 and len(pngs) == 6, "A01 --limit into a full dataset is refused and deletes "
+          "nothing (exit %s, %d pngs left)" % (code, len(pngs)))
+    check(doc.get("ok") is False and "--limit" in (doc.get("error") or {}).get("message", "")
+          and "-trial" in (doc.get("error") or {}).get("example", ""),
+          "A01 the refusal is one JSON document naming --limit, with a trial-folder example")
+    check(len(manifest_of(out)["entries"]) == 6, "A01 the manifest still lists every pair")
+    code, _, err = cli("--images", src, "--out", out, "--mode", "convert", "--force",
+                       "--limit", "2", "--dry-run")
+    check(code == 0, "A01 a --limit dry run writes nothing and is not refused (%s)" % err[-200:])
+    trial = os.path.join(tmp, "a16trial")
+    code, _, err = cli("--images", src, "--out", trial, "--mode", "convert", "--limit", "2")
+    check(code == 0 and len(manifest_of(trial)["entries"]) == 2, "A01 a trial into its own folder works")
+    code, _, err = cli("--images", src, "--out", trial, "--mode", "convert", "--limit", "2", "--force")
+    check(code == 0, "A01 the same --limit again over its own trial is not refused (%s)" % err[-200:])
+
+    # DS2: --resume must not rewrite a hand-edited caption saved in a legacy code page.
+    edited = os.path.join(out, "p0.txt")
+    with open(edited, "wb") as fh:
+        fh.write("1girl, café".encode("cp1252"))
+    before = open(edited, "rb").read()
+    code, _, err = cli("--images", src, "--out", out, "--mode", "convert", "--resume")
+    check(open(edited, "rb").read() == before, "A03 a non-UTF-8 hand edit survives --resume byte for byte")
+    entry = [e for e in manifest_of(out)["entries"] if e["out_image"] == "p0.png"][0]
+    check(code == 2 and entry["status"] == "caption-not-utf8" and "p0.txt" in err,
+          "A03 the run names the file and exits 2 (exit %s, status %s)" % (code, entry["status"]))
+
+    # DS3: a source dated before 1980 still makes a verified archive.
+    old = os.path.join(tmp, "a16old")
+    shutil.copytree(src, old)
+    for name in os.listdir(old):
+        os.utime(os.path.join(old, name), (0, 0))
+    zip_path = os.path.join(tmp, "a16old.zip")
+    code, _, err = cli("--images", old, "--out", os.path.join(tmp, "a16oldout"), "--mode", "convert",
+                       "--zip", zip_path)
+    check(code == 0 and os.path.isfile(zip_path) and not os.path.exists(zip_path + ".part"),
+          "A16 epoch-0 sources archive and verify (exit %s, %s)" % (code, err[-200:]))
+
+    # DS4: validate on an archive with a damaged member reports FAIL, it does not crash.
+    zp = os.path.join(tmp, "a16bad.zip")
+    shutil.copy(zip_path, zp)
+    with zipfile.ZipFile(zp) as zf:
+        info = [i for i in zf.infolist() if i.filename.endswith(".png")][0]
+    blob = bytearray(open(zp, "rb").read())
+    blob[info.header_offset + 30 + len(info.filename.encode()) + 8] ^= 0xFF
+    open(zp, "wb").write(blob)
+    code, stdout, err = cli("validate", zp, "--json")
+    doc = last_json(stdout) or {}
+    check(code == 2 and doc.get("status") == "FAIL" and "Traceback" not in err,
+          "A17 a corrupt member is FAIL exit 2 without a traceback (exit %s, %s)" % (code, err[-200:]))
+    try:
+        os.remove(zp)
+        released = True
+    except OSError:
+        released = False
+    check(released, "A17 validate closed the archive")
+
+    # DS5: a build that exports nothing is not a clean exit.
+    empty = os.path.join(tmp, "a16empty")
+    os.makedirs(empty)
+    code, stdout, _ = cli("--images", empty, "--out", os.path.join(tmp, "a16emptyout"), "--json")
+    check(code == 2 and (last_json(stdout) or {}).get("images_exported") == 0,
+          "A12 an empty source folder exits 2")
+    code, _, _ = cli("--images", src, "--out", os.path.join(tmp, "a16big"), "--mode", "convert",
+                     "--min-side", "5000")
+    check(code == 2, "A12 --min-side above every image exits 2")
+
+    # DS6: near duplicates between two different exact-duplicate groups are reported.
+    near = os.path.join(tmp, "a16near")
+    os.makedirs(near)
+    base = Image.new("RGB", (128, 128))
+    base.putdata([((x * 2) % 256, (y * 2) % 256, (x + y) % 256) for y in range(128) for x in range(128)])
+    base.save(os.path.join(near, "a1.png"))
+    shutil.copy(os.path.join(near, "a1.png"), os.path.join(near, "a2.png"))
+    other = base.copy()
+    other.putpixel((5, 5), (0, 0, 0))
+    other.save(os.path.join(near, "b1.png"))
+    shutil.copy(os.path.join(near, "b1.png"), os.path.join(near, "b2.png"))
+    code, stdout, _ = cli("inspect", "--images", near, "--json")
+    doc = json.loads(stdout) if stdout.strip().startswith("{") else {}
+    pairs = {(p["a"], p["b"]) for p in doc.get("near_duplicates", [])}
+    check(any(a[0] != b[0] for a, b in pairs),
+          "A13 a near pair across two exact groups is reported: %s" % sorted(pairs))
+    check(("a1.png", "a2.png") not in pairs and ("b1.png", "b2.png") not in pairs,
+          "A13 the two copies of one file stay out of the near list")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="dataset regress ") as tmp:
         src = os.path.join(tmp, "src")
@@ -504,6 +609,7 @@ def main():
         check(code == 2 and "img1.txt" in err, "the kept file is reported, so validate's complaint is explained")
 
         audit_0_14(tmp)
+        audit_0_16(tmp)
 
     print("DATASET REGRESSIONS: %s" % ("PASS" if not fail else "%d FAILED" % fail))
     return 1 if fail else 0
