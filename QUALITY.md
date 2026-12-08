@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.15.1
-Commit: 8ccad2c7a292
+Commit: 09df700abc1c
 Date: 2026-12-08
 Assessor: Hermes session (code profile), from the full gate run, live face-video renders (pose/morph/video opened and inspected frame by frame, Anima and photoreal) and the v0.15.0 release verification; not from reading the code alone
 Verdict: usable-with-gaps
