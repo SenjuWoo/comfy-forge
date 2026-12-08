@@ -347,15 +347,19 @@ function Install-ModelFile {
             [IO.File]::WriteAllText($idFile, $identity, (New-Object Text.ASCIIEncoding))
         }
 
-        # A partial an older installer left under `<dest>.part` (a name only it
-        # created) is continued here instead of downloaded again.
+        # A partial an older installer left under `<dest>.part` is continued here
+        # instead of downloaded again. The name is not proof of ownership (browsers
+        # use it for their own downloads), so a partial that cannot be continued -
+        # longer than the file, or a stage already holding bytes - is left alone,
+        # never deleted. One that is continued and then fails its hash is the same
+        # bytes a fresh download would have overwritten.
         if ($AdoptPartial -and (Test-Path -LiteralPath $AdoptPartial -PathType Leaf)) {
             $len = (Get-Item -LiteralPath $AdoptPartial).Length
             if (-not (Test-Path -LiteralPath $data) -and $len -le $ExpectedBytes) {
                 Move-Item -LiteralPath $AdoptPartial -Destination $data -Force
                 Write-Log ('continuing from ' + (Split-Path -Leaf $AdoptPartial) + ' (' + $len + ' bytes)')
             } else {
-                Remove-Item -LiteralPath $AdoptPartial -Force -ErrorAction SilentlyContinue
+                Write-Log ('leaving ' + (Split-Path -Leaf $AdoptPartial) + ' alone (' + $len + ' bytes; not a partial of this file)')
             }
         }
 
@@ -400,7 +404,7 @@ function Install-ModelFile {
                 if ($size -eq $ExpectedBytes -and
                     (Get-FileHash -LiteralPath $data -Algorithm SHA256).Hash -eq $ExpectedSha256) { break }
 
-                if ($attempt -eq 1) {
+                if ($attempt -eq 1 -and ($resumed -or $size -gt $ExpectedBytes)) {
                     # A server that ignored the range appends duplicate bytes, and a
                     # stale partial can belong to another revision; start clean
                     # once instead of publishing a longer or different file.
@@ -409,6 +413,16 @@ function Install-ModelFile {
                     $resumed = $false
                     continue
                 }
+                if ($attempt -eq 1 -and $size -lt $ExpectedBytes) {
+                    # A fresh download that stopped short: continue it once from
+                    # where it stopped rather than fetch the first bytes again.
+                    if ($size -gt 0) { Write-Log ('download stopped at ' + $size + ' bytes; continuing') }
+                    $resumed = $size -gt 0
+                    continue
+                }
+                # A fresh, complete download with the wrong hash is the file the URL
+                # serves: a second full download (gigabytes) would fetch the same
+                # bytes, so it fails here.
                 if ($size -eq $ExpectedBytes) {
                     throw ('download verification failed: SHA-256 differs from the manifest (' + $size + ' bytes)')
                 }

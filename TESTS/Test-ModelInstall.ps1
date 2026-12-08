@@ -96,6 +96,39 @@ Check ($r.State -eq 'failed') 'a checksum mismatch is refused'
 Check ($r.Message -match 'verification failed|SHA-256') 'a checksum mismatch is refused for the right reason'
 Check ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -eq $original) 'a checksum mismatch leaves the previous file intact'
 
+# --- 0.16.0 audit A09: a clean wrong-hash download is fetched once -------
+$calls = @{ n = 0 }
+$wrong = [byte[]](2..33)
+$counting = { param($Url, $Path, $Resumed) $calls.n++; [IO.File]::WriteAllBytes($Path, $wrong) }.GetNewClosure()
+$r = Install $counting
+Check ($r.State -eq 'failed' -and $calls.n -eq 1) "A09 a fresh full-size download with the wrong hash is not downloaded again ($($calls.n) call(s))"
+Get-ChildItem -LiteralPath $tmp -Directory -Filter 'model.safetensors.stage-*' | Remove-Item -Recurse -Force
+# A fresh download that stopped short is continued once, not restarted.
+$seen = New-Object System.Collections.Generic.List[bool]
+$shortThenRest = {
+  param($Url, $Path, $Resumed)
+  $seen.Add([bool]$Resumed)
+  if (-not $Resumed) { [IO.File]::WriteAllBytes($Path, $payload[0..9]); return }
+  $have = (Get-Item -LiteralPath $Path).Length
+  $fs = [IO.File]::Open($Path, 'Append')
+  try { $fs.Write($payload, [int]$have, $payload.Length - [int]$have) } finally { $fs.Dispose() }
+}.GetNewClosure()
+$r = Install $shortThenRest
+Check ($r.State -eq 'installed' -and $seen.Count -eq 2 -and -not $seen[0] -and $seen[1]) "A09 a short fresh download is continued from where it stopped ($($seen -join ','))"
+
+# --- A06: a <dest>.part that cannot be continued is never deleted --------
+$foreignPart = $dest + '.part'
+[IO.File]::WriteAllBytes($foreignPart, [byte[]](1..64))   # longer than the model: not its partial
+$foreignHash = (Get-FileHash -LiteralPath $foreignPart -Algorithm SHA256).Hash
+Remove-Item -LiteralPath $dest -Force
+$r = Install-ModelFile -Destination $dest -Url 'http://example.invalid/m' -ExpectedBytes $payload.Length `
+  -ExpectedSha256 $hash -Downloader (Make-Downloader -Bytes $payload) -AdoptPartial $foreignPart
+Check ($r.State -eq 'installed') 'A06 the model still installs beside a foreign .part'
+Check ((Test-Path -LiteralPath $foreignPart) -and (Get-FileHash -LiteralPath $foreignPart -Algorithm SHA256).Hash -eq $foreignHash) 'A06 a .part that is not a partial of this file is left byte for byte'
+Remove-Item -LiteralPath $foreignPart -Force
+# Later cases expect what the checksum case left at the destination: a differing file.
+[IO.File]::WriteAllBytes($dest, [byte[]](7..18))
+
 # --- logging failure cannot break the transaction ------------------------
 $r = Install (Make-Downloader -Bytes $payload) { throw 'logger exploded' }
 Check ($r.State -eq 'installed') 'a throwing logger does not fail the install'
