@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.15.1 - face video: photoreal portraits verified, odd-size guard
+
+Fixes
+- `facevideo.py` refuses odd pixel dimensions up front with the resize fix named.
+  Live, a 1347x1500 (and a 2419x3225) portrait ran the whole pose graph and only
+  then failed inside SaveVideo: libx264/yuv420p cannot encode odd sizes. The refusal
+  now happens before anything is submitted (exit 2), pinned by
+  `TESTS/test_facevideo.py`.
+
+Verified
+- Photoreal portraits track and render: face crops of three photographs (frontal,
+  ~25 degree head tilt, squinting smile) all show the 0.4B dots on the features in
+  the pose overlays, and the frontal portrait's Wan render holds identity with the
+  template's wink landing mid-cycle (some skin smoothing; the winking side's brow
+  can fade at the bottom of the wink). See `docs/FACE-VIDEO.md`.
+
 ## v0.15.0 - face-video lane (SYSTMS-Pose + Sapiens2, Wan 2.2 VACE)
 
 New lane

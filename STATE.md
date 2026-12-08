@@ -6,11 +6,11 @@ window or manual server start, and a clean hand-off to Asset Forge. It also keep
 that stack installed, merges checkpoints, and prepares LoRA datasets. No training,
 no upload.
 
-**Version** - 0.15.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+**Version** - 0.15.1 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
-**NEXT ACTION** - nothing is owed: v0.15.0's face-video lane (rows U22-U25) is
-released and verified. Candidates, in order of value:
+**NEXT ACTION** - nothing is owed: v0.15.1 (U26) is released and verified on top of
+v0.15.0's face-video lane (U22-U25). Candidates, in order of value:
 1. ComfyUI newer than 0.45 once SwarmUI bundles it: rerun `test_nodepack_compat.py`,
    `integration_live.py` and the 3D and music checks, then update `verified_on` in
    `config/dependencies.lock.json`.
@@ -49,12 +49,13 @@ be installed; pass `--checkpoint`.
 - Music variants other than `aio`, and the `trellis2` 3D variant (weights not installed).
 - The four-way merge graph end to end in CI (needs the donor set and a GPU).
 - ComfyUI newer than the version in the lock.
-- Face video beyond the one tested path: the 1B Sapiens2 checkpoint, photoreal
-  portraits, crowd/strongly tilted full-frame inputs, and the upstream LTX 2.5 /
-  MiniMax H3 workflows (weights not installed, templates not shipped). The 0.4B
-  checkpoint on an Anima face crop and Wan 2.2 VACE FP8 at 512x704 are verified
+- Face video beyond the tested paths: the 1B Sapiens2 checkpoint, crowd or
+  strongly tilted full-frame inputs (face crops tested), and the upstream LTX 2.5 /
+  MiniMax H3 workflows (weights not installed, templates not shipped). Verified:
+  0.4B on an Anima face crop and three photoreal face crops (frontal, tilted,
+  squinting), Wan 2.2 VACE FP8 at 512x704 on Anima and on one photoreal portrait
   (`docs/FACE-VIDEO.md`).
 
 **Last release and its evidence** - recorded in `PLAN.md` (rows U18-U21 for 0.14.x,
-U22-U25 for 0.15.0) and in the
+U22-U25 for 0.15.0, U26 for 0.15.1) and in the
 release itself (`SHA256SUMS`, `RECEIPT.json`, attestation).

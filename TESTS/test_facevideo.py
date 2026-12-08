@@ -155,6 +155,31 @@ def test_installer_and_lock_agree():
               "lock: SYSTMS-Pose provides its 9 nodes")
 
 
+def test_odd_dimensions_refused():
+    # SaveVideo's libx264/yuv420p refuses odd dimensions, discovered live on
+    # 1347x1500 and 2419x3225 crops only after the pose graph had run. The tool
+    # must refuse up front instead.
+    import struct
+    import tempfile
+    for w, h, ok in [(960, 1280, True), (1347, 1500, False), (2419, 3225, False), (646, 524, True)]:
+        head = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", w, h)
+        head = head + b"\x00" * (32 - len(head))
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as fh:
+            fh.write(head)
+            path = fh.name
+        try:
+            got = facevideo.image_size(path)
+            check(got == (w, h), f"image_size reads a PNG header ({w}x{h})", str(got))
+            try:
+                facevideo.check_image(path, "portrait image")
+                check(ok, f"check_image {'accepts' if ok else 'refuses'} {w}x{h}")
+            except facevideo.UsageError as e:
+                check(not ok and "odd dimensions" in str(e),
+                      f"check_image refuses {w}x{h} with the resize fix", str(e))
+        finally:
+            os.unlink(path)
+
+
 def test_live_registration():
     """Returns True when a backend answered, False when unverified."""
     base = None
@@ -188,6 +213,7 @@ def main():
     test_morph_graph_shape()
     test_pose_and_video_graphs()
     test_installer_and_lock_agree()
+    test_odd_dimensions_refused()
     live = test_live_registration()
     if fail:
         print(f"FACEVIDEO: {fail} FAILED")
