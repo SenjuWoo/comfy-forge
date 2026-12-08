@@ -2048,6 +2048,8 @@ function Assert-NumberParams {
     $text = ("$raw").Trim()
     $number = 0.0
     $ok = [double]::TryParse($text, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$number)
+    # TryParse also takes NaN and Infinity; neither is a setting anybody means.
+    if ($ok -and ([double]::IsNaN($number) -or [double]::IsInfinity($number))) { $ok = $false }
     $whole = $kinds[$name] -eq 'int'
     if ($ok -and $whole) { $ok = $number -eq [math]::Truncate($number) -and $number -ge [int]::MinValue -and $number -le [int]::MaxValue }
     if (-not $ok) {

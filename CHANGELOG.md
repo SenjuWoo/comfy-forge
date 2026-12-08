@@ -37,7 +37,8 @@ Fixes that make results true
 The machine contract
 - `image-stack.ps1 generate -Width abc -Json` (and every number option) is a named
   refusal with an example and the JSON line, not a PowerShell binding error. Numbers
-  are read with the invariant culture (`1.5`, never `1,5`).
+  are read with the invariant culture (`1.5`, never `1,5`); `NaN` and `Infinity`
+  are refused.
 - `facevideo.py` usage errors (missing picture, unknown flag, missing `--image`) end
   with the JSON line on `pose`/`morph`/`video`, and every input is checked before the
   backend is started; progress goes to stdout, so stderr is empty on success.

@@ -396,7 +396,8 @@ if ($r.Exit -eq 1 -and $j -and $j.ok -eq $false -and $j.verb -eq 'generate' -and
 
 # 0.16.0 audit A20: a number option given text is a refusal with the JSON line, not
 # a PowerShell binding error that ends the run before -Json can answer.
-foreach ($case in @(@('-Width', 'abc', 'whole number'), @('-Cfg', '1,5', 'a number'), @('-Seed', '1.5', 'whole number'))) {
+foreach ($case in @(@('-Width', 'abc', 'whole number'), @('-Cfg', '1,5', 'a number'), @('-Seed', '1.5', 'whole number'),
+    @('-Cfg', 'NaN', 'a number'), @('-Upscale', 'Infinity', 'a number'))) {
   $r = Invoke-Cli @('generate', '-Prompt', 'x', $case[0], $case[1], '-NoStart', '-Json')
   $j = Get-LastJson $r.Text
   if ($r.Exit -eq 1 -and $j -and $j.ok -eq $false -and $j.error.message -match [regex]::Escape($case[0]) -and
