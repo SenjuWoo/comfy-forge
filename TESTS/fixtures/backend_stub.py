@@ -97,7 +97,25 @@ def object_info(state):
     here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     sys.path.insert(0, os.path.join(here, "TOOLS"))
     import model3d
+    import facevideo
     info = {}
+    # Face video: every class its three graphs use, and each loader's file as visible.
+    for mode in facevideo.MODES:
+        images = {"image": "x.png", "expressions": ["a.png", "b.png", "c.png"]} if mode == "morph" else {"image": "x.png"}
+        graph = facevideo.build_graph(mode, images)
+        for node in graph.values():
+            entry = info.setdefault(node["class_type"], {"input": {"required": {}, "optional": {}}})
+            for key in node["inputs"]:
+                entry["input"]["required"].setdefault(key, ["*", {}])
+            loader = facevideo.LOADERS.get(node["class_type"])
+            if loader:
+                field = loader[0]
+                spec = entry["input"]["required"][field]
+                if not isinstance(spec[0], list):
+                    spec = entry["input"]["required"][field] = [[], {}]
+                name = node["inputs"][field]
+                if name not in spec[0] and name not in state.missing:
+                    spec[0].append(name)
     for variant in model3d.VARIANTS:
         graph = model3d.build_graph(variant, image="x.png", sheet_size=(1024, 1024))
         for node in graph.values():
@@ -158,6 +176,11 @@ class Handler(BaseHTTPRequestHandler):
                 elif node["class_type"] == "SaveGLB":
                     ext = "spz" if graph.get(node["inputs"]["mesh"][0], {}).get("class_type") == "SplatToFile3D" else "glb"
                     outputs[nid] = {"3d": [{"filename": f"{stem}_00001_.{ext}", "subfolder": sub, "type": "output"}]}
+                elif node["class_type"] == "SaveVideo":
+                    outputs[nid] = {"images": [{"filename": f"{stem}_00001_.mp4", "subfolder": sub, "type": "output"}],
+                                    "animated": [True]}
+                elif node["class_type"] == "PreviewAny":
+                    outputs[nid] = {"text": ["stub prompt hint: raise both brows"]}
                 elif node["class_type"] == "PreviewImage":
                     outputs[nid] = {"images": [{"filename": f"preview_{nid}.png", "subfolder": "", "type": "temp"}]}
             return self.reply({pid: {"status": {"status_str": "success", "completed": True}, "outputs": outputs}})

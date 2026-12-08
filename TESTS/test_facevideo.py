@@ -18,6 +18,12 @@ included whenever they are installed); this one checks they actually
 register. A real render is exercised by TOOLS/facevideo.py itself and
 recorded in docs/FACE-VIDEO.md.
 
+CLI part (always runs, no GPU): the tool against TESTS/fixtures/backend_stub.py -
+no backend is exit 3 with the JSON line, a bad command line is exit 2 with the
+JSON line and no backend work, check separates a ready variant from one whose
+file is missing, and pose finds the backend by itself, saves through a .part
+name, returns the prompt hint and keeps stderr empty on success.
+
 Exit codes: 0 PASS, 1 FAIL, 3 UNVERIFIED (offline checks passed, no backend).
 Run: python TESTS/test_facevideo.py
 """
@@ -30,6 +36,8 @@ import urllib.error
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "TOOLS"))
 sys.path.insert(0, os.path.join(ROOT, "TESTS"))
+sys.path.insert(0, os.path.join(ROOT, "TESTS", "fixtures"))
+import backend_stub  # noqa: E402
 import facevideo  # noqa: E402
 
 fail = 0
@@ -180,6 +188,106 @@ def test_odd_dimensions_refused():
             os.unlink(path)
 
 
+def _free_port():
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _tool(args, env, timeout=120):
+    import subprocess
+    run = subprocess.run([sys.executable, os.path.join(ROOT, "TOOLS", "facevideo.py")] + args,
+                         capture_output=True, text=True, encoding="utf-8", errors="replace",
+                         env=env, timeout=timeout, stdin=subprocess.DEVNULL)
+    return run.returncode, run.stdout, run.stderr
+
+
+def _last_json(out):
+    try:
+        return json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {}
+
+
+def test_cli_against_stub():
+    import shutil
+    import subprocess
+    import tempfile
+    import time
+    import urllib.request
+    root = tempfile.mkdtemp(prefix="fv-cli-")
+    port = _free_port()
+    record = os.path.join(root, "record")
+    env = dict(os.environ, COMFY_FORGE_PROBE_PORTS=str(port), COMFY_FORGE_NO_AUTOSTART="1")
+    env.pop("COMFYUI_URL", None)
+    portrait = os.path.join(root, "portrait.png")
+    with open(portrait, "wb") as fh:
+        fh.write(backend_stub.png(64, 80))
+    server = None
+    try:
+        code, out, err = _tool(["pose", "--image", portrait, "--out", os.path.join(root, "o")], env)
+        res = _last_json(out)
+        check(code == 3 and res.get("ok") is False and "UNVERIFIED" in res.get("error", {}).get("message", ""),
+              "no backend and no start: exit 3 with the JSON line", out + err)
+        for args, what in ((["pose", "--image", os.path.join(root, "none.png")], "a missing picture"),
+                           (["pose"], "no --image"),
+                           (["video", "--image", portrait, "--bogus"], "an unknown flag"),
+                           (["morph", "--image", portrait], "morph with no expression")):
+            code, out, err = _tool(args, env)
+            res = _last_json(out)
+            check(code == 2 and res.get("ok") is False and res.get("error", {}).get("example") and "error" in err,
+                  f"{what}: exit 2 with the JSON line, before any backend work", out + err)
+        code, out, err = _tool(["check", "--variant", "video", "--bogus"], env)
+        check(code == 2 and out.strip() == "", "a bad check command line prints no JSON line (only render commands do)",
+              out + err)
+
+        server = subprocess.Popen([sys.executable, os.path.join(ROOT, "TESTS", "fixtures", "backend_stub.py"),
+                                   "--port", str(port), "--record", record],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  env=dict(env, COMFY_FORGE_TEST_MISSING=json.dumps(
+                                      ["wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors"])))
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/system_stats", timeout=1).read()
+                break
+            except OSError:
+                time.sleep(0.1)
+        code, out, err = _tool(["check", "--variant", "all"], env)
+        check(code == 0 and "ok   variant     pose" in out and "video: not ready" in out
+              and "lightx2v_4steps_lora_v1.1_low_noise" in out, "check --variant all separates ready from missing", out + err)
+        code, out, err = _tool(["check", "--variant", "video", "--json"], env)
+        res = _last_json(out)
+        check(code == 1 and res.get("ok") is False and res.get("ready") == [], "check --json: a missing file is exit 1", out)
+
+        dest = os.path.join(root, "clips")
+        code, out, err = _tool(["pose", "--image", portrait, "--out", dest, "--template", "mouth_wave"], env)
+        res = _last_json(out)
+        files = [f["path"] for f in res.get("files", [])]
+        check(code == 0 and res.get("ok") and files and all(os.path.isfile(f) for f in files),
+              "pose finds the backend by itself and saves the videos", out + err)
+        check(res.get("prompt_hint") == "stub prompt hint: raise both brows", "pose returns the template's prompt hint",
+              str(res.get("prompt_hint")))
+        check(err == "", "stderr stays empty on a run that succeeds", err)
+        check(not [n for n in os.listdir(dest) if n.endswith(".part")], "no .part file is left behind", str(os.listdir(dest)))
+        check(os.path.isfile(res.get("sidecar") or "") and res.get("warnings") == [],
+              "a sidecar is written and the closing line lists the warnings", str(res)[:300])
+        rows = [json.loads(line) for line in open(os.path.join(record, "requests.jsonl"), encoding="utf-8")]
+        uploads = [r["body"]["name"] for r in rows if r["route"] == "upload/image"]
+        check(len(uploads) == 1, "the portrait is uploaded once", str(uploads))
+        code, out, err = _tool(["video", "--image", portrait, "--out", dest], env)
+        res = _last_json(out)
+        rows = [json.loads(line) for line in open(os.path.join(record, "requests.jsonl"), encoding="utf-8")]
+        check(code == 1 and "lightx2v_4steps_lora_v1.1_low_noise" in res.get("error", {}).get("message", "")
+              and not [r for r in rows if r["route"] == "prompt" and "WanVaceToVideo" in json.dumps(r["body"])],
+              "a missing video weight fails before the graph is queued", out + err)
+    finally:
+        if server:
+            server.kill()
+            server.wait()
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def test_live_registration():
     """Returns True when a backend answered, False when unverified."""
     base = None
@@ -214,6 +322,7 @@ def main():
     test_pose_and_video_graphs()
     test_installer_and_lock_agree()
     test_odd_dimensions_refused()
+    test_cli_against_stub()
     live = test_live_registration()
     if fail:
         print(f"FACEVIDEO: {fail} FAILED")
