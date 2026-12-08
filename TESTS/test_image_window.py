@@ -137,6 +137,41 @@ def main():
         code, res, out = run("crop", "--image", turned, "--box", "0,700,256,256", "--out", os.path.join(tmp, "turned win"))
         check(code == 0 and res, "#23 crop measures the image after its EXIF rotation", out)
 
+        # 0.16.0 audit A02: crop never writes over an earlier window or its own source.
+        again = os.path.join(tmp, "again")
+        code, _, out = run("crop", "--image", full, "--box", "0,0,128,128", "--out", again)
+        first = open(os.path.join(again, "window.json"), encoding="utf-8").read()
+        code, _, out = run("crop", "--image", full, "--box", "64,64,128,128", "--out", again)
+        check(code == 2 and open(os.path.join(again, "window.json"), encoding="utf-8").read() == first,
+              "A02 a second crop into the same folder is refused and changes nothing", out[-200:])
+        code, _, out = run("crop", "--image", full, "--box", "64,64,128,128", "--out", again, "--force")
+        check(code == 0 and json.load(open(os.path.join(again, "window.json"), encoding="utf-8"))["box"] == [64, 64, 128, 128],
+              "A02 --force replaces the earlier window", out[-200:])
+        own = os.path.join(tmp, "own")
+        os.makedirs(own)
+        src = os.path.join(own, "init.png")
+        Image.new("RGB", (512, 512), (1, 2, 3)).save(src)
+        for extra in ([], ["--force"]):
+            code, _, out = run("crop", "--image", src, "--box", "0,0,128,128", "--out", own, *extra)
+            check(code == 2 and load(src).size == (512, 512) and "--image" in out,
+                  "A02 crop refuses to write over its own --image %s" % " ".join(extra), out[-200:])
+        leftovers = [f for f in os.listdir(again) if ".part-" in f]
+        check(not leftovers, "A02 no temporary file is left behind", str(leftovers))
+
+        # A14: sheet refuses an --image of another size, as paste does.
+        small = os.path.join(tmp, "small.png")
+        Image.new("RGB", (120, 120), (0, 0, 0)).save(small)
+        code, _, out = run("sheet", "--window", os.path.join(moved, "window.json"), "--takes", take,
+                           "--image", small, "--out", os.path.join(tmp, "small-sheet.png"))
+        check(code == 2 and "120 x 120" in out, "A14 sheet --image of another size is refused", out[-200:])
+
+        # A18: a 16k x 16k image (over Pillow's own 179 MP guard) opens.
+        big = os.path.join(tmp, "big.png")
+        Image.new("L", (16400, 16400), 7).save(big)
+        code, res, out = run("crop", "--image", big, "--box", "8000,8000,256,256", "--out", os.path.join(tmp, "bigwin"))
+        check(code == 0 and res and res["width"] == 256 and "Traceback" not in out,
+              "A18 a 16400 x 16400 image crops", out[-300:])
+        os.remove(big)
         # #26: a zero --columns or --tile is a bad argument, not a crash.
         for flag in ("--columns", "--tile"):
             code, _, out = run("sheet", "--window", os.path.join(moved, "window.json"), "--takes", take,

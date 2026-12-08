@@ -6,7 +6,8 @@
     python TOOLS/image_window.py paste --window win1/window.json --take win1/takes/<chosen>.png --out full-fixed.png
 
 `crop` writes the window as `init.png`, its mask as `mask.png` (white is repainted) and
-`window.json`. The mask fades to black over `--feather` pixels along every window edge
+`window.json`. It refuses a folder that already holds an earlier window (`--force`
+replaces it) and never writes over its own `--image` or `--mask`. The mask fades to black over `--feather` pixels along every window edge
 that lies inside the image - not along the image's own border - so a take pasted back
 through the same mask, and overlapping windows, hand over without a visible cut.
 
@@ -18,6 +19,10 @@ by its position in a sorted list (`a-1.png` sorts before `a.png`).
 never overwrites one. A base image with transparency keeps it. Every image is read the
 way it is displayed: an EXIF rotation is applied on open.
 
+Every file is written under a temporary name and renamed when complete, so a failed
+save never leaves a half-written picture. Images up to about 1 gigapixel open (32768
+x 32768); Pillow's own guard stops at 179 MP, below the sizes this tool is for.
+
 Needs Pillow. Exit codes: 0 done, 1 failed, 2 bad arguments.
 """
 import argparse
@@ -25,6 +30,12 @@ import glob
 import json
 import os
 import sys
+import uuid
+
+# Pillow's decompression-bomb guard is 178,956,970 px: a 16384 x 16384 picture, the
+# size this tool exists to repair, would not open. 2**30 px still refuses a forged
+# header that claims a 100k x 100k image.
+MAX_PIXELS = 1 << 30
 
 # Pillow is imported in main(), after the arguments parsed: --help starts faster and
 # still works without it.
@@ -51,6 +62,31 @@ def open_image(path):
     and pasted into the picture as it is seen."""
     with Image.open(path) as im:
         return ImageOps.exif_transpose(im)
+
+
+def same_file(a, b):
+    """True when two paths name one file (case, short names and links included)."""
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def save_atomic(img, dest):
+    """Save under a temporary name beside `dest`, then rename it over `dest`.
+
+    The temporary name keeps the extension, so Pillow picks the same format."""
+    stem, ext = os.path.splitext(dest)
+    part = f"{stem}.part-{uuid.uuid4().hex[:8]}{ext}"
+    try:
+        img.save(part)
+        os.replace(part, dest)
+    except BaseException:
+        try:
+            os.remove(part)
+        except OSError:
+            pass
+        raise
 
 
 def has_alpha(img):
@@ -110,6 +146,16 @@ def cmd_crop(args):
     x, y, w, h = box
     if x + w > full.width or y + h > full.height:
         raise UsageError(f"--box {args.box} reaches past the image ({full.width} x {full.height})")
+    targets = [os.path.join(args.out, n) for n in ("init.png", "mask.png", "window.json")]
+    for t in targets:
+        for name, src in (("--image", args.image), ("--mask", args.mask)):
+            if src and os.path.exists(t) and same_file(t, src):
+                raise UsageError(f"{name} {src} is the {os.path.basename(t)} this crop would write; "
+                                 f"crop into another folder: --out \"{args.out}-win\"")
+    present = [os.path.basename(t) for t in targets if os.path.exists(t)]
+    if present and not args.force:
+        raise UsageError(f"{args.out} already holds a window ({', '.join(present)}); pick a new "
+                         f"--out, or pass --force to replace it")
     os.makedirs(args.out, exist_ok=True)
     init = full.crop((x, y, x + w, y + h))
     if args.mask:
@@ -122,15 +168,18 @@ def cmd_crop(args):
     else:
         mask = Image.new("L", (w, h), 255)
     mask = ImageChops.multiply(mask, edge_ramp((w, h), box, full.size, args.feather))
-    init.save(os.path.join(args.out, "init.png"))
-    mask.save(os.path.join(args.out, "mask.png"))
+    save_atomic(init, os.path.join(args.out, "init.png"))
+    save_atomic(mask, os.path.join(args.out, "mask.png"))
     record = {"image": os.path.abspath(args.image), "image_size": [full.width, full.height], "box": list(box),
               "feather": args.feather, "mask_source": os.path.abspath(args.mask) if args.mask else None,
               "init": os.path.abspath(os.path.join(args.out, "init.png")),
               "mask": os.path.abspath(os.path.join(args.out, "mask.png"))}
-    with open(os.path.join(args.out, "window.json"), "w", encoding="utf-8") as fh:
+    record_path = os.path.join(args.out, "window.json")
+    part = f"{record_path}.part-{uuid.uuid4().hex[:8]}"
+    with open(part, "w", encoding="utf-8") as fh:
         json.dump(record, fh, indent=2)
         fh.write("\n")
+    os.replace(part, record_path)
     print(json.dumps({"window": os.path.abspath(os.path.join(args.out, "window.json")), "init": record["init"],
                       "mask": record["mask"], "width": w, "height": h}))
     return 0
@@ -150,19 +199,23 @@ def load_window(path):
     return rec
 
 
-def composite(base, take_path, rec):
+def composite(base, take_path, rec, origin=(0, 0), mask=None, copy=True):
     """`base` with the take pasted into the window through the window's mask.
 
     The take is brought to the base's mode, so an RGBA base stays RGBA: outside the
     window its transparency is untouched, inside it the mask blends alpha as well.
+    `origin` is where `base` sits in the full image (a sheet passes the crop around
+    the window, so a 16k image is not copied once per take); `copy=False` pastes
+    into `base` itself.
     """
     x, y, w, h = rec["box"]
     take = open_image(take_path).convert(base.mode)
     if take.size != (w, h):
         take = take.resize((w, h), Image.LANCZOS)
-    mask = open_image(rec["mask"]).convert("L")
-    out = base.copy()
-    out.paste(take, (x, y), mask)
+    if mask is None:
+        mask = open_image(rec["mask"]).convert("L")
+    out = base.copy() if copy else base
+    out.paste(take, (x - origin[0], y - origin[1]), mask)
     return out
 
 
@@ -178,10 +231,10 @@ def cmd_paste(args):
                          f"{rec['image_size'][0]} x {rec['image_size'][1]} image")
     dest = free_path(args.out)
     os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
-    out = composite(base, args.take, rec)
+    out = composite(base, args.take, rec, copy=False)
     if out.mode == "RGBA" and os.path.splitext(dest)[1].lower() in (".jpg", ".jpeg"):
         out = out.convert("RGB")          # JPEG has no alpha channel
-    out.save(dest)
+    save_atomic(out, dest)
     print(json.dumps({"file": os.path.abspath(dest), "take": os.path.abspath(args.take), "box": rec["box"]}))
     return 0
 
@@ -203,13 +256,21 @@ def cmd_sheet(args):
                 takes.append(hit)
     if not takes:
         raise UsageError("--takes names no file that exists")
-    base = open_image(args.image or rec["image"]).convert("RGB")
+    base_path = args.image or rec["image"]
+    base = open_image(base_path).convert("RGB")
+    if list(base.size) != rec["image_size"]:
+        # The same rule as paste: a take shown in another-sized image lands off its window.
+        raise UsageError(f"{base_path} is {base.width} x {base.height}; the window was cut from a "
+                         f"{rec['image_size'][0]} x {rec['image_size'][1]} image")
     x, y, w, h = rec["box"]
     m = args.margin
     region = (max(0, x - m), max(0, y - m), min(base.width, x + w + m), min(base.height, y + h + m))
+    around = base.crop(region)
+    del base
+    mask = open_image(rec["mask"]).convert("L")
     tiles = []
     for t in takes:
-        tile = composite(base, t, rec).crop(region)
+        tile = composite(around, t, rec, origin=region[:2], mask=mask)
         tile.thumbnail((args.tile, args.tile))
         tiles.append((os.path.basename(t), tile))
     label = 22
@@ -225,7 +286,7 @@ def cmd_sheet(args):
         draw.text((cx + 6, cy + tile.height + 5), name, fill=(235, 235, 235))
     dest = free_path(args.out)
     os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
-    sheet.save(dest)
+    save_atomic(sheet, dest)
     print(json.dumps({"file": os.path.abspath(dest), "takes": [os.path.abspath(t) for t in takes]}))
     return 0
 
@@ -239,6 +300,7 @@ def make_parser():
     c.add_argument("--out", required=True, help="folder for init.png, mask.png, window.json")
     c.add_argument("--mask", default="", help="full-size mask of what may change (white); default: the whole window")
     c.add_argument("--feather", type=int, default=48, help="fade at window edges inside the image, in px (default 48)")
+    c.add_argument("--force", action="store_true", help="replace an earlier window in --out (never --image or --mask)")
     s = sub.add_parser("sheet", help="contact sheet of takes pasted into their surroundings, named")
     s.add_argument("--window", required=True)
     s.add_argument("--takes", nargs="+", required=True)
@@ -263,11 +325,16 @@ def main(argv=None):
     except ImportError:
         print("error  Pillow is not installed: python -m pip install pillow", file=sys.stderr)
         return 1
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     try:
         return {"crop": cmd_crop, "sheet": cmd_sheet, "paste": cmd_paste}[args.command](args)
     except UsageError as e:
         print(f"error  {e}", file=sys.stderr)
         return 2
+    except Image.DecompressionBombError as e:
+        print(f"error  image too large to open safely ({e}); the limit is {MAX_PIXELS:,} pixels",
+              file=sys.stderr)
+        return 1
     except (OSError, ValueError, KeyError) as e:
         print(f"error  {e}", file=sys.stderr)
         return 1
