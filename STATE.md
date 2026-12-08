@@ -9,17 +9,12 @@ no upload.
 **Version** - 0.15.1 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
-**NEXT ACTION** - nothing is owed: v0.15.1 (U26) is released and verified on top of
-v0.15.0's face-video lane (U22-U25). Candidates, in order of value:
-1. ComfyUI newer than 0.45 once SwarmUI bundles it: rerun `test_nodepack_compat.py`,
-   `integration_live.py` and the 3D and music checks, then update `verified_on` in
-   `config/dependencies.lock.json`.
-2. `image-stack.ps1 install` on a clean machine, standalone ComfyUI included.
-3. A typed flag given a value of the wrong type (`generate -Width abc`) is still
-   reported by PowerShell itself, with no example and no JSON line.
-4. `route` takes about 2.5 s because it also reports whether each lane is ready (the
-   full capability probe); a keyword-only answer would start in well under a second.
-5. The five music variants and `trellis2` whose weights are not installed here.
+**NEXT ACTION** - 0.16.0 audit in progress (`PLAN.md` rows A01-A32, ranked). Work the
+rows top-down in groups: dataset/image_window/merge (A01-A03, A07, A12-A14, A16-A19,
+A27), installers (A04-A06, A08-A11, A21-A22, A24, A29), face-video onto the shared
+helpers (A15, A23, A25), image-stack (A20, A26), CI (A28); gate after each group.
+Still open after 0.16.0: ComfyUI newer than 0.45 once SwarmUI bundles it; `install`
+on a clean machine; the five music variants and `trellis2` not installed here.
 
 **How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (rows with their
 verify command and evidence), `DECISIONS.md` (why), `docs/MAINTAINERS.md` (owners,
