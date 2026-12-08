@@ -233,6 +233,25 @@ try {
   $code = $LASTEXITCODE
   $ErrorActionPreference = 'Stop'
   if ($code -eq 2) { Pass 'a launcher passes the tool''s own exit code on (2 = bad arguments)' } else { Fail "music.ps1 bad argument exit=$code, expected 2" }
+  # 0.16.0 audit A21: a name that is not a working interpreter (the Microsoft Store
+  # alias stub prints a message and exits 9009) is skipped for the next candidate.
+  $stubDir = Join-Path ([IO.Path]::GetTempPath()) ('cf-stub-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+  New-Item -ItemType Directory -Path $stubDir | Out-Null
+  $stub = Join-Path $stubDir 'python.cmd'
+  [IO.File]::WriteAllText($stub, "@echo Python was not found; run without arguments to install from the Microsoft Store`r`n@exit /b 9009`r`n")
+  $savedPy = $env:COMFY_FORGE_PYTHON
+  try {
+    $env:COMFY_FORGE_PYTHON = $stub
+    $ErrorActionPreference = 'Continue'
+    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'TOOLS\music.ps1') --help 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($code -eq 0 -and $out -match 'usage: music\.py' -and $out -notmatch 'Microsoft Store') { Pass 'A21 a Store-stub interpreter is skipped for a working one' }
+    else { Fail "A21 Store stub: exit=$code $($out.Trim())" }
+  } finally {
+    $env:COMFY_FORGE_PYTHON = $savedPy
+    Remove-Item -LiteralPath $stubDir -Recurse -Force -ErrorAction SilentlyContinue
+  }
 } finally { Remove-Item -LiteralPath $launchTmp -Force -ErrorAction SilentlyContinue }
 
 # --- 2. call graph: no call to a missing helper ------------------------------

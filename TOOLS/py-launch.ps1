@@ -1,5 +1,5 @@
-# One launcher body for the Python tools (music.ps1, model3d.ps1, dataset.ps1).
-# Dot-sourced; those three keep no param block on purpose, because a PowerShell
+# One launcher body for the Python tools (music.ps1, model3d.ps1, dataset.ps1,
+# facevideo.ps1). Dot-sourced; those keep no param block on purpose, because a PowerShell
 # script with parameters binds --out, --mode, --seed and --format to them and
 # swallows the Python tool's own flags.
 #
@@ -40,7 +40,18 @@ function Invoke-ForgePython([string]$Script, [object[]]$Forward) {
   foreach ($name in @($env:COMFY_FORGE_PYTHON, 'python', 'python3', 'py')) {
     if (-not $name) { continue }
     $found = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($found) { $python = $found.Source; break }
+    if (-not $found) { continue }
+    # A name on PATH is not an interpreter: the Microsoft Store alias stub in
+    # WindowsApps answers to `python` and prints a Store message instead. One
+    # cheap run proves the candidate starts and is new enough.
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+      & $found.Source -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>$null | Out-Null
+      $works = ($LASTEXITCODE -eq 0)
+    } catch { $works = $false }
+    finally { $ErrorActionPreference = $prevPref }
+    if ($works) { $python = $found.Source; break }
   }
   if (-not $python) {
     Write-Host 'error  Python 3.10 or newer was not found. Install it, or set COMFY_FORGE_PYTHON to python.exe.' -ForegroundColor Red
@@ -63,5 +74,7 @@ function Invoke-ForgePython([string]$Script, [object[]]$Forward) {
   # verdict, so the native call runs under Continue (this function's scope only).
   $ErrorActionPreference = 'Continue'
   & $python $Script @forward
+  # $LASTEXITCODE is $null when the interpreter never started; `exit $null` is 0.
+  if ($null -eq $LASTEXITCODE) { exit 1 }
   exit $LASTEXITCODE
 }
