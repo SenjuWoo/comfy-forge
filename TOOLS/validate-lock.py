@@ -34,7 +34,11 @@ def github_slug(url):
 def run_gh(args):
     """(returncode, combined output). Self-test replaces this."""
     try:
-        out = subprocess.run(["gh"] + args, capture_output=True, text=True, timeout=45)
+        # gh prints UTF-8 (commit messages, author names). text=True alone decodes with
+        # the locale code page, and cp1252 has no character for bytes such as 0x81:
+        # the reader thread died and stdout came back None (a traceback, not a verdict).
+        out = subprocess.run(["gh"] + args, capture_output=True, text=True, encoding="utf-8",
+                             errors="replace", timeout=45)
     except (FileNotFoundError, subprocess.TimeoutExpired) as e:
         return 127, str(e)
     return out.returncode, out.stdout + out.stderr
