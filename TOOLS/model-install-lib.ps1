@@ -20,8 +20,9 @@
 #   * a verified staged file is published without another network request.
 #
 # Dot-sourced by TOOLS/Ensure-AnimaSwarmUI.ps1, TOOLS/Install-3DModels.ps1,
-# TOOLS/Install-MusicModels.ps1 and TESTS/Test-ModelInstall.ps1, so the tests
-# exercise this code rather than a copy of it.
+# TOOLS/Install-MusicModels.ps1, TOOLS/Install-FaceVideoModels.ps1,
+# TOOLS/Install-Tagger.ps1 and TESTS/Test-ModelInstall.ps1, so the tests exercise
+# this code rather than a copy of it.
 
 function Get-ModelPartialIdentity {
     param([string]$Sha256, [long]$Bytes)

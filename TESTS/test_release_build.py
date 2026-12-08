@@ -84,6 +84,26 @@ def main():
             error = {}
         check("a bad ref exits 1 with one JSON error and an example",
               bad_ref.returncode == 1 and error.get("ok") is False and error.get("error", {}).get("example"), bad_ref.stdout[:200])
+        # 0.16.0 audit A24: a second build that fails half-way leaves no .second behind.
+        flaky_out = os.path.join(out, "flaky")
+        original = build_release.archive
+
+        def flaky(commit, version, target):
+            if target.endswith(".second"):
+                with open(target, "wb") as fh:
+                    fh.write(b"half an archive")
+                raise OSError("simulated disk full")
+            return original(commit, version, target)
+
+        build_release.archive = flaky
+        try:
+            build_release.build("HEAD", flaky_out)
+        except OSError:
+            pass
+        finally:
+            build_release.archive = original
+        left = [n for n in os.listdir(flaky_out) if n.endswith(".second")] if os.path.isdir(flaky_out) else []
+        check("a failed reproducibility build leaves no .second archive", not left, str(left))
     finally:
         shutil.rmtree(out, ignore_errors=True)
     print("RELEASE BUILD: " + ("FAIL" if failures else "PASS"))

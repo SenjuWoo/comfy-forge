@@ -670,8 +670,19 @@ def repair_glb_vectors(path):
                 store(tangents, t_start)
                 fixed["tangents"] += changed
     if fixed["normals"] or fixed["tangents"]:
-        with open(path, "wb") as fh:
-            fh.write(blob)
+        # Written beside the model and renamed over it: a failed write (disk full)
+        # must not leave a truncated .glb where a working one was.
+        part = "%s.part-%d" % (path, os.getpid())
+        try:
+            with open(part, "wb") as fh:
+                fh.write(blob)
+            os.replace(part, path)
+        except BaseException:
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            raise
     return fixed
 
 

@@ -89,8 +89,13 @@ def build(ref, out):
     name = f"{NAME}-{version}.zip"
     target = os.path.join(out, name)
     first = archive(commit, version, target)
-    second = archive(commit, version, target + ".second")
-    os.remove(target + ".second")
+    try:
+        second = archive(commit, version, target + ".second")
+    finally:
+        # The second build only proves reproducibility; it never stays in out/,
+        # whatever stopped the comparison.
+        if os.path.exists(target + ".second"):
+            os.remove(target + ".second")
     if first != second:
         raise BuildError(f"two builds of {name} differ ({sha256(first)} vs {sha256(second)})")
 
