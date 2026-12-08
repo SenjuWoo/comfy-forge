@@ -8,14 +8,14 @@
 [![Backend](https://img.shields.io/badge/backend-SwarmUI%20%7C%20ComfyUI-f472b6)](https://github.com/mcmonkeyprojects/SwarmUI)
 [![License: MIT](https://img.shields.io/badge/license-MIT-5eead4)](LICENSE)
 
-**[Install](#install)** · **[Tour](#a-short-tour)** · **[Commands](#commands)** · **[3D](#3d-image-or-text-to-a-model)** · **[Music](#music-ace-step-15)** · **[Merging](#merging-checkpoints)** · **[How it works](#how-it-works)** · **[Changelog](CHANGELOG.md)**
+**[Install](#install)** · **[Tour](#a-short-tour)** · **[Commands](#commands)** · **[3D](#3d-image-or-text-to-a-model)** · **[Music](#music-ace-step-15)** · **[Face video](#face-video-portrait-pose-video-and-clips)** · **[Merging](#merging-checkpoints)** · **[How it works](#how-it-works)** · **[Changelog](CHANGELOG.md)**
 
 </div>
 
 comfy-forge drives a local SwarmUI (and the ComfyUI inside it) from the command line.
 It installs the Anima model stack and its node packs, renders from 42 presets, turns a
 picture or a sentence into a textured 3D model and then a game-ready mesh, writes songs
-with ACE-Step 1.5, prepares tagged image folders for LoRA training, and merges up to four
+with ACE-Step 1.5, animates a portrait's face into pose video and short rendered clips, prepares tagged image folders for LoRA training, and merges up to four
 checkpoints into one real file. It is built for people and for agents that can only write
 text and code: no window has to be opened, the backend starts itself, and every job ends
 with one JSON line and a sidecar beside each file.
@@ -26,6 +26,7 @@ with one JSON line and a sidecar beside each file.
 - **Image options in one verb.** Image to image, inpaint, LoRA, transparent background, tileable texture (UNet models), upscale, and any other SwarmUI parameter through `-Set key=value`.
 - **3D from a picture or a sentence.** Shipped Pixal3D, TRELLIS.2 and Idol templates run without the node editor. `--game-ready` hands the 700,000-triangle sculpt to [AssetForge](https://github.com/SenjuWoo/AssetForge), which writes a mesh at or under 20,000 triangles.
 - **Songs that can be replayed.** ACE-Step 1.5 through ComfyUI's own nodes. Every take has a sidecar, `--from` renders it again sample for sample, and a take that goes silent before the end is flagged.
+- **A portrait that moves.** Sapiens2 finds 308 landmarks on a face; SYSTMS-Pose turns them into a wink, a morph between expressions or a brow wave (pose video), and Wan 2.2 VACE renders the portrait performing it. The overlay preview shows the dots before you spend a video render.
 - **Training data you can trust.** A folder of booru-tagged images becomes an Anima-style dataset and a verified upload archive. Existing tags are kept, duplicates and post-bookkeeping tags are dropped with a named reason, and the source folder is never written to.
 - **Merges that refuse to make black images.** Task arithmetic over up to four checkpoints, with a lineage gate that catches the 40-block/28-block Anima mix-up before it wastes a render.
 - **Facts for a program.** `capabilities` prints one JSON object: every lane, whether it is ready, the command that runs it and the command that fixes what is missing.
@@ -63,7 +64,7 @@ Where render time goes, and what speeds it up (including GPU-Forge), is in [docs
 | Windows PowerShell | 5.1 (built in); PowerShell 7 runs in CI |
 | SwarmUI | [mcmonkeyprojects/SwarmUI](https://github.com/mcmonkeyprojects/SwarmUI), opened once with `launch-windows.bat` |
 | GPU | ~10 GB free VRAM for 1024×1024; less works, slower |
-| Disk | ~7.3 GB for the Anima stack; 3D and music weights are separate, opt-in downloads |
+| Disk | ~7.3 GB for the Anima stack; 3D, music and face-video weights are separate, opt-in downloads |
 | Python 3 on PATH | for the 3D, music and dataset tools (CI uses 3.13; the dataset tool needs Pillow) |
 | Node.js 18+ | only for the MCP server |
 
@@ -86,13 +87,13 @@ powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 stop             
 
 | Verb | What it does |
 |---|---|
-| `status` | Frontend, models, server, ComfyUI port, node packs, music and 3D lanes, each with a fix line |
+| `status` | Frontend, models, server, ComfyUI port, node packs, music, 3D and face-video lanes, each with a fix line |
 | `capabilities` | The same as one JSON object, for a program to read |
 | `doctor` | That JSON as a health check: `health.ok`, and every problem by cause (toolchain, discovery, payload) with the command that fixes it. Always exits 0 |
 | `route -Prompt "<request>"` | Which lane and command fit a request, with its guide, as JSON |
 | `verify` | Every local check with one verdict; `-Quick`, `-Only <pattern>`, `-Json` (ends with a `failures` list) |
 | `start` / `stop` | Start SwarmUI headless and wait until its ComfyUI backend can render / stop the backend `start` launched (never one you started, never one mid-render without `-Force`) |
-| `install` | Models, both node packs (HaDeS + RES4LYF) and the Python merge modules: whatever is missing |
+| `install` | Models, the pinned node packs (HaDeS, RES4LYF, Sapiens2, SYSTMS-Pose) and the Python merge modules: whatever is missing |
 | `presets` | List the presets; `-Name "<preset>"` prints one preset's settings |
 | `generate` | Render through SwarmUI's API into `out\`: text to image, image to image, inpaint, LoRA, transparent background, tileable, upscale. [docs/IMAGES.md](docs/IMAGES.md) |
 | `merge` | Write a merged `.safetensors` and refresh SwarmUI's model list. [docs/MERGE.md](docs/MERGE.md) |
@@ -109,11 +110,12 @@ The other lanes are Python tools with `variants`, `check`, `build` and `generate
 | `TOOLS/model3d.py` | image, turnaround sheet or text to a `.glb`; `--game-ready` for a game mesh | [docs/3D-MODELS.md](docs/3D-MODELS.md) |
 | `TOOLS/game-ready.ps1 -Input model.glb` | a `.glb` you already have to a mesh under the triangle budget (AssetForge does the work) | [docs/GAME-READY.md](docs/GAME-READY.md) |
 | `TOOLS/music.py` | a song or instrumental from a style caption and optional lyrics | [docs/MUSIC.md](docs/MUSIC.md) |
+| `TOOLS/facevideo.py` | a portrait's face as pose video, a keypose morph, or a Wan 2.2 VACE clip | [docs/FACE-VIDEO.md](docs/FACE-VIDEO.md) |
 | `TOOLS/anima_dataset.py` | `inspect`, build, `validate` a LoRA training dataset | [docs/DATASET.md](docs/DATASET.md) |
 | `TOOLS/image_window.py` | repair or extend a large image window by window: `crop` (feathered mask), `sheet` (takes shown in place), `paste` | [docs/IMAGES.md](docs/IMAGES.md) |
-| `TOOLS/Install-3DModels.ps1`, `TOOLS/Install-MusicModels.ps1` | opt-in weight downloads; `-WhatIf` lists the exact files first | [docs/UPDATING.md](docs/UPDATING.md) |
+| `TOOLS/Install-3DModels.ps1`, `TOOLS/Install-MusicModels.ps1`, `TOOLS/Install-FaceVideoModels.ps1` | opt-in weight downloads; `-WhatIf` lists the exact files first | [docs/UPDATING.md](docs/UPDATING.md) |
 
-From PowerShell, `TOOLS\model3d.ps1`, `TOOLS\music.ps1` and `TOOLS\dataset.ps1` pass their arguments through untouched. Do not send those arguments through `image-stack.ps1`: PowerShell would bind `--out` and friends to its own parameters.
+From PowerShell, `TOOLS\model3d.ps1`, `TOOLS\music.ps1`, `TOOLS\facevideo.ps1` and `TOOLS\dataset.ps1` pass their arguments through untouched. Do not send those arguments through `image-stack.ps1`: PowerShell would bind `--out` and friends to its own parameters.
 
 ## For agents
 
@@ -121,11 +123,11 @@ From PowerShell, `TOOLS\model3d.ps1`, `TOOLS\music.ps1` and `TOOLS\dataset.ps1` 
 powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 capabilities
 ```
 
-prints one JSON object: every lane (image, 3D, music, dataset, merge, MCP), whether it is
+prints one JSON object: every lane (image, 3D, music, face video, dataset, merge, MCP), whether it is
 ready on this machine, the command that runs it and the command that fixes what is
 missing. Every generating command ends with one JSON line and writes a `.json` sidecar
-beside each file. Exit codes: `image-stack.ps1` 0 done, 1 refused or failed; `model3d.py`
-and `music.py` 0 done, 1 failed, 2 bad arguments, 3 no backend. The runbook is
+beside each file. Exit codes: `image-stack.ps1` 0 done, 1 refused or failed; `model3d.py`,
+`music.py` and `facevideo.py` 0 done, 1 failed, 2 bad arguments, 3 no backend. The runbook is
 [AGENTS.md](AGENTS.md).
 
 ## 3D: image or text to a model
@@ -172,6 +174,20 @@ python TOOLS/music.py generate --from out\music\comfy-forge_00002.flac.json --du
 ```
 
 Graph, templates and installer are tested against each other without a GPU, and `python TESTS/integration_music.py` renders and decodes a real song (with `aio` on an RTX 4080 SUPER: 30 s of audio in about 9.5 s). Cover, repaint and extend are not part of ComfyUI's native support and are not offered. Prompts and limits: [docs/MUSIC.md](docs/MUSIC.md).
+
+## Face video: portrait pose video and clips
+
+A portrait in, a face that moves out. Sapiens2 finds 308 landmarks on the face; the SYSTMS-Pose nodes drive them with a FaceFX template (a brow wave with synced winks, a chew, a wink) or retarget expression references onto the portrait and interpolate. `pose` and `morph` write the pose video itself (dots, and an overlay on the portrait); `video` feeds the same dots to Wan 2.2 VACE FP8 and renders the portrait performing them at 512x704.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File TOOLS\Install-FaceVideoModels.ps1 -WhatIf     # exact file list and sizes first
+powershell -ExecutionPolicy Bypass -File TOOLS\Install-FaceVideoModels.ps1 -Set pose   # one 1.6 GB checkpoint
+python TOOLS/facevideo.py check                                                        # finds SwarmUI's or ComfyUI's port itself
+python TOOLS/facevideo.py pose --image portrait.png --template eyebrow_wave_wink        # dots + overlay + prompt_hint
+python TOOLS/facevideo.py video --image portrait.png --hint "<the prompt_hint from pose>" # the portrait, moving
+```
+
+Verified on an RTX 4080 SUPER (ComfyUI 0.45.0): the 0.4B pose checkpoint tracks an Anima portrait cleanly (iris, lid, brow, nose and lip dots on the features, mean confidence 0.891), and the Wan render (512x704, 81 frames) took about 95 s at 13.9 GB peak VRAM with the portrait's identity held. The 1B checkpoint, the LTX/MiniMax lanes and photoreal portraits are not verified yet. Details and limits: [docs/FACE-VIDEO.md](docs/FACE-VIDEO.md).
 
 ## Preparing a training dataset
 

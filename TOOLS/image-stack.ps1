@@ -751,6 +751,7 @@ function Show-Status {
   Show-Requirements
   Show-Music
   Show-3D
+  Show-FaceVideo
   $gpu = Get-GpuForgeState
   if ($gpu.available) {
     Ok ("gpu      {0}: core {1:+0;-0;0} MHz, memory {2:+0;-0;0} (NVML), power limit {3} W  (GPU-Forge: gpuforge preset list)" -f $gpu.card, [int]$gpu.core_offset_mhz, [int]$gpu.mem_offset_nvml, $gpu.power_limit_w)
@@ -799,6 +800,15 @@ function Show-3D {
   if (-not $state) { return }
   if ($state.Ready.Count) { Ok ("3d       image to 3D ready: {0}  (TOOLS\model3d.ps1)" -f ($state.Ready -join ', ')) }
   else { Note '3d       image-to-3D weights not installed (TOOLS\Install-3DModels.ps1 -WhatIf shows the list)' }
+}
+
+function Show-FaceVideo {
+  $state = Get-VariantReadiness 'facevideo.py'
+  if (-not $state) { return }
+  $packs = (Test-NodePack 'ComfyUI-Sapiens2') -and (Test-NodePack 'ComfyUI-SYSTMS-Pose')
+  if ($state.Ready.Count -and $packs) { Ok ("facevideo  portrait face video ready: {0}  (TOOLS\facevideo.ps1)" -f ($state.Ready -join ', ')) }
+  elseif (-not $packs) { Note 'facevideo  SYSTMS-Pose node packs not installed (image-stack.ps1 install installs the pins)' }
+  else { Note 'facevideo  pose weights not installed (TOOLS\Install-FaceVideoModels.ps1 -WhatIf shows the list)' }
 }
 
 function Get-GpuForgeState {
@@ -869,9 +879,12 @@ function Get-CapabilitiesReport {
   try { $presets = Read-JsonFile (Join-Path $Root 'presets\presets.json') } catch { }
   $music = Get-VariantReadiness 'music.py'
   $model3d = Get-VariantReadiness 'model3d.py'
+  $facevideo = Get-VariantReadiness 'facevideo.py'
   # Typed, so one ready variant is still a list in the JSON and not a bare string.
   [string[]]$musicReady = @(); if ($music) { $musicReady = @($music.Ready) }
   [string[]]$model3dReady = @(); if ($model3d) { $model3dReady = @($model3d.Ready) }
+  [string[]]$facevideoReady = @(); if ($facevideo) { $facevideoReady = @($facevideo.Ready) }
+  $facePacks = (Test-NodePack 'ComfyUI-Sapiens2') -and (Test-NodePack 'ComfyUI-SYSTMS-Pose')
   [string[]]$checkpoints = @($checkpoints)
   $forge = Resolve-AssetForgeRoot $Root
   $node = (Test-CommandExists 'node') -and (Test-CommandExists 'npx')
@@ -928,6 +941,17 @@ function Get-CapabilitiesReport {
         variants_missing = $(if ($music) { $music.Missing } else { $null })
         fix              = $(if ($music -and $music.Ready.Count) { $null } else { (& $tool 'Install-MusicModels.ps1') + ' -WhatIf   (lists the downloads; then -Set aio)' })
       }
+      facevideo = [ordered]@{
+        ready            = [bool]($facevideo -and $facevideo.Ready.Count -and $facePacks)
+        command          = (& $pyTool 'facevideo.py') + ' pose --image <portrait.png> --out <folder>'
+        video            = (& $pyTool 'facevideo.py') + ' video --image <portrait.png> --out <folder>'
+        morph            = (& $pyTool 'facevideo.py') + ' morph --image <portrait.png> --expression <face.png> --out <folder>'
+        does             = @('facial pose video from a portrait (Sapiens2 dots driven by a FaceFX template)', 'keypose morph retargeted between expression references', 'portrait to video with Wan 2.2 VACE FP8')
+        variants_ready   = $facevideoReady
+        variants_missing = $(if ($facevideo) { $facevideo.Missing } else { $null })
+        packs            = [ordered]@{ sapiens2 = [bool](Test-NodePack 'ComfyUI-Sapiens2'); systms_pose = [bool](Test-NodePack 'ComfyUI-SYSTMS-Pose') }
+        fix              = $(if ($facevideo -and $facevideo.Ready.Count -and $facePacks) { $null } elseif (-not $facePacks) { "$cli install   (installs the pinned ComfyUI-Sapiens2 and ComfyUI-SYSTMS-Pose packs), then " + (& $tool 'Install-FaceVideoModels.ps1') + ' -WhatIf' } else { (& $tool 'Install-FaceVideoModels.ps1') + ' -WhatIf   (lists the downloads; then -Set pose or video)' })
+      }
       dataset = [ordered]@{
         ready   = $true
         command = (& $pyTool 'anima_dataset.py') + ' inspect --images <folder> --json'
@@ -948,7 +972,7 @@ function Get-CapabilitiesReport {
     }
     gpu         = (Get-GpuForgeState)
     not_covered = @('training', 'uploads', 'sound effects and voice (Asset Forge: audio-sfx, audio-voice)', 'rigging and animation',
-      'video generation')
+      'general text-to-video (the facevideo lane covers portrait pose-directed video)')
   }
   # Where each lane's guide is, what a request for it sounds like (`route` matches
   # these words) and the mistake to avoid. One table, read by `route` and by agents.
@@ -959,6 +983,8 @@ function Get-CapabilitiesReport {
       'the raw .glb is a 700,000-triangle sculpt: add --game-ready, do not retune the template to shrink it')
     music   = @('docs/MUSIC.md', 'music song track instrumental lyrics vocals soundtrack theme bgm melody ace-step',
       'sound effects and voice are Asset Forge (audio-sfx, audio-voice), not this lane')
+    facevideo = @('docs/FACE-VIDEO.md', 'face video portrait animate wink expression pose dots sapiens wan vace facefx lip-sync talking head clip',
+      'a run starts from a portrait: feed one frontal face (crop it first), not a crowd shot; pose runs need no video weights')
     dataset = @('docs/DATASET.md', 'dataset lora training captions tags tagger archive booru folder',
       'run inspect first; comfy-forge prepares the archive and does not train or upload')
     merge   = @('docs/MERGE.md', 'merge checkpoint blend donors weights task-arithmetic',
@@ -1008,9 +1034,9 @@ function Get-Health($Report, [string]$Python) {
     }
   }
 
-  $checked.payload = @('VERSION', 'presets', 'dependency lock', '3D templates', 'music templates', 'tools')
+  $checked.payload = @('VERSION', 'presets', 'dependency lock', '3D templates', 'music templates', 'face video templates', 'tools')
   $need = @('VERSION', 'presets\presets.json', 'presets\anima-manifest.json', 'config\dependencies.lock.json', 'presets\3d\generation.json',
-    'TOOLS\music.py', 'TOOLS\model3d.py', 'TOOLS\anima_dataset.py', 'TOOLS\merge_anima.py', 'TOOLS\Ensure-AnimaSwarmUI.ps1', 'TOOLS\game-ready.ps1')
+    'TOOLS\music.py', 'TOOLS\model3d.py', 'TOOLS\facevideo.py', 'TOOLS\anima_dataset.py', 'TOOLS\merge_anima.py', 'TOOLS\Ensure-AnimaSwarmUI.ps1', 'TOOLS\game-ready.ps1')
   foreach ($rel in $need) {
     if (-not (Test-Path -LiteralPath (Join-Path $Root $rel) -PathType Leaf)) {
       $problems += & $add 'payload' $rel "$rel is missing from this comfy-forge" 'restore the checkout: git -C "<comfy-forge>" checkout -- . (or install the release archive again)'
@@ -1023,7 +1049,7 @@ function Get-Health($Report, [string]$Python) {
       catch { $problems += & $add 'payload' $rel "$rel is not valid JSON" "git -C `"<comfy-forge>`" checkout -- $($rel -replace '\\', '/')" }
     }
   }
-  foreach ($dir in @('presets\3d', 'presets\music')) {
+  foreach ($dir in @('presets\3d', 'presets\music', 'presets\facevideo')) {
     if (-not @(Get-ChildItem -LiteralPath (Join-Path $Root $dir) -Filter '*.json' -File -ErrorAction SilentlyContinue).Count) {
       $problems += & $add 'payload' $dir "$dir holds no template" 'restore the checkout: git -C "<comfy-forge>" checkout -- presets'
     }

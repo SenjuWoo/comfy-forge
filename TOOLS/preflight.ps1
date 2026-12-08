@@ -61,6 +61,7 @@ $checks = @(
   @{ Name = 'image window';          Kind = 'py'; File = 'TESTS\test_image_window.py'; Unverified = 3 }
   @{ Name = 'music (ACE-Step)';      Kind = 'py'; File = 'TESTS\test_music.py'; Slow = $true }
   @{ Name = 'music installer';       Kind = 'py'; File = 'TESTS\test_music_install.py'; Slow = $true }
+  @{ Name = 'face video';            Kind = 'py'; File = 'TESTS\test_facevideo.py'; Unverified = 3 }
   @{ Name = 'dataset captions';      Kind = 'py'; File = 'TESTS\test_dataset_prep.py'; Slow = $true }
   @{ Name = 'dataset pipeline';      Kind = 'py'; File = 'TESTS\test_dataset_pipeline.py' }
   @{ Name = 'dataset regress';       Kind = 'py'; File = 'TESTS\test_dataset_regressions.py' }
