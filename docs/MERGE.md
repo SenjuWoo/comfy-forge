@@ -112,6 +112,9 @@ checks this and refuses rather than writing a broken file:
   used, and a lineage mismatch is an error. `--allow-topology-mismatch` forces a
   cross-lineage merge for experiments.
 - **Same shape per tensor.** A mismatch stops the merge with the tensor name.
+- **Float donors only.** A donor weight stored as fp8 (`F8_E4M3` and the like) holds
+  scaled values and stops the merge with the tensor name; use that model's bf16 or fp16
+  file. An fp8 tensor in the base is copied as it is.
 - **Key spelling may differ.** A full checkpoint spells weights
   `model.diffusion_model.blocks.0…` while a diffusion-only file spells them
   `net.blocks.0…`. The tool normalises both and always writes the base spelling.
