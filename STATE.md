@@ -9,11 +9,8 @@ no upload.
 **Version** - 0.16.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
-**NEXT ACTION** - 0.16.0 audit: rows A01-A30 complete with evidence (`PLAN.md`);
-A31 (verifier pass, gate on the final tree) and A32 (release v0.16.0 through the
-project's path: PR, `test` green on the exact commit, squash merge, tag,
-release-verify, hashes and attestation, alerts, checkout on the tag, doctor) are the
-last two rows. Still open after 0.16.0: ComfyUI newer than 0.45 once SwarmUI bundles it; `install`
+**NEXT ACTION** - v0.16.0 released and verified (`PLAN.md` A01-A32 complete with evidence).
+Nothing from the audit is open. Still open after 0.16.0: ComfyUI newer than 0.45 once SwarmUI bundles it; `install`
 on a clean machine; the five music variants and `trellis2` not installed here.
 
 **How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (rows with their
