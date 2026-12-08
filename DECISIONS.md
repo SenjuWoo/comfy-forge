@@ -3,6 +3,45 @@
 Why comfy-forge is the way it is. Newest first. A decision stays until a later entry
 replaces it; the code and tests named here are where it is enforced.
 
+## 0.16.0
+
+**A trial `--limit` never touches a built dataset.** `anima_dataset.py build --limit N`
+into an `--out` that already holds pairs from images the limit would cut is refused
+with a `--out "<out>-trial"` command. Carrying the cut entries forward would keep a
+manifest that no longer matches what this run looked at; pruning them deleted real
+work. `TESTS/test_dataset_regressions.py` (A01).
+
+**Refuse, then `--force`; never rename.** `image_window.py crop` refuses an earlier
+window in `--out` unless `--force`, and refuses its own source as a target even with
+it. A renamed `init-1.png` would leave `paste` reading the wrong window. (A02)
+
+**A `.part` nobody can prove we wrote is left alone.** `model-install-lib.ps1` adopts a
+`<file>.part` only when it can show it is its own; anything else (a browser download
+of the same name) is logged and kept, never deleted. (A06)
+
+**A clean download with the wrong hash is not downloaded again.** The same bytes come
+back; a second multi-GB pull only wastes the connection. A short download continues
+once; a resumed or oversized one restarts fresh once. (A09)
+
+**Existing checkpoints: documented replace, kept.** `Ensure-AnimaSwarmUI.ps1` replaces a
+differing file at the manifest name and keeps it as `.replaced-<time>`; README and
+CHANGELOG have said so since 0.14. The audit's finding was the help text and the
+warning, which now say it; the behaviour stays. (A04)
+
+**Numbers bind as `[object]` and are checked in the body.** A typed `[int]` fails in
+PowerShell's binder, before `-Json` can answer. Every parameter keeps a `[type]`
+because Asset Forge finds the options with a `[type]$Name` pattern;
+`TESTS/test_repo_contract.py` holds both. (A20)
+
+**Face video uses the music/3D helpers.** One parallel port probe with the orphan
+skip, one headless start, `.part` downloads, one parser whose errors answer in JSON
+on render commands. Progress goes to stdout so stderr is empty on success, as for
+music and 3D. Its own template converter and odd-size guard stay. (A23)
+
+**Read-only verbs ask about each node pack once per run.** `status`, `capabilities`,
+`doctor` and `route` cache the pack state; `install` always asks again because it
+changes packs. (A26)
+
 ## 0.14.0
 
 **One gate, one list.** `TOOLS/preflight.ps1` holds the only table of checks and CI

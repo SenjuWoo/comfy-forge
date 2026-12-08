@@ -64,6 +64,18 @@ def main():
         check(f"{rel} pins every action to a commit", not unpinned, str(unpinned))
     check("the required job is still called test", re.search(r"^  test:\s*$", read(".github/workflows/ci.yml"), re.M) is not None)
 
+    # Asset Forge learns which options this release accepts by reading the parameter
+    # block as text, one `[type]$Name` per option (assetforge/adapters.py PS_PARAM).
+    # A parameter without a [type] is an option Asset Forge never passes.
+    block = cli[cli.find("param("):cli.find("$ErrorActionPreference")]
+    declared = re.findall(r"(?m)^\s*(?:\[[A-Za-z\[\]]+\])?\$([A-Za-z]+)\s*(?:=|,|$)", block)
+    typed = set(re.findall(r"(?m)^\s*\[[A-Za-z\[\]]+\]\$([A-Za-z]+)", block))
+    check("every image-stack.ps1 parameter carries a [type] (Asset Forge reads them by it)",
+          len(declared) >= 40 and set(declared) <= typed, str(sorted(set(declared) - typed)))
+    for name in ("Prompt", "Preset", "Model", "Width", "Height", "Seed", "Count", "Steps", "Cfg", "Out", "Port",
+                 "Negative", "InitImage", "Creativity", "Mask", "Lora", "Upscale", "Transparent", "Tileable", "Json"):
+        check(f"Asset Forge's -{name} is still declared", name in typed)
+
     # Every verb the CLI accepts is in its own help and in the agent runbook or README.
     verbs = re.search(r"(?m)^\$verbs = @\(([^)]*)\)", cli)
     names = re.findall(r"'([a-z0-9]+)'", verbs.group(1)) if verbs else []

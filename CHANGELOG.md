@@ -1,5 +1,82 @@
 # Changelog
 
+## v0.16.0 - audit: no tool loses a file, every failure answers in JSON, face video on the shared helpers
+
+Fixes that keep files safe
+- `anima_dataset.py build --limit N` into a dataset that is already built is refused
+  with a trial command (`--out "<out>-trial"`). Before, every earlier pair whose source
+  the limit cut was pruned as "removed".
+- `build --resume` keeps a hand-edited caption that is not UTF-8 untouched and reports
+  it (`caption-not-utf8`, exit 2) instead of rewriting it with replacement characters.
+- `image_window.py crop` refuses to write over an earlier window (`--force` to
+  replace) and always refuses when `--image` or `--mask` is one of its own outputs;
+  `crop`, `paste` and `sheet` save through a temporary file and rename it.
+- `model-install-lib.ps1` never adopts or deletes a `<file>.part` it cannot prove it
+  wrote (a browser download of the same name stays where it is).
+- `mirror-lib.ps1` removes its staging file when a copy or move fails.
+- `build_release.py` never leaves `.second` behind when the reproducibility check
+  fails; `model3d.py` repairs a `.glb` through a temporary file.
+
+Fixes that make results true
+- `merge_anima.py` refuses an fp8 (or any non-float) donor tensor by name instead of
+  blending raw byte values; `--weights "0.5,"` is a named error; a new `--out` folder
+  is created; `--help` works without torch.
+- `anima_dataset.py`: a `--zip` of sources dated before 1980 works; `validate` on a
+  corrupt archive is FAIL exit 2, not a `zlib.error` traceback; a build that exports
+  nothing exits 2; `inspect` reports near-duplicates across two exact-duplicate groups.
+- `image_window.py sheet` checks the image size like `paste`; 16k x 16k images open
+  (Pillow's decompression-bomb limit raised to 2^30 pixels for this tool).
+- `Ensure-AnimaSwarmUI.ps1 -SwarmUIRoot X` keeps the other recorded frontends in the
+  install record (the 3D, music and face-video installers read it); `-Force` help and
+  the "differs" warning say what happens to a file of another hash.
+- `py-launch.ps1` skips the Microsoft Store `python` stub and interpreters older than
+  3.10, and exits 1 when nothing started.
+- `check_deps.py` reads a `requirements.txt` with a BOM and reports a malformed
+  `pyproject.toml`; `validate-lock.py` decodes `gh` output as UTF-8.
+
+The machine contract
+- `image-stack.ps1 generate -Width abc -Json` (and every number option) is a named
+  refusal with an example and the JSON line, not a PowerShell binding error. Numbers
+  are read with the invariant culture (`1.5`, never `1,5`); `NaN` and `Infinity`
+  are refused.
+- `facevideo.py` usage errors (missing picture, unknown flag, missing `--image`) end
+  with the JSON line on `pose`/`morph`/`video`, and every input is checked before the
+  backend is started; progress goes to stdout, so stderr is empty on success.
+- `model3d.py generate` ends with the JSON line when a template does not convert.
+- The orphaned-backend notice goes through the run's warnings (in the closing line's
+  `warnings`), not stderr of a successful run.
+
+Integrity
+- `presets/anima-manifest.json` points at two pinned Hugging Face commits, not the
+  moving `resolve/main` (all four files re-verified by size and SHA-256).
+- `Install-Tagger.ps1` uses the same transaction as the other installers: pinned
+  commits, byte count and SHA-256 per file, `-WhatIf`, resume, one-line failure.
+- `model-install-lib.ps1`: a clean download with the wrong hash fails without a
+  second full download; a short download continues once.
+
+Speed
+- `facevideo.py check` with no backend: 28.3 s -> 1.2-2.9 s (parallel port probe,
+  shared with music and 3D; five runs on a busy machine).
+- `doctor` / `capabilities` / `route`: node-pack state asked once per pack per run
+  and `git --version` once per process: 32 -> 13 git processes per `doctor`, median
+  4.10 s -> 2.79 s (five runs each, interleaved, same busy machine).
+- `image_window.py sheet`: no full-image copy per take (4 takes on a 144 MP image
+  0.85 s -> 0.51 s).
+
+Face video
+- `facevideo.py` runs on the music/3D helpers: orphaned backends skipped,
+  `COMFY_FORGE_PROBE_PORTS` honoured, `.part` downloads, queue-aware waiting,
+  `--version`. An offline CLI test runs it against the backend stub.
+
+Verified live (RTX 4080 SUPER, ComfyUI 0.45.0 through SwarmUI)
+- A pose video from a new Anima portrait through the reworked tool: 81 frames at
+  768x768 in 6.0 s, dots on the eyes, brows, nose and lips, the mouth wave visible
+  across frames, stderr empty. `integration_live.py`, the MCP workflow handshake,
+  face-video node registration and `integration_music.py` all pass.
+
+CI
+- A Python 3.15 job beside 3.14; the required `test` job keeps its name.
+
 ## v0.15.1 - face video: photoreal portraits verified, odd-size guard
 
 Fixes

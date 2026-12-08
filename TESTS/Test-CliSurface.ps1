@@ -233,6 +233,25 @@ try {
   $code = $LASTEXITCODE
   $ErrorActionPreference = 'Stop'
   if ($code -eq 2) { Pass 'a launcher passes the tool''s own exit code on (2 = bad arguments)' } else { Fail "music.ps1 bad argument exit=$code, expected 2" }
+  # 0.16.0 audit A21: a name that is not a working interpreter (the Microsoft Store
+  # alias stub prints a message and exits 9009) is skipped for the next candidate.
+  $stubDir = Join-Path ([IO.Path]::GetTempPath()) ('cf-stub-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+  New-Item -ItemType Directory -Path $stubDir | Out-Null
+  $stub = Join-Path $stubDir 'python.cmd'
+  [IO.File]::WriteAllText($stub, "@echo Python was not found; run without arguments to install from the Microsoft Store`r`n@exit /b 9009`r`n")
+  $savedPy = $env:COMFY_FORGE_PYTHON
+  try {
+    $env:COMFY_FORGE_PYTHON = $stub
+    $ErrorActionPreference = 'Continue'
+    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'TOOLS\music.ps1') --help 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($code -eq 0 -and $out -match 'usage: music\.py' -and $out -notmatch 'Microsoft Store') { Pass 'A21 a Store-stub interpreter is skipped for a working one' }
+    else { Fail "A21 Store stub: exit=$code $($out.Trim())" }
+  } finally {
+    $env:COMFY_FORGE_PYTHON = $savedPy
+    Remove-Item -LiteralPath $stubDir -Recurse -Force -ErrorAction SilentlyContinue
+  }
 } finally { Remove-Item -LiteralPath $launchTmp -Force -ErrorAction SilentlyContinue }
 
 # --- 2. call graph: no call to a missing helper ------------------------------
@@ -374,6 +393,18 @@ $j = Get-LastJson $r.Text
 if ($r.Exit -eq 1 -and $j -and $j.ok -eq $false -and $j.verb -eq 'generate' -and $j.error.message -match 'no preset named|no SwarmUI install found') {
   Pass 'a failed -Json run still ends with one JSON object (ok=false, the message)'
 } else { Fail "generate failure JSON: exit=$($r.Exit) $($r.Text.Trim())" }
+
+# 0.16.0 audit A20: a number option given text is a refusal with the JSON line, not
+# a PowerShell binding error that ends the run before -Json can answer.
+foreach ($case in @(@('-Width', 'abc', 'whole number'), @('-Cfg', '1,5', 'a number'), @('-Seed', '1.5', 'whole number'),
+    @('-Cfg', 'NaN', 'a number'), @('-Upscale', 'Infinity', 'a number'))) {
+  $r = Invoke-Cli @('generate', '-Prompt', 'x', $case[0], $case[1], '-NoStart', '-Json')
+  $j = Get-LastJson $r.Text
+  if ($r.Exit -eq 1 -and $j -and $j.ok -eq $false -and $j.error.message -match [regex]::Escape($case[0]) -and
+      $j.error.message -match $case[2] -and $j.error.example -match [regex]::Escape($case[0]) -and $r.Text -notmatch 'ParameterArgument|CategoryInfo') {
+    Pass "A20 $($case[0]) $($case[1]) is refused with the JSON line and an example"
+  } else { Fail "A20 $($case[0]) $($case[1]): exit=$($r.Exit) $($r.Text.Trim())" }
+}
 
 $r = Invoke-Cli @('presets', '-Json')
 $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }

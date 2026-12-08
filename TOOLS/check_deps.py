@@ -15,7 +15,6 @@ import argparse
 import importlib.metadata as md
 import json
 import os
-import re
 import sys
 
 try:  # Python 3.11+
@@ -26,7 +25,11 @@ except ModuleNotFoundError:  # pragma: no cover - older interpreters
 
 def read_requirements_txt(path):
     out, unsupported = [], []
-    for raw in open(path, encoding="utf-8", errors="replace"):
+    # utf-8-sig: a requirements.txt saved by a Windows editor starts with a BOM,
+    # which would otherwise glue itself to the first requirement's name.
+    with open(path, encoding="utf-8-sig", errors="replace") as f:
+        lines = f.read().splitlines()
+    for raw in lines:
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
@@ -42,7 +45,14 @@ def read_requirements_txt(path):
 def read_pyproject(path):
     if tomllib is None:
         return [], ["pyproject.toml present but this Python has no tomllib"]
-    data = tomllib.loads(open(path, encoding="utf-8").read())
+    with open(path, encoding="utf-8-sig") as f:
+        text = f.read()
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        # Reported like any directive it cannot replay: the caller sees the pack
+        # as unresolved instead of a traceback reading "resolution failed".
+        return [], ["pyproject.toml does not parse: %s" % exc]
     project = data.get("project") or {}
     # Only core dependencies are mandatory. Extras are opt-in features; pulling
     # them all in would install packages the user never asked for.
@@ -145,7 +155,22 @@ def _self_test_in(tmp, write):
         print("FAIL pyproject.toml produced spurious unsupported entries: %s" % bad_b)
         ok = False
 
+    pack_c = os.path.join(tmp, "pack-c")
+    os.makedirs(pack_c)
+    with open(os.path.join(pack_c, "requirements.txt"), "w", encoding="utf-8-sig") as f:
+        f.write("torchsde>=0.2" + chr(10))
+    with open(os.path.join(pack_c, "pyproject.toml"), "w", encoding="utf-8") as f:
+        f.write("[project" + chr(10) + "dependencies = [" + chr(10))
+    reqs_c, bad_c = parse_manifest(pack_c)
+    if reqs_c != ["torchsde>=0.2"]:
+        print("FAIL a BOM glued itself to the first requirement: %s" % reqs_c)
+        ok = False
+    if not any("does not parse" in b for b in bad_c):
+        print("FAIL a malformed pyproject.toml was not reported: %s" % bad_c)
+        ok = False
+
     if ok:
+        print("ok   a BOM and a malformed pyproject.toml are handled")
         print("ok   requirements.txt keeps version constraints")
         print("ok   pyproject.toml dependencies are read")
         print("ok   unsupported directives are reported, not dropped")

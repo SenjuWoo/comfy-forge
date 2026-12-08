@@ -334,8 +334,10 @@ def resolve_backend(url):
     candidates = open_ports(probe_ports())
     orphans = orphaned_ports(candidates)
     for port in orphans:
-        print(f"warning: ComfyUI on port {port} (pid {orphans[port]}) outlived the SwarmUI that started it "
-              "and cannot sample; skipped. Stop it: taskkill /PID " + str(orphans[port]) + " /T /F", file=sys.stderr)
+        # Through warn(): `generate` shows it with its progress lines and lists it in the
+        # closing JSON line instead of writing to stderr on a run that succeeds.
+        warn(f"ComfyUI on port {port} (pid {orphans[port]}) outlived the SwarmUI that started it "
+             "and cannot sample; skipped. Stop it: taskkill /PID " + str(orphans[port]) + " /T /F")
     for port in [p for p in candidates if p not in orphans]:
         base = f"http://127.0.0.1:{port}"
         stats = backend_up(base, timeout=5)
@@ -852,6 +854,8 @@ def check_report(base, stats, names, problems_of, code_for):
 
 
 def cmd_check(args):
+    if not args.json:
+        warnings_to(sys.stdout)  # the text report is stdout; a skipped orphan belongs in it
     base, stats = resolve_backend(args.url)
     names = list(VARIANTS) if args.variant == "all" else [args.variant or DEFAULT_VARIANT]
     if args.json:
@@ -986,12 +990,22 @@ def usage_fail(message, example, wants_json):
 
 
 class ForgeParser(argparse.ArgumentParser):
-    """argparse's own errors (unknown flag, bad value) go through usage_fail too."""
+    """argparse's own errors (unknown flag, bad value) go through usage_fail too.
+
+    `json_commands` are the subcommands whose caller reads a closing JSON line even on
+    a bad command line (music and 3D: generate; face video: pose, morph, video). A
+    tool sets both class attributes on its own subclass; subparsers inherit the class.
+    """
     example = ""
+    json_commands = ("generate",)
 
     def error(self, message):
         argv = sys.argv[1:]
-        raise SystemExit(usage_fail(message, self.example or ForgeParser.example, "generate" in argv or "--json" in argv))
+        # The subcommand is the first word that is not a flag; a flag value such as
+        # `check --variant video` is not a render command.
+        command = next((a for a in argv if not a.startswith("-")), None)
+        wants_json = "--json" in argv or command in self.json_commands
+        raise SystemExit(usage_fail(message, self.example or ForgeParser.example, wants_json))
 
 
 def unexpected(e):

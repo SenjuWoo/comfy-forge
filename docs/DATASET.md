@@ -21,8 +21,8 @@ exit code on.
 | exit | build | inspect | validate |
 |---|---|---|---|
 | `0` | clean | the suggested build would leave nothing out | PASS |
-| `1` | refused or failed: `--images` is not a folder, a bad `--out` or `--zip` target, resume under other settings or without a manifest, an archive that does not verify, an unexpected error | `--images` is not a folder, an unexpected error | an unexpected error |
-| `2` | a bad argument, or an image was left out for a problem (the reason is printed and is in `_review.tsv`) | a bad argument, no usable image at all, or the build would leave an image out for a problem: an unreadable image, a broken caption file, or images with no caption while the tagger cannot run | a bad argument, or FAIL (every problem is listed) |
+| `1` | refused or failed: `--images` is not a folder, a bad `--out` or `--zip` target, resume under other settings or without a manifest, a `--limit` trial into a folder whose earlier pairs it would drop, an archive that does not verify, an unexpected error | `--images` is not a folder, an unexpected error | an unexpected error |
+| `2` | a bad argument, an image was left out for a problem (the reason is printed and is in `_review.tsv`), or no image was exported at all | a bad argument, no usable image at all, or the build would leave an image out for a problem: an unreadable image, a broken caption file, or images with no caption while the tagger cannot run | a bad argument, or FAIL (every problem is listed) |
 
 An exact duplicate that is left out is expected and does not change the exit code.
 `--dry-run` exits as the real run would. A bad argument prints the fault and one command that works.
@@ -68,15 +68,18 @@ python TOOLS/anima_dataset.py --images "shots" --out "shots-dataset" ^
 ## Install the tagger (once, only needed for uncaptioned images)
 
 ```
+powershell -ExecutionPolicy Bypass -File TOOLS/Install-Tagger.ps1 -WhatIf      # what would be fetched
 powershell -ExecutionPolicy Bypass -File TOOLS/Install-Tagger.ps1              # eva02, best quality, ~1.2 GB
 powershell -ExecutionPolicy Bypass -File TOOLS/Install-Tagger.ps1 -Name swinv2  # half the download, slightly weaker
 ```
 
 Apache-2.0 weights (SmilingWolf WD14 v3), stored in `%LOCALAPPDATA%\comfy-kit\taggers`
-(`COMFY_KIT_TAGGER_DIR` moves them). The installer checks a file already there the way it
-checks a download - the published size and the ONNX start for `model.onnx`, at least 1000
-bytes and the `tag_id,name,category` header for `selected_tags.csv` - and fetches it again
-when it fails.
+(`COMFY_KIT_TAGGER_DIR` moves them). Every file is pinned to a Hugging Face commit with its
+byte count and SHA-256, and goes through the same download transaction as the other
+installers: staged beside the destination, resumed after a dropped connection, checked, then
+moved into place. A file already there at the published size is kept; one of another size is
+fetched again; `-Force` hashes a present file and replaces it only when it does not verify.
+A failure is one line naming the file and the reason, then the command that resumes (exit 1).
 
 Inference also needs `onnxruntime` (`onnxruntime-gpu` for CUDA) and `numpy` in the Python that
 runs the tool; nothing is installed for you. `python -m pip install onnxruntime numpy`, or set
@@ -180,6 +183,7 @@ Every image that is not exported has a status in the manifest and the review fil
 | `missing-caption` | no `.txt`, and the mode or the missing tagger means none is written |
 | `empty-caption` | the caption ended up with no tags |
 | `conflict` | you edited the caption and its source changed too (see below) |
+| `caption-not-utf8` | `--resume` found your caption in the output folder saved in another code page; it is left byte-for-byte as it is and out of the archive until you save it as UTF-8 |
 
 Near duplicates are reported by `inspect` and never removed for you: which of two crops is
 the better one is a judgement.
@@ -284,7 +288,7 @@ must match — and only then renamed to the name you gave. If it does not verify
 | `--resume` | keep captions already in the output folder; regenerate any whose source image changed |
 | `--force` | write into a non-empty output folder: pairs are refreshed from source and other files stay (nothing is wiped first); also lets `--zip` replace a file it did not write |
 | `--dry-run` | print the plan, write nothing; exits as the real run would |
-| `--limit N` | only the first N images in folder order (0, the default, is all); for a trial run |
+| `--limit N` | only the first N images in folder order (0, the default, is all); for a trial run. Refused into an `--out` holding pairs an earlier run made from images past the limit: a trial goes to its own folder |
 | `--zip` | write and verify the upload archive |
 | `--zip-layout` | `flat` (default), `tree`, `kohya` with `--repeats` |
 | `--order` | `anima` (default) or `source` |

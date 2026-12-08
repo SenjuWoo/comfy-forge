@@ -34,6 +34,10 @@ Nothing has to be running first. When SwarmUI does not answer, `generate` starts
 | `-NoStart` | do not start the backend | |
 | `-Port n` | a SwarmUI the caller started; never starts another | |
 
+A number option given something that is not a number (`-Width abc`, `-Cfg 1,5`, `-Seed 1.5`)
+is refused with the option named and an example, and `-Json` still ends with the JSON line.
+Numbers are read with a dot as the decimal mark whatever the Windows language.
+
 ## Which model is used
 
 1. `-Model`, when given. A bare name such as `woomixAnima_v180` is matched against SwarmUI's list; a name that fits two files is refused with both paths.
@@ -94,6 +98,11 @@ python TOOLS/image_window.py paste --window win1\window.json --take win1\takes\<
   transparency keeps it (save the result as `.png`; a `.jpg` target drops the alpha).
 - Every image is read upright: an EXIF rotation (a phone photo) is applied before the box
   is measured, so `--box` is in the picture as you see it.
+- One window per folder: `crop` refuses an `--out` that already holds `init.png`,
+  `mask.png` or `window.json` (`--force` replaces that earlier window) and never writes
+  over its own `--image` or `--mask`. `sheet --image` must be the size the window was
+  cut from, as for `paste`. Files are written under a temporary name and renamed when
+  complete. Images up to about one gigapixel open (16384 x 16384 is fine).
 - `sheet --columns` and `--tile` take a whole number of 1 or more; anything else is a bad
   argument (exit 2).
 - Judge takes on the `sheet`: each take is shown pasted into its surroundings with its

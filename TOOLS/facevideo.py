@@ -26,16 +26,22 @@ import argparse
 import hashlib
 import json
 import os
-import re
-import shutil
 import struct
-import subprocess
 import sys
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import music  # noqa: E402
+# The backend helpers are music's, shared with model3d: one parallel port probe that
+# passes over an orphaned ComfyUI, the headless start, .part downloads, the queue-aware
+# wait and the same failure lines. The names stay importable from this module
+# (TESTS/test_facevideo.py uses backend_up, http_json, visible_options, UsageError).
+from music import (WARNINGS, BackendError, UsageError, backend_up, check_report,  # noqa: E402,F401
+                   ensure_backend, http_bytes, http_json, no_backend_message, resolve_backend, save_bytes,
+                   unexpected, unique_path, usage_fail, visible_options, wait_for, warnings_to)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = os.path.join(REPO, "presets", "facevideo")
@@ -111,13 +117,6 @@ LOADERS = {"Sapiens2Loader": ("checkpoint", "sapiens2"),
            "CLIPLoader": ("clip_name", "text_encoders"),
            "VAELoader": ("vae_name", "vae")}
 
-
-class UsageError(Exception):
-    pass
-
-
-class BackendError(Exception):
-    pass
 
 
 class ConvertError(Exception):
@@ -259,103 +258,17 @@ def build_graph(mode, images, *, template="eyebrow_wave_wink", frames=81, prompt
 
 
 # ---------------------------------------------------------------------------
-# Backend
+# Backend: found, started, polled and read through music's helpers (imported above)
 # ---------------------------------------------------------------------------
-def http_json(url, payload=None, timeout=60):
-    data = None
-    headers = {}
-    if payload is not None:
-        data = json.dumps(payload).encode()
-        headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
 
+def preflight(base, graph, info=None):
+    """Problems that would make the backend reject this graph.
 
-def backend_up(base, timeout=10):
-    try:
-        return http_json(base + "/system_stats", timeout=timeout)
-    except (urllib.error.URLError, OSError, ValueError):
-        return None
-
-
-def probe_ports():
-    return [8188] + list(range(7820, 7833))
-
-
-def resolve_backend(url):
-    """(base url, system_stats) for --url, COMFYUI_URL, or the first port that answers."""
-    if url:
-        base = url.rstrip("/")
-        return base, backend_up(base)
-    env = os.environ.get("COMFYUI_URL", "")
-    if env:
-        base = env.rstrip("/")
-        return base, backend_up(base)
-    for port in probe_ports():
-        base = f"http://127.0.0.1:{port}"
-        stats = backend_up(base, timeout=2)
-        if stats:
-            return base, stats
-    return None, None
-
-
-def no_backend_message(url):
-    given = url or os.environ.get("COMFYUI_URL", "")
-    if given:
-        return f"no ComfyUI answered at {given.rstrip('/')}. Start it, or fix --url / COMFYUI_URL."
-    return ("no ComfyUI answered on port 8188 or 7820-7832. Start ComfyUI or SwarmUI "
-            "(its backend is ComfyUI), or pass --url.")
-
-
-def image_stack(arguments, timeout):
-    shell = shutil.which("powershell") or shutil.which("pwsh")
-    if not shell:
-        return 127, ["PowerShell was not found"]
-    cmd = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-           os.path.join(REPO, "TOOLS", "image-stack.ps1")] + list(arguments)
-    try:
-        run = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
-                             timeout=timeout, stdin=subprocess.DEVNULL)
-    except subprocess.TimeoutExpired:
-        return 124, [f"image-stack.ps1 {arguments[0]} did not finish within {timeout}s"]
-    return run.returncode, [line for line in (run.stdout + run.stderr).splitlines() if line.strip()]
-
-
-def ensure_backend(url, allow_start, log):
-    """(base, stats) like resolve_backend, starting the backend headless when none answers.
-
-    Only when the address was left to this tool: an explicit --url or
-    COMFYUI_URL names a server the caller runs, and a second one would not be
-    that server.
+    `info` is an /object_info reply the caller already has (check --variant all asks
+    once for every variant); without it this asks the backend.
     """
-    base, stats = resolve_backend(url)
-    if stats or url or os.environ.get("COMFYUI_URL") or not allow_start or os.environ.get("COMFY_FORGE_NO_AUTOSTART"):
-        return base, stats
-    log("..   backend     none answering; starting it headless (image-stack.ps1 start)")
-    code, lines = image_stack(["start"], timeout=900)
-    if code != 0:
-        log("..   backend     could not be started: " + (lines[-1] if lines else f"exit {code}"))
-        return None, None
-    return resolve_backend(url)
-
-
-def visible_options(info, node, field):
-    entry = info.get(node, {}).get("input", {})
-    for section in ("required", "optional"):
-        if field in entry.get(section, {}):
-            spec = entry[section][field]
-            if isinstance(spec[0], list):
-                return spec[0]
-            if len(spec) > 1 and isinstance(spec[1], dict) and isinstance(spec[1].get("options"), list):
-                return spec[1]["options"]
-            return []
-    return []
-
-
-def preflight(base, graph):
-    """Problems that would make the backend reject this graph."""
-    info = http_json(base + "/object_info", timeout=120)
+    if info is None:
+        info = http_json(base + "/object_info", timeout=120)
     problems = []
     for cls in sorted({n["class_type"] for n in graph.values()}):
         if cls not in info:
@@ -409,30 +322,6 @@ def upload_bytes(base, data, ext):
     return f"{sub}/{reply['name']}" if sub else reply["name"]
 
 
-def wait_for(base, prompt_id, timeout, log):
-    start = time.time()
-    last_note = start
-    failures = 0
-    while time.time() - start < timeout:
-        try:
-            history = http_json(f"{base}/history/{prompt_id}", timeout=30)
-            failures = 0
-        except (urllib.error.URLError, OSError) as e:
-            failures += 1
-            refused = isinstance(getattr(e, "reason", e), ConnectionRefusedError)
-            if failures >= (5 if refused else 20):
-                raise BackendError(f"lost the backend while waiting: {e}")
-            time.sleep(2)
-            continue
-        if prompt_id in history:
-            return history[prompt_id], time.time() - start
-        if time.time() - last_note >= 15:
-            log(f"..   waiting     {time.time() - start:.0f}s")
-            last_note = time.time()
-        time.sleep(0.5)
-    raise BackendError(f"no completion within {timeout}s (raise --timeout)")
-
-
 def collect_files(entry):
     files = []
     for output in entry.get("outputs", {}).values():
@@ -458,29 +347,19 @@ def collect_text(entry):
 
 
 def download(base, item, dest):
+    """Fetch one output; written under a .part name and renamed when complete, so a
+    dropped connection never leaves a truncated video that looks finished."""
     q = urllib.parse.urlencode({"filename": item["filename"],
                                  "subfolder": item.get("subfolder", ""),
                                  "type": item.get("type", "output")})
-    with urllib.request.urlopen(f"{base}/view?{q}", timeout=300) as r:
-        data = r.read()
-    with open(dest, "wb") as fh:
-        fh.write(data)
+    data = http_bytes(f"{base}/view?{q}")
+    save_bytes(dest, data)
     return len(data)
 
 
-def unique_path(folder, name):
-    """`name` in folder, or name-1, name-2... when taken. Never overwrites."""
-    stem, ext = os.path.splitext(name)
-    dest = os.path.join(folder, name)
-    n = 0
-    while os.path.exists(dest):
-        n += 1
-        dest = os.path.join(folder, f"{stem}-{n}{ext}")
-    return dest
-
-
-def log_to_stderr(message):
-    print(message, file=sys.stderr)
+def log(message):
+    """Progress goes to stdout ahead of the closing JSON line; stderr stays empty on success."""
+    print(message, flush=True)
 
 
 def image_size(path):
@@ -530,15 +409,21 @@ def check_image(path, what):
     return path
 
 
-def fail_json(message, example=EXAMPLE, files=None):
+def fail_json(message, example=EXAMPLE, files=None, code=1):
+    """The fault on stderr, then the closing JSON line on stdout: why there is no result,
+    one command that works, and which files this run had already written."""
+    print(f"error  {message}", file=sys.stderr)
     print(json.dumps({"ok": False, "files": files or [],
-                      "error": {"message": message, "example": example}}))
-    return 1
+                      "error": {"message": message, "example": example}, "warnings": WARNINGS}))
+    return code
 
 
 # ---------------------------------------------------------------------------
 # Commands
 # ---------------------------------------------------------------------------
+GENERATE = ("pose", "morph", "video")
+
+
 def cmd_variants(args):
     if args.json:
         print(json.dumps({key: {"title": spec["title"], "files": [list(f) for f in spec["files"]]}
@@ -559,28 +444,28 @@ def _dummy_graph(variant):
 
 
 def cmd_check(args):
+    if not args.json:
+        warnings_to(sys.stdout)  # the text report is stdout; a skipped orphan belongs in it
     base, stats = resolve_backend(args.url)
     names = list(VARIANTS) if args.variant == "all" else [args.variant or DEFAULT_VARIANT]
-    if not stats:
-        if args.json:
-            print(json.dumps({"ok": False, "backend": None,
-                              "error": {"message": no_backend_message(args.url)}}))
-        else:
-            print("UNVERIFIED: " + no_backend_message(args.url))
-        return 3
-    problems = {}
-    for name in names:
+    info = {}
+
+    def problems_of(name):
         try:
-            problems[name] = preflight(base, _dummy_graph(name))
-        except (ConvertError, OSError, urllib.error.URLError) as e:
-            problems[name] = [str(e)]
-    ready = [n for n, p in problems.items() if not p]
+            if not info:
+                info.update(http_json(base + "/object_info", timeout=120))
+            return preflight(base, _dummy_graph(name), info)
+        except (ConvertError, OSError, urllib.error.URLError, ValueError) as e:
+            return [str(e)]
+
     if args.json:
-        print(json.dumps({"ok": base is not None and bool(ready), "backend": base,
-                          "comfyui_version": stats.get("system", {}).get("comfyui_version"),
-                          "ready": ready,
-                          "variants": {n: {"ready": not p, "problems": p} for n, p in problems.items()}}))
-        return 0 if ready else 1
+        return check_report(base if stats else args.url, stats, names, problems_of,
+                            lambda ready, variants: 0 if ready else 1)
+    if not stats:
+        print(no_backend_message(args.url))
+        return 3
+    problems = {name: problems_of(name) for name in names}
+    ready = [n for n, p in problems.items() if not p]
     print(f"ok   backend     ComfyUI {stats.get('system', {}).get('comfyui_version', '?')} at {base}")
     for name in names:
         if not problems[name]:
@@ -599,10 +484,11 @@ def _graph_for_args(args, upload):
     """Build this command's graph; `upload(path) -> backend name` abstracts the backend."""
     mode = args.mode if args.command == "build" else args.command
     if mode == "morph":
-        images = {"image": upload(check_image(args.image, "target image")),
-                  "expressions": [upload(check_image(p, "expression image")) for p in (args.expression or [])]}
-        if not images["expressions"]:
+        target = check_image(args.image, "target image")
+        expressions = [check_image(p, "expression image") for p in (args.expression or [])]
+        if not expressions:
             raise UsageError("morph needs at least one --expression image")
+        images = {"image": upload(target), "expressions": [upload(p) for p in expressions]}
         return build_graph("morph", images, frames=args.frames, name=args.name)
     images = {"image": upload(check_image(args.image, "portrait image"))}
     if mode == "pose":
@@ -614,7 +500,7 @@ def _graph_for_args(args, upload):
 
 def cmd_build(args):
     try:
-        graph = _graph_for_args(args, lambda p: upload_name(p))
+        graph = _graph_for_args(args, upload_name)
     except (UsageError, ConvertError) as e:
         print(f"error  {e}\n       example: {EXAMPLE}", file=sys.stderr)
         return 2
@@ -631,50 +517,53 @@ def cmd_build(args):
 def cmd_generate(args):
     mode = args.command
     timeout = args.timeout or (1800 if mode == "video" else 600)
-    base, stats = ensure_backend(args.url, not args.no_start, log_to_stderr)
+    warnings_to(sys.stdout)
+    try:
+        # Every input picture and the template are checked before any backend work: a
+        # wrong path must not first start SwarmUI headless.
+        _graph_for_args(args, upload_name)
+    except UsageError as e:
+        return usage_fail(e, EXAMPLE, True)
+    except ConvertError as e:
+        return fail_json(f"the template does not convert: {e}")
+    base, stats = ensure_backend(args.url, not args.no_start, log)
     if not stats:
-        print(f"error  {no_backend_message(args.url)}\n       example: {EXAMPLE}", file=sys.stderr)
-        fail_json(no_backend_message(args.url))
-        return 3
+        return fail_json(no_backend_message(args.url), code=3)
+    log(f"ok   backend     ComfyUI {stats.get('system', {}).get('comfyui_version', '?')} at {base}")
+    written = []
     try:
         graph = _graph_for_args(args, lambda p: upload_image(base, p))
-    except UsageError as e:
-        print(f"error  {e}\n       example: {EXAMPLE}", file=sys.stderr)
-        return 2
-    except ConvertError as e:
-        return fail_json(str(e))
-    problems = preflight(base, graph)
-    if problems:
-        for p in problems:
-            print(f"error  {p}", file=sys.stderr)
-        return fail_json(problems[0])
-    try:
-        res = http_json(base + "/prompt", {"prompt": graph, "client_id": uuid.uuid4().hex}, timeout=60)
-    except (urllib.error.URLError, OSError) as e:
-        return fail_json(f"the backend refused the graph: {e}")
-    pid = res.get("prompt_id")
-    if not pid:
-        return fail_json(f"the backend returned no prompt_id: {str(res)[:300]}")
-    try:
-        entry, seconds = wait_for(base, pid, timeout, log_to_stderr)
-    except BackendError as e:
-        return fail_json(str(e))
-    status = entry.get("status", {})
-    if status.get("status_str") == "error":
-        msgs = [str(m)[:300] for m in status.get("messages", [])[-3:]]
-        return fail_json("the run failed: " + " | ".join(msgs))
-    items = collect_files(entry)
-    if not items:
-        return fail_json("the run produced no file")
-    os.makedirs(args.out, exist_ok=True)
-    written = []
-    for item in items:
-        dest = unique_path(args.out, os.path.basename(item["filename"]))
+        problems = preflight(base, graph)
+        if problems:
+            for p in problems[1:]:
+                print(f"error  {p}", file=sys.stderr)
+            return fail_json(problems[0])
         try:
+            res = http_json(base + "/prompt", {"prompt": graph, "client_id": uuid.uuid4().hex}, timeout=60)
+        except urllib.error.HTTPError as e:
+            return fail_json(f"the backend refused the graph: {e.read()[:600]!r}")
+        pid = res.get("prompt_id")
+        if not pid:
+            return fail_json(f"the backend returned no prompt_id: {str(res)[:300]}")
+        log(f"ok   queued      {pid} ({mode}, {args.frames} frames)")
+        entry, seconds = wait_for(base, pid, timeout, log)
+        status = entry.get("status", {})
+        if status.get("status_str") == "error":
+            msgs = [str(m)[:300] for m in status.get("messages", [])[-3:]]
+            return fail_json("the run failed: " + " | ".join(msgs))
+        items = collect_files(entry)
+        if not items:
+            return fail_json("the run produced no file")
+        os.makedirs(args.out, exist_ok=True)
+        for item in items:
+            dest = unique_path(args.out, os.path.basename(item["filename"]))
             nbytes = download(base, item, dest)
-        except (urllib.error.URLError, OSError) as e:
-            return fail_json(f"could not download {item['filename']}: {e}", files=written)
-        written.append({"path": dest, "bytes": nbytes})
+            written.append({"path": dest, "bytes": nbytes})
+            log(f"ok   saved       {dest} ({nbytes:,} bytes)")
+    except BackendError as e:
+        return fail_json(str(e), files=written)
+    except (urllib.error.URLError, OSError) as e:
+        return fail_json(f"backend connection: {e}", files=written)
     hint = None
     texts = collect_text(entry)
     if mode == "pose" and texts:
@@ -699,22 +588,32 @@ def cmd_generate(args):
         json.dump(record, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
     record["sidecar"] = sidecar
-    record["warnings"] = []
+    record["warnings"] = WARNINGS
     print(json.dumps(record))
     return 0
+
+
+class FaceParser(music.ForgeParser):
+    """argparse's own errors go through usage_fail; a render command gets the JSON line."""
+    example = EXAMPLE
+    json_commands = GENERATE
+
+
+URL_HELP = "ComfyUI address; default: COMFYUI_URL, else the first of 8188 and 7820-7832 that answers"
 
 
 def add_common(sp):
     sp.add_argument("--image", required=True, help="portrait image (the face to animate)")
     sp.add_argument("--out", default=os.path.join("out", "facevideo"), help="output folder")
     sp.add_argument("--name", default=None, help="file-name stem for the outputs and sidecar")
-    sp.add_argument("--url", default=None, help="ComfyUI base URL (else COMFYUI_URL or a known port)")
+    sp.add_argument("--url", default=os.environ.get("COMFYUI_URL"), help=URL_HELP)
     sp.add_argument("--no-start", action="store_true", help="refuse instead of starting the backend headless")
     sp.add_argument("--timeout", type=int, default=0, help="seconds to wait for the render (0 = mode default)")
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(description="Face pose video and portrait-to-video (SYSTMS-Pose, Sapiens2, Wan 2.2 VACE).")
+def make_parser():
+    ap = FaceParser(description="Face pose video and portrait-to-video (SYSTMS-Pose, Sapiens2, Wan 2.2 VACE).")
+    ap.add_argument("--version", action="version", version="comfy-forge " + music.tool_version())
     sub = ap.add_subparsers(dest="command")
 
     v = sub.add_parser("variants", help="list the model variants and their files")
@@ -722,10 +621,10 @@ def main(argv=None):
 
     c = sub.add_parser("check", help="is the backend ready for a variant")
     c.add_argument("--variant", default=None, choices=list(VARIANTS) + ["all"])
-    c.add_argument("--url", default=None)
+    c.add_argument("--url", default=os.environ.get("COMFYUI_URL"), help=URL_HELP)
     c.add_argument("--json", action="store_true")
 
-    for mode in ("pose", "morph", "video"):
+    for mode in GENERATE:
         sp = sub.add_parser(mode, help=f"render a {mode} (see docs/FACE-VIDEO.md)")
         add_common(sp)
         sp.add_argument("--frames", type=int, default=81, help="output frames (81 = the upstream workflows)")
@@ -755,15 +654,30 @@ def main(argv=None):
     b.add_argument("--seed", type=int, default=42)
     b.add_argument("--name", default="facevideo")
     b.add_argument("--out", dest="out_file", default=None, help="graph file (default: stdout)")
+    return ap
 
+
+def main(argv=None):
+    # A path the console code page cannot show must not end the run.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    ap = make_parser()
     args = ap.parse_args(argv)
     if not args.command:
         ap.print_help()
         return 2
-    if args.command in ("pose", "morph", "video") and not args.name:
+    if args.command in GENERATE and not args.name:
         args.name = args.command
     handler = {"variants": cmd_variants, "check": cmd_check, "build": cmd_build}.get(args.command, cmd_generate)
-    return handler(args)
+    try:
+        return handler(args)
+    except UsageError as e:
+        return usage_fail(e, EXAMPLE, args.command in GENERATE or getattr(args, "json", False))
+    except Exception as e:  # noqa: BLE001 - one FAIL line and one JSON line instead of a traceback
+        return unexpected(e)
 
 
 if __name__ == "__main__":

@@ -98,13 +98,20 @@ function Get-FileHash256([string]$Path) {
 function Copy-FileVerified([string]$Source, [string]$Destination) {
   # Stage then move, so a failed copy never leaves a truncated file in place.
   # Verified by SHA-256, not length: equal sizes say nothing about equal bytes.
+  # The staging name is ours alone (GUID), so whatever stops the copy - disk full,
+  # a locked destination, a mismatch - removes it: a partial multi-GB file must
+  # never be left in the model tree for nobody to clean up.
   $staging = "$Destination.staging-" + [guid]::NewGuid().ToString('N').Substring(0, 8)
-  [IO.File]::Copy($Source, $staging, $true)
-  if ((Get-FileHash256 $staging) -ne (Get-FileHash256 $Source)) {
-    Remove-Item -LiteralPath $staging -Force -ErrorAction SilentlyContinue
-    throw 'copy checksum mismatch'
+  try {
+    [IO.File]::Copy($Source, $staging, $true)
+    if ((Get-FileHash256 $staging) -ne (Get-FileHash256 $Source)) {
+      throw 'copy checksum mismatch'
+    }
+    [IO.File]::Move($staging, $Destination)
   }
-  Move-Item -LiteralPath $staging -Destination $Destination -Force
+  finally {
+    if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Force -ErrorAction SilentlyContinue }
+  }
 }
 
 function Set-ModelMirror {

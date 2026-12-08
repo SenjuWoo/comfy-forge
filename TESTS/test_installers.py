@@ -190,6 +190,43 @@ def stub_downloads_3d():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def tagger_and_anima_pins():
+    """0.16.0 audit A10/A11: the Anima manifest and the tagger installer are pinned to
+    commits with SHA-256, and a tagger download that does not verify is one error line,
+    nothing published."""
+    manifest = json.load(open(os.path.join(REPO, "presets", "anima-manifest.json"), encoding="utf-8"))
+    urls = [f["url"] for f in manifest["files"]]
+    check(urls and all(re.search(r"/resolve/[0-9a-f]{40}/", u) for u in urls),
+          "anima-manifest.json: every URL is pinned to a commit (%d files)" % len(urls))
+    tagger = open(os.path.join(REPO, "TOOLS", "Install-Tagger.ps1"), encoding="utf-8").read()
+    check("/resolve/main/" not in tagger and len(re.findall(r"Commit = '[0-9a-f]{40}'", tagger)) == 2,
+          "Install-Tagger.ps1: both taggers are pinned to a commit")
+    check(len(re.findall(r"Sha256 = '[0-9a-f]{64}'", tagger)) == 2 and re.search(r"\$csvSha = '[0-9a-f]{64}'", tagger),
+          "Install-Tagger.ps1: every file carries a SHA-256")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Stub3D)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d" % server.server_address[1]
+    tmp = tempfile.mkdtemp(prefix="installers tagger ")
+    try:
+        Stub3D.mode = "ok"
+        commit = re.search(r"Repo = 'SmilingWolf/wd-swinv2-tagger-v3'; Commit = '([0-9a-f]{40})'", tagger).group(1)
+        Stub3D.files["/SmilingWolf/wd-swinv2-tagger-v3/resolve/%s/model.onnx" % commit] = b"" + b"x" * 4095
+        env = {"COMFY_KIT_TAGGER_DIR": os.path.join(tmp, "taggers")}
+        code, out = run("Install-Tagger.ps1", os.path.join(tmp, "appdata"), env, ("-Name", "swinv2", "-WhatIf"))
+        check(code == 0 and out.count("would get") == 2 and not os.path.exists(os.path.join(env["COMFY_KIT_TAGGER_DIR"], "SmilingWolf")),
+              "Install-Tagger.ps1 -WhatIf lists both files and writes nothing (exit %d)" % code)
+        code, out = run("Install-Tagger.ps1", os.path.join(tmp, "appdata"), env,
+                        ("-Name", "swinv2", "-BaseUrl", url, "-MinSpeedMB", "0"))
+        onnx = os.path.join(env["COMFY_KIT_TAGGER_DIR"], "SmilingWolf", "wd-swinv2-tagger-v3", "model.onnx")
+        check(code == 1 and not os.path.exists(onnx) and "error  SmilingWolf/wd-swinv2-tagger-v3/model.onnx" in out
+              and "resume:" in out and "Exception" not in out and "At line" not in out,
+              "Install-Tagger.ps1: a download that does not verify is one error line, nothing published (exit %d) %s"
+              % (code, out.strip()[-240:]))
+    finally:
+        server.shutdown()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     if os.name != "nt":
         print("INSTALLERS: SKIP (Windows only)")
@@ -258,6 +295,7 @@ def main():
 
     static_pins()
     stub_downloads_3d()
+    tagger_and_anima_pins()
 
     print("INSTALLERS: %s" % ("PASS" if not fail else "%d FAILED" % fail))
     return 1 if fail else 0

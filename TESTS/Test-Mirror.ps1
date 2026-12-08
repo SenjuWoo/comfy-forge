@@ -94,6 +94,14 @@ $r5 = Set-ModelMirror -Source (Join-Path $root 'nope.safetensors') -DestinationD
 Check ($r5.Kind -eq 'error') 'missing source is reported as an error'
 Check (-not (Test-Path (Join-Path $dstDir 'nope.safetensors'))) 'missing source creates no destination'
 
+# 0.16.0 audit A08: a copy that fails after staging leaves no staging file behind.
+$blocked = Join-Path $dstDir 'blocked.safetensors'
+New-Item -ItemType Directory -Path $blocked -Force | Out-Null   # the final move cannot land on a folder
+$threw = $false
+try { Copy-FileVerified $model $blocked } catch { $threw = $true }
+$left = @(Get-ChildItem -LiteralPath $dstDir -Filter 'blocked.safetensors.staging-*')
+Check ($threw -and $left.Count -eq 0) "A08 a failed copy removes its staging file ($($left.Count) left)"
+
 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $crossSrc -Recurse -Force -ErrorAction SilentlyContinue
 

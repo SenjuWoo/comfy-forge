@@ -30,7 +30,9 @@ powershell -ExecutionPolicy Bypass -File TOOLS\facevideo.ps1 video --image portr
 ```
 
 The backend is found on its own: `--url` if you pass it, else `COMFYUI_URL`, else the first of
-port 8188 (standalone ComfyUI) and 7820-7832 (SwarmUI's ComfyUI backend) that answers.
+port 8188 (standalone ComfyUI) and 7820-7832 (SwarmUI's ComfyUI backend) that answers. All
+ports are asked at once (about 2 s with nothing running), and a ComfyUI that outlived the SwarmUI
+that started it is skipped with a warning: it answers but cannot sample.
 When none answers and you gave no address, a generate command starts the backend headless
 (`image-stack.ps1 start`) and leaves it running; `--no-start` refuses instead, and an
 explicit `--url` or `COMFYUI_URL` is never swapped for another server.
@@ -38,8 +40,11 @@ explicit `--url` or `COMFYUI_URL` is never swapped for another server.
 `facevideo` line that lists the variants whose files are on disk.
 
 Files land in `out\facevideo\` under the folder you run from (`--out` changes it). An existing file is
-never overwritten; a clash gets a `-1` suffix. Every run ends with one JSON line and writes a
-`<name>.json` sidecar beside its files.
+never overwritten; a clash gets a `-1` suffix, and a download is written under a `.part` name
+and renamed when complete. Every run ends with one JSON line and writes a `<name>.json` sidecar
+beside its files. Progress lines go to stdout ahead of that line, so stderr is empty on success.
+A bad command line (a missing picture, an unknown flag) is exit 2 with the JSON line as well, and
+every input is checked before the backend is started.
 
 Use `TOOLS\facevideo.ps1` (or `python TOOLS/facevideo.py`) rather than `image-stack.ps1`: PowerShell
 would bind `--out`, `--name` and `--seed` to that script's own parameters.

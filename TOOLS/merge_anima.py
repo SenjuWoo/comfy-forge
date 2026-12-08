@@ -21,8 +21,12 @@ import sys
 import uuid
 import time
 
-import torch
-from safetensors import safe_open
+try:
+    import torch
+    from safetensors import safe_open
+except ImportError as _missing:  # --help and argument errors still work without them
+    torch = safe_open = None
+    _MISSING = str(_missing)
 
 # ---------------------------------------------------------------------------
 # MERGE MATH - copied from the HaDeS merger so results match the node.
@@ -40,7 +44,7 @@ DTYPE_NAMES = {
     torch.bfloat16: "BF16",
     torch.float16: "F16",
     torch.float32: "F32",
-}
+} if torch is not None else {}
 NAME_DTYPES = {v: k for k, v in DTYPE_NAMES.items()}
 # Every safetensors dtype, not just the float ones: full checkpoints carry
 # int64 step counters and bool masks, and a missing entry used to raise
@@ -284,6 +288,10 @@ def main(argv=None):
     ap.add_argument("--allow-topology-mismatch", action="store_true",
                     help="merge even when the donor has a different block count (usually garbage)")
     args = ap.parse_args(argv)
+    if torch is None:
+        sys.exit(f"torch and safetensors are needed for a merge ({_MISSING}); run it with "
+                 f"ComfyUI's python - `image-stack.ps1 merge` finds it, or `image-stack.ps1 "
+                 f"python` prints its path")
 
     def same_file(a, b):
         # File identity, not path text: two spellings of one file (relative vs
@@ -304,7 +312,11 @@ def main(argv=None):
         sys.exit("at most 4 donors, matching the 4-way merge node")
 
     if args.weights:
-        weights = [float(w) for w in args.weights.split(",")]
+        try:
+            weights = [float(w) for w in args.weights.split(",")]
+        except ValueError:
+            sys.exit(f"--weights must be comma-separated numbers, one per donor "
+                     f"(e.g. --weights 0.85,0.75); got {args.weights!r}")
         if len(weights) != len(args.donor):
             sys.exit(f"--weights has {len(weights)} values but there are "
                      f"{len(args.donor)} donors")
@@ -386,6 +398,14 @@ def main(argv=None):
                 sys.exit(f"shape mismatch on '{key}': {info['shape']} vs {donor_shape} "
                          f"in {os.path.basename(args.donor[i])} - different Anima "
                          f"topologies cannot merge")
+            donor_dtype = donor_headers[i][dk[ck]]["dtype"]
+            if donor_dtype not in NAME_DTYPES:
+                # An fp8 donor stores scaled values (its scale_weight tensors are
+                # separate); cast to float32 they are not weights, and blending them
+                # writes a checkpoint that loads and renders garbage.
+                sys.exit(f"'{key}' is {donor_dtype} in {os.path.basename(args.donor[i])}; only "
+                         f"BF16, F16 and F32 weights can be blended - use that model's "
+                         f"bf16/fp16 file as the donor")
         merged += 1
 
     # Layer count is the real compatibility check. Two Anima checkpoints can
@@ -477,6 +497,8 @@ def main(argv=None):
         "adapter_protected": not args.no_protect_adapter,
     }, sort_keys=True)
 
+    # A new folder for the merge is made here; the staging file beside --out needs it.
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     try:
         digest, total_bytes = write_checkpoint(args.out, keys, shapes, dtypes,
                                                producer, meta)

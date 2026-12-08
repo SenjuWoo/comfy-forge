@@ -6,20 +6,15 @@ window or manual server start, and a clean hand-off to Asset Forge. It also keep
 that stack installed, merges checkpoints, and prepares LoRA datasets. No training,
 no upload.
 
-**Version** - 0.15.1 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+**Version** - 0.16.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
-**NEXT ACTION** - nothing is owed: v0.15.1 (U26) is released and verified on top of
-v0.15.0's face-video lane (U22-U25). Candidates, in order of value:
-1. ComfyUI newer than 0.45 once SwarmUI bundles it: rerun `test_nodepack_compat.py`,
-   `integration_live.py` and the 3D and music checks, then update `verified_on` in
-   `config/dependencies.lock.json`.
-2. `image-stack.ps1 install` on a clean machine, standalone ComfyUI included.
-3. A typed flag given a value of the wrong type (`generate -Width abc`) is still
-   reported by PowerShell itself, with no example and no JSON line.
-4. `route` takes about 2.5 s because it also reports whether each lane is ready (the
-   full capability probe); a keyword-only answer would start in well under a second.
-5. The five music variants and `trellis2` whose weights are not installed here.
+**NEXT ACTION** - 0.16.0 audit: rows A01-A30 complete with evidence (`PLAN.md`);
+A31 (verifier pass, gate on the final tree) and A32 (release v0.16.0 through the
+project's path: PR, `test` green on the exact commit, squash merge, tag,
+release-verify, hashes and attestation, alerts, checkout on the tag, doctor) are the
+last two rows. Still open after 0.16.0: ComfyUI newer than 0.45 once SwarmUI bundles it; `install`
+on a clean machine; the five music variants and `trellis2` not installed here.
 
 **How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (rows with their
 verify command and evidence), `DECISIONS.md` (why), `docs/MAINTAINERS.md` (owners,
@@ -46,6 +41,7 @@ be installed; pass `--checkpoint`.
 **Unverified** - stated, not claimed:
 - A clean-machine install, and a standalone (non-SwarmUI) ComfyUI install from zero.
 - PowerShell 7 outside CI (local runs use Windows PowerShell 5.1).
+- Python 3.15 outside CI (no local 3.15; the `test-python-315` job is its only run).
 - Music variants other than `aio`, and the `trellis2` 3D variant (weights not installed).
 - The four-way merge graph end to end in CI (needs the donor set and a GPU).
 - ComfyUI newer than the version in the lock.
@@ -56,6 +52,6 @@ be installed; pass `--checkpoint`.
   squinting), Wan 2.2 VACE FP8 at 512x704 on Anima and on one photoreal portrait
   (`docs/FACE-VIDEO.md`).
 
-**Last release and its evidence** - recorded in `PLAN.md` (rows U18-U21 for 0.14.x,
-U22-U25 for 0.15.0, U26 for 0.15.1) and in the
+**Last release and its evidence** - recorded in `PLAN.md` (rows A01-A32 for 0.16.0; earlier
+releases in Git history) and in the
 release itself (`SHA256SUMS`, `RECEIPT.json`, attestation).

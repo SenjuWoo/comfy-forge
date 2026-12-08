@@ -670,8 +670,19 @@ def repair_glb_vectors(path):
                 store(tangents, t_start)
                 fixed["tangents"] += changed
     if fixed["normals"] or fixed["tangents"]:
-        with open(path, "wb") as fh:
-            fh.write(blob)
+        # Written beside the model and renamed over it: a failed write (disk full)
+        # must not leave a truncated .glb where a working one was.
+        part = "%s.part-%d" % (path, os.getpid())
+        try:
+            with open(part, "wb") as fh:
+                fh.write(blob)
+            os.replace(part, path)
+        except BaseException:
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            raise
     return fixed
 
 
@@ -892,6 +903,8 @@ def cmd_variants(args):
 
 
 def cmd_check(args):
+    if not args.json:
+        warnings_to(sys.stdout)  # the text report is stdout; a skipped orphan belongs in it
     base, stats = resolve_backend(args.url)
     names = list(VARIANTS) if args.variant == "all" else [args.variant or DEFAULT_VARIANT]
     if args.json:
@@ -1007,6 +1020,9 @@ def main(argv=None):
         return music.usage_fail(e, EXAMPLE, args.command == "generate" or getattr(args, "json", False))
     except ConvertError as e:
         print(f"error  {e}", file=sys.stderr)
+        if args.command == "generate":  # a caller reads the closing JSON line of every generate
+            print(json.dumps({"ok": False, "error": {"message": f"the template does not convert: {e}"},
+                              "files": [], "warnings": WARNINGS}))
         return 1
     except Exception as e:  # noqa: BLE001 - one FAIL line and one JSON line instead of a traceback
         return unexpected(e)

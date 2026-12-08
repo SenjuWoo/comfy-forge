@@ -84,22 +84,26 @@ param(
   # Added to the negative prompt (the preset's, or -Negative's) instead of replacing it.
   [string]$NegativeAppend = '',
   [string]$InitImage = '',
-  [double]$Creativity = -1,
+  # The numbers below bind as [object] and are checked after the verb (Assert-NumberParams):
+  # a typed [int] turned `-Width abc` into a PowerShell binding error before this script
+  # ran, with no JSON line and no example. They are real numbers again after the check.
+  # Keep a [type] on every parameter: Asset Forge finds the options by `[type]$Name`.
+  [object]$Creativity = -1,
   [string]$Mask = '',
   [string[]]$Lora = @(),
   [switch]$Transparent,
   [switch]$Tileable,
-  [double]$Upscale = 0,
+  [object]$Upscale = 0,
   [string[]]$Set = @(),
   [switch]$Json,
   [switch]$NoStart,
-  [int]$Wait = 300,
-  [int]$Width = 1024,
-  [int]$Height = 1024,
-  [int]$Steps = 0,
-  [double]$Cfg = 0,
-  [int]$Seed = -1,
-  [int]$Count = 1,
+  [object]$Wait = 300,
+  [object]$Width = 1024,
+  [object]$Height = 1024,
+  [object]$Steps = 0,
+  [object]$Cfg = 0,
+  [object]$Seed = -1,
+  [object]$Count = 1,
   [string]$Out = '',
   [string]$Name = '',
   [string[]]$Donors = @(),
@@ -107,7 +111,7 @@ param(
   # from `powershell -File`, where the same text arrives as one string.
   [string[]]$Weights = @(),
   [string]$Base = '',
-  [double]$Scale = 1.0,
+  [object]$Scale = 1.0,
   [string]$Method = 'task-arithmetic',
   [switch]$IncludeOptional,
   [switch]$Force,
@@ -115,7 +119,7 @@ param(
   [switch]$Write,
   [switch]$NoMirror,
   [string]$Agent = 'hermes',
-  [int]$Port = 0,
+  [object]$Port = 0,
   # `comfy-forge --help` arrives here as a parameter named "-help".
   [Alias('-help', 'h')]
   [switch]$Help,
@@ -1273,7 +1277,18 @@ function Get-NodePackDrift {
   $lock = Get-DependencyLock
   $dir = Get-ComfyNodeDir
   if (-not $lock -or -not $dir) { return @() }
-  return @($lock.node_packs | ForEach-Object { Get-NodePackState $dir $_ })
+  return @($lock.node_packs | ForEach-Object { Get-CachedPackState $dir $_ })
+}
+
+function Get-CachedPackState([string]$Dir, $Pin) {
+  # The read-only verbs ask about the same packs several times in one run (the drift
+  # table, then each lane); one evaluation is three git processes. A verb that can
+  # change a pack (install) always asks again.
+  if (@('status', 'capabilities', 'doctor', 'route') -notcontains $Verb) { return Get-NodePackState $Dir $Pin }
+  if ($null -eq $script:PackStateCache) { $script:PackStateCache = @{} }
+  $key = "$Dir|$($Pin.name)|$($Pin.url)|$($Pin.sha)"
+  if (-not $script:PackStateCache.ContainsKey($key)) { $script:PackStateCache[$key] = Get-NodePackState $Dir $Pin }
+  return $script:PackStateCache[$key]
 }
 
 function Test-NodePack([string]$Name) {
@@ -1285,7 +1300,7 @@ function Test-NodePack([string]$Name) {
   if (-not $lock -or -not $dir) { return $false }
   $pin = @($lock.node_packs | Where-Object { $_.name -eq $Name })[0]
   if (-not $pin) { return $false }
-  $state = Get-NodePackState $dir $pin
+  $state = Get-CachedPackState $dir $pin
   return ($state.State -eq 'locked' -or $state.State -eq 'dirty')
 }
 
@@ -2020,6 +2035,32 @@ if ($verbs -notcontains $Verb) {
 if ($Rest.Count) {
   Fail "unknown argument(s) for ${Verb}: $($Rest -join ' '). --help lists every option" 'image-stack.ps1 generate -Prompt "a red apple" -Out out -Json'
 }
+function Assert-NumberParams {
+  # Each numeric option, read with the invariant culture (1.5, not 1,5), becomes an
+  # [int] or [double] again; text that is not one is a refusal through Fail, so -Json
+  # still ends with the JSON line, and the fault names the option and an example.
+  $kinds = [ordered]@{ Creativity = 'double'; Upscale = 'double'; Wait = 'int'; Width = 'int'; Height = 'int'
+    Steps = 'int'; Cfg = 'double'; Seed = 'int'; Count = 'int'; Scale = 'double'; Port = 'int' }
+  $samples = @{ Creativity = '0.6'; Upscale = '1.5'; Wait = '300'; Width = '1024'; Height = '1024'; Steps = '30'
+    Cfg = '4.5'; Seed = '42'; Count = '2'; Scale = '1.0'; Port = '7801' }
+  foreach ($name in $kinds.Keys) {
+    $raw = Get-Variable -Name $name -Scope Script -ValueOnly
+    $text = ("$raw").Trim()
+    $number = 0.0
+    $ok = [double]::TryParse($text, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$number)
+    # TryParse also takes NaN and Infinity; neither is a setting anybody means.
+    if ($ok -and ([double]::IsNaN($number) -or [double]::IsInfinity($number))) { $ok = $false }
+    $whole = $kinds[$name] -eq 'int'
+    if ($ok -and $whole) { $ok = $number -eq [math]::Truncate($number) -and $number -ge [int]::MinValue -and $number -le [int]::MaxValue }
+    if (-not $ok) {
+      $what = if ($whole) { 'a whole number' } else { 'a number' }
+      Fail "-$name takes $what, not '$text'" "image-stack.ps1 generate -Prompt `"a red apple`" -$name $($samples[$name]) -Out out -Json"
+    }
+    $value = if ($whole) { [int]$number } else { [double]$number }
+    Set-Variable -Name $name -Scope Script -Value $value
+  }
+}
+Assert-NumberParams
 # An error nobody planned for (a dropped connection, a full disk) is one named line
 # and exit 1, not a PowerShell error record. COMFY_FORGE_DEBUG=1 shows where it came from.
 trap {
