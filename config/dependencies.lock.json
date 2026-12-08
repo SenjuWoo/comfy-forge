@@ -1,6 +1,6 @@
 {
   "//": "Tested revisions. install uses exactly these; status reports drift. Nothing here is auto-promoted from upstream - a new upstream commit is only pinned after it has been installed and exercised locally.",
-  "updated": "2026-11-14",
+  "updated": "2026-12-07",
   "verified_on": {
     "windows": "11",
     "gpu": "RTX 4080 SUPER",
@@ -45,6 +45,48 @@
       ],
       "notes": "Adds 2 schedulers (9 -> 11) and 19 samplers (45 -> 64) to KSampler; SwarmUI merges those lists at backend connect. 1.2.2 is required on ComfyUI 0.45+: 1.2.1 called comfy.model_management.is_directml_enabled, which ComfyUI removed, so every KSampler (SwarmKSampler included) died with AttributeError at sample time.",
       "verified": "2026-11-14: checked out at this SHA on ComfyUI 0.45.0; RES4LYF imports clean (no removed-API call sites, see TESTS/test_nodepack_compat.py); SwarmKSampler + beta57 rendered a real 512x512 image with woomixAnima_v180."
+    },
+    {
+      "name": "ComfyUI-Sapiens2",
+      "url": "https://github.com/kijai/ComfyUI-Sapiens2.git",
+      "sha": "5090003002b66cab52565cdac765d0a9e1ef69c2",
+      "version": "1.0.1",
+      "provides": [
+        "Sapiens2Loader",
+        "Sapiens2Pose",
+        "Sapiens2DrawPose",
+        "Sapiens2Seg",
+        "Sapiens2SegExtract",
+        "Sapiens2Normal",
+        "Sapiens2Pointmap"
+      ],
+      "python_requirements": [],
+      "notes": "Loads Sapiens2 checkpoints from models/sapiens2/ (arch and task auto-detected from the safetensors). Its pyproject declares no dependencies; the imports in nodes.py (torch, numpy, tqdm, typing_extensions) are part of the ComfyUI baseline. The repository carries no licence file at this pin; the Sapiens2 model weights keep upstream's Sapiens2 License (see TOOLS/Install-FaceVideoModels.ps1).",
+      "verified": "2026-12-07: cloned at this SHA on ComfyUI 0.45.0 via SwarmUI; Sapiens2Loader registers and sees sapiens2_0.4b_pose.safetensors (HF facebook/sapiens2-pose-0.4b @ 73572e12, SHA-256 f1b7b0e5...29106); pose extraction on a real Anima portrait reported mean_conf=0.891 for the face bank."
+    },
+    {
+      "name": "ComfyUI-SYSTMS-Pose",
+      "url": "https://github.com/systms-ai/ComfyUI-SYSTMS-Pose.git",
+      "sha": "ccf6f4b5e4881a647bf7fd7e37ca87b110a3adb9",
+      "version": "0.1.0",
+      "provides": [
+        "SystmsPoseFaceBank",
+        "SystmsPoseFaceMorph",
+        "SystmsPoseFaceMixer",
+        "SystmsPoseFaceRig",
+        "SystmsPoseFaceFX",
+        "SystmsPoseAttachHead",
+        "SystmsPoseMusicBands",
+        "SystmsPoseCurveShaper",
+        "SystmsPoseDrawSapiens2"
+      ],
+      "python_requirements": [
+        "numpy",
+        "pillow",
+        "opencv-python"
+      ],
+      "notes": "Nine V3 nodes (comfy_entrypoint, auto-discovered nodes_*.py). MIT. FaceBank's expression_images autogrow takes flat dotted API keys (expression_images.image_0); a nested dict is silently dropped by the backend and the bank comes back with poses=0 - TOOLS/facevideo.py converts accordingly and TESTS/test_facevideo.py pins the conversion.",
+      "verified": "2026-12-07: cloned at this SHA; upstream engine tests 18/18 under this machine's ComfyUI python; all 9 nodes register on ComfyUI 0.45.0. Live runs (RTX 4080 SUPER): upstream workflows 03 (FaceFX) and 01 (keypose morph) track an Anima portrait's face cleanly with the 0.4B checkpoint, and 04 (Wan 2.2 VACE FP8, 512x704, 81 frames) renders in 106 s at 13,880 MiB peak VRAM. See docs/FACE-VIDEO.md."
     }
   ],
   "npm_packages": [

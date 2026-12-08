@@ -62,6 +62,21 @@ the README copy is checked by the contract test.
 **No training, no upload, no account action.** Unchanged. Dataset preparation ends
 at a validated archive; publishing a model or a mod is somebody else's job.
 
+**Face video is an optional lane, proven in order: pose first, video second.**
+The Sapiens2 0.4B checkpoint had to pass a kill criterion (dots tracking an anime
+face cleanly, read off overlay frames) before any video weights were downloaded;
+it passed, so the 1B checkpoint is not pinned. Only the Wan 2.2 VACE FP8 template
+was productized, because it is the one that was run (512x704, 81 frames, ~95 s,
+13.9 GB peak VRAM on a 16 GB card); the upstream LTX 2.5 and MiniMax H3 templates
+stay unshipped with their weights uninstalled, stated in `docs/FACE-VIDEO.md`
+rather than implied. The pose lane alone (1.6 GB) is the default install set.
+
+**V3 autogrow inputs are flat dotted keys in the API.** ComfyUI 0.45 assembles a
+nested dict from `expression_images.image_0`-style keys; sending the nested dict
+directly is accepted without error and the node sees no images (FaceBank reported
+`poses=0` and the morph came back frozen). Reproduced live, pinned by
+`TESTS/test_facevideo.py`.
+
 ## Earlier
 
 Earlier decisions are recorded where they were made: the rules in

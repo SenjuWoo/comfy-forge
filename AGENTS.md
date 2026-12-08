@@ -26,10 +26,11 @@ No server has to be running. `generate`, `model3d.py generate` and `music.py gen
 | Character mesh from a turnaround | `python TOOLS/model3d.py generate --variant pixal3d-multi --image sheet.png` or `--views front,left,back,right` | `docs/3D-MODELS.md` |
 | Generated `.glb` to a mesh under the triangle budget | `--game-ready` above, or `TOOLS\game-ready.ps1 -Input model.glb` (Asset Forge does the work) | `docs/GAME-READY.md` |
 | Song or instrumental | `python TOOLS/music.py check\|generate` (`TOOLS\music.ps1`) | `docs/MUSIC.md` |
+| Portrait pose video / portrait to video | `python TOOLS/facevideo.py pose\|morph\|video` (`TOOLS\facevideo.ps1`) | `docs/FACE-VIDEO.md` |
 | Start or stop the backend by hand | `TOOLS\image-stack.ps1 start` / `stop` | `README.md` |
 | Tagged folder to training archive | `python TOOLS/anima_dataset.py inspect\|build\|validate` | `docs/DATASET.md` |
 | Install or repair models and node packs | `TOOLS\image-stack.ps1 install` | `docs/UPDATING.md` |
-| Fetch 3D or music weights | `TOOLS\Install-3DModels.ps1 -WhatIf`, `TOOLS\Install-MusicModels.ps1 -WhatIf`, then `-Set ...` | `docs/3D-MODELS.md`, `docs/MUSIC.md` |
+| Fetch 3D, music or face-video weights | `TOOLS\Install-3DModels.ps1 -WhatIf`, `TOOLS\Install-MusicModels.ps1 -WhatIf`, `TOOLS\Install-FaceVideoModels.ps1 -WhatIf`, then `-Set ...` | `docs/3D-MODELS.md`, `docs/MUSIC.md`, `docs/FACE-VIDEO.md` |
 | Merge checkpoints | `TOOLS\image-stack.ps1 merge -Donors a,b` | `docs/MERGE.md` |
 | Wire an agent to ComfyUI | `TOOLS\image-stack.ps1 mcp` | `README.md` |
 
@@ -40,10 +41,11 @@ Every generating command ends with one JSON line and writes a `.json` sidecar be
 - `generate -Json`: `files`, `seed`, `seeds`, `model`, `preset`, `width`, `height`.
 - `model3d.py generate`: `ok`, `model` (the `.glb`), `splat`, `files`, `triangles`, `game_ready`, `game_ready_triangles`, `game_ready_error`, `image`, `warnings`.
 - `music.py generate`: `ok`, `files`, `seeds`, `takes`, `warnings`.
+- `facevideo.py pose|morph|video`: `ok`, `mode`, `files`, `prompt_hint` (pose), `seconds`, `warnings`; failures end with the same `ok:false` shape. `check --json` mirrors music's.
 - A failure ends with `{"ok": false, "error": {"message", "example"}}` (`-Json` / `--json` runs, and every `music.py` / `model3d.py generate`), after a line that names the fault and one command that works. `files` lists what was already written.
 - `presets -Json`, `mcp -Json`, `start -Json`, `stop -Json`, `merge -Json`, `music.py check --json`, `model3d.py check --json` are JSON too.
 
-Exit codes: `image-stack.ps1` 0 done, 1 refused or failed. `model3d.py` and `music.py` 0 done, 1 failed, 2 bad arguments, 3 no backend. `model3d.py --game-ready` exits 1 when only the game-ready step failed; the closing line still names the model that was made.
+Exit codes: `image-stack.ps1` 0 done, 1 refused or failed. `model3d.py`, `music.py` and `facevideo.py` 0 done, 1 failed, 2 bad arguments, 3 no backend. `model3d.py --game-ready` exits 1 when only the game-ready step failed; the closing line still names the model that was made.
 
 `capabilities.gpu` is GPU-Forge's read-only view of the card (offsets, power limit) and the speed notes; comfy-forge never changes clocks or the unlock. Time budget and speed levers: `docs/SPEED.md` (batch jobs: `start` once, `stop` at the end).
 
@@ -83,6 +85,15 @@ Call the Python tool directly, or `TOOLS\dataset.ps1` from PowerShell. Do not ro
 6. The six `presets/music/` files are upstream templates; `TESTS/test_music.py` fails if the generator drifts from them. Change a variant by changing both together.
 7. Weights are opt-in downloads (up to ~28 GB for `all`). Never download without the operator's go-ahead; `-WhatIf` lists the files.
 8. Sound effects and game-audio production belong to Asset Forge, not here. Asset Forge's `audio-music` recipe calls `music.py generate`; keep its flags and the closing JSON line compatible.
+
+## Face video work
+
+1. `check --variant all` first. It finds the backend itself (ports 8188 and 7820-7832); exit 3 means no backend, 1 names the missing node, pack or file. Weights are opt-in downloads (`pose` 1.6 GB, `video` ~43 GB); never download without the operator's go-ahead.
+2. Feed one frontal face: crop a full scene to the face before `pose`/`video`. Read the overlay MP4's first frame before rendering video - if the dots are off the irises/lids/lips, fix the input image, not the prompt.
+3. `pose` prints the template's `prompt_hint`; pass it to `video --hint` (the dots carry geometry, the hint carries deformation cues). `morph` retargets `--expression` faces onto `--image` and interpolates; the shipped template takes exactly 3 expressions.
+4. Verified on this machine (2026-12-07, RTX 4080 SUPER, ComfyUI 0.45.0): 0.4B dots track an Anima portrait cleanly; Wan 2.2 VACE FP8 at 512x704x81 took ~95 s at 13.9 GB peak VRAM with identity held (some painterly grain added). The 1B checkpoint, LTX/MiniMax lanes and photoreal portraits are **not** verified - see `docs/FACE-VIDEO.md`.
+5. Call `TOOLS\facevideo.ps1` or `facevideo.py` directly, never through `image-stack.ps1`.
+6. The graphs come from the `presets/facevideo/` templates (upstream SYSTMS-Pose examples, checkpoint swapped to the pinned 0.4B; `NOTICE.md` beside them). `TESTS/test_facevideo.py` fails if the conversion drifts.
 
 ## Working with Asset Forge
 

@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.15.0 - face-video lane (SYSTMS-Pose + Sapiens2, Wan 2.2 VACE)
+
+New lane
+- Portrait pose video and portrait-to-video (`TOOLS/facevideo.py`, `docs/FACE-VIDEO.md`):
+  Sapiens2 finds 308 landmarks on a face; SYSTMS-Pose drives them by FaceFX template
+  (`pose`), by retargeted expression references (`morph`), or feeds them to Wan 2.2
+  VACE FP8 (`video`, 512x704). Both node packs are pinned in
+  `config/dependencies.lock.json` and installed by `image-stack.ps1 install`; weights
+  are opt-in through `TOOLS/Install-FaceVideoModels.ps1` (`pose` set 1.6 GB, `video`
+  set ~43 GB), each file pinned to a Hugging Face commit with byte count and SHA-256.
+  `capabilities` / `doctor` / `status` / `route` carry the lane with its fix commands.
+  Verified on an RTX 4080 SUPER with ComfyUI 0.45.0: the 0.4B pose checkpoint tracks
+  an Anima portrait cleanly (the lane's kill criterion; the 1B checkpoint was not
+  downloaded), and the Wan render (81 frames) took ~95 s at 13,880 MiB peak VRAM with
+  identity held. LTX 2.5 / MiniMax H3 lanes and photoreal portraits are not verified
+  and not productized. One conversion trap is pinned by test: FaceBank's autogrow
+  images must be sent as flat dotted API keys, or the backend drops them silently
+  and the morph video comes back frozen.
+
 ## v0.14.1 - orphaned backend detection, companion manifest kind
 
 Fixes
