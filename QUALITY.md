@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.16.0
-Commit: c2c4f04
+Commit: 23837a3
 Date: 2026-12-08
 Assessor: Claude session (0.16.0 audit), from the full gate, each PLAN row's verify command run at c2c4f04, the live layer with a backend (integration_live, MCP workflow, face-video registration, integration_music) and a pose render opened frame by frame; not from reading the code alone
 Verdict: usable-with-gaps
