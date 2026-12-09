@@ -9,8 +9,8 @@ no upload.
 **Version** - 0.16.1 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
-**NEXT ACTION** - v0.16.1: docs wording patch (see `PLAN.md` B01-B03); release in
-progress. Nothing from the 0.16.0 audit is open. Still open after 0.16.1: ComfyUI newer than 0.45 once SwarmUI bundles it; `install`
+**NEXT ACTION** - v0.16.1 released and verified (`PLAN.md` B01-B03 complete with evidence).
+Nothing from the 0.16.0 audit is open. Still open after 0.16.1: ComfyUI newer than 0.45 once SwarmUI bundles it; `install`
 on a clean machine; the five music variants and `trellis2` not installed here.
 
 **How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (rows with their
@@ -49,6 +49,7 @@ be installed; pass `--checkpoint`.
   squinting), Wan 2.2 VACE FP8 at 512x704 on Anima and on one photoreal portrait
   (`docs/FACE-VIDEO.md`).
 
-**Last release and its evidence** - recorded in `PLAN.md` (rows A01-A32 for 0.16.0; earlier
+**Last release and its evidence** - recorded in `PLAN.md` (rows B01-B03 for 0.16.1,
+A01-A32 for 0.16.0; earlier
 releases in Git history) and in the
 release itself (`SHA256SUMS`, `RECEIPT.json`, attestation).
