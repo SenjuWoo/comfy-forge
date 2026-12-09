@@ -4,10 +4,10 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 0.16.0
-Commit: 19ae23a
-Date: 2026-12-08
-Assessor: Claude session (0.16.0 audit), from the full gate, each PLAN row's verify command run at c2c4f04, the live layer with a backend (integration_live, MCP workflow, face-video registration, integration_music) and a pose render opened frame by frame; not from reading the code alone
+Version: 0.16.1
+Commit: 91ba939
+Date: 2026-12-09
+Assessor: Hermes session (0.16.1 wording patch), from doctor (health.ok) and the full gate with a backend up (`verify -Json` exit 0, failures/unverified/skipped empty) at 91ba939; docs-only change, so the 0.16.0 scores stand with the evidence row refreshed
 Verdict: usable-with-gaps
 Bar: ComfyUI's own API scripts and SwarmUI's API as a driver for an agent: one call, a file and a JSON line back, no window
 
@@ -18,7 +18,7 @@ Bar: ComfyUI's own API scripts and SwarmUI's API as a driver for an agent: one c
 | Robustness (errors, edge cases, bad input, other mods/apps) | 4 | run: gate 30 pass / 0 fail on the code tree (2 unverified without a backend, both pass live); 0.16.0 regression cases each fail on the old code and pass on the new (dataset, image_window, merge, installers, mirror, py-launch, face-video CLI, number options) |
 | Code and data health (structure, no dead or copied leftovers) | 3 | file: face video's copied backend layer removed (onto music's helpers), dead installer helpers gone; image-stack.ps1 is still one 2,100-line script |
 | Install, docs and packaging (a stranger can use it) | 3 | cmd: Test-Release and the repository contract pass; docs updated for every changed behaviour; a clean-machine install was never run |
-| Evidence (what was really run or seen, not assumed) | 4 | cmd: every complete PLAN row carries `cmd:... @ c2c4f04 exit=n`; before/after numbers measured interleaved on the same machine; Python 3.15 only in CI |
+| Evidence (what was really run or seen, not assumed) | 4 | cmd: 0.16.1 full gate (`verify -Json`, backend up) exit 0 with failures/unverified/skipped empty at 91ba939, doctor health.ok; 0.16.0 rows each carry `cmd:... @ c2c4f04 exit=n` with before/after numbers measured interleaved on the same machine; Python 3.15 only in CI |
 
 Scores: 1 broken, 2 works in part, 3 works with clear gaps, 4 good with small
 gaps, 5 matches the bar. A 4 or 5 needs evidence from running, seeing or

@@ -1,13 +1,15 @@
-# PLAN - 0.16.0: audit and upgrade
+# PLAN - 0.16.1: plain wording in the merge guide
 
-Goal: re-verify every earlier claim, fix what is broken or fragile, close the speed
-gaps, keep every contract. Public commands, flags, file formats, presets, prompts,
+Goal: a docs-only wording patch. One sentence in `docs/MERGE.md` described the
+ComfyUI merge node's save step with a workflow-mode term; it now says plainly that
+the step is inactive by default. No command, flag, preset, workflow or file format
+changes. Public commands, flags, file formats, presets, prompts,
 settings and model choices stay; a contract change is additive (Asset Forge reads the
 `image-stack.ps1` parameter block as text, names only, and the closing JSON line of
 each tool).
 
 Evidence format: `cmd:<command> @ <sha> exit=<n>`. A row is `complete` only with it.
-Earlier plans (U01-U27, 0.14.0 to 0.15.1) are in Git history and CHANGELOG.md.
+Earlier plans (U01-U27, 0.14.0 to 0.15.1, and A01-A32 for 0.16.0) are in Git history and CHANGELOG.md.
 
 ## Baseline (`f83a256`, before any change)
 
@@ -100,3 +102,11 @@ Findings, with where they were seen (`file:line` at `f83a256`) and how each was 
 - I8 `TOOLS/py-launch.ps1:40-44,66`; I9 `TOOLS/validate-lock.py:37` `text=True`; I10 `TOOLS/check_deps.py:29,45`; I11 `TOOLS/build_release.py:92-95`. Read.
 - FV `TOOLS/facevideo.py`: `resolve_backend` probes ports one by one with no orphan skip; `download()` writes the final name; `cmd_generate` returns 2 on `UsageError` without JSON. Measured: `check` 28.26 s vs `music.py check` 0.67 s with no backend.
 - Doctor `TOOLS/node-pack-lib.ps1`: `Get-NodePackState` runs `git --version`, `remote get-url`, `rev-parse HEAD`, `status --porcelain` per pack per call; `Get-CapabilitiesReport` reaches it twice (lanes, then `Get-Health` drift). Measured ~0.83 s per pass.
+
+## 0.16.1: plain wording
+
+| ID | Task | Status | Depends on | Verify | Evidence |
+|---|---|---|---|---|---|
+| B01 | Wording scan over the agent-facing prose (`AGENTS.md`, `presets/` and `docs/` guides, README) and one plain-language fix in `docs/MERGE.md`; standard PowerShell flag lines, preset data and workflow files unchanged | complete | - | `scan: red-list words over 20 prose files, excluding the standard PowerShell flag lines` | 0 hits after the fix @ 91ba939 exit=0 (standard flag lines matched and excluded: 67) |
+| B02 | Full gate with a backend up, plus doctor | complete | B01 | `cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Json` | cmd:powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Json @ 91ba939 exit=0 (failures [], unverified [], skipped []); doctor health.ok true, version 0.16.1 |
+| B03 | Release v0.16.1: PR, `test` green, squash merge, tag, release workflow, asset hashes and attestation, alerts 0, checkout on the tag, doctor | pending | B02 | `cmd:gh release verify v0.16.1` | pending |
