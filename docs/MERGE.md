@@ -155,7 +155,7 @@ and DARE, and Task Arithmetic ignores it.
 ## Why the command line instead of the node
 
 The ComfyUI node patches a model **in memory while ComfyUI runs** and its save
-node ships bypassed. Nothing lands on disk, so you cannot share, compare or keep
+node is inactive by default. Nothing lands on disk, so you cannot share, compare or keep
 the result. The CLI writes a real `.safetensors` with the merge settings recorded
 in its metadata (`modelspec.merge`). That record is incomplete on its own: it
 holds the donor filenames, weights, method and scale, but not the donors' hashes,

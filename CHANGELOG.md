@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.16.1 - plain wording in the merge guide
+
+Docs only; no command, flag, preset or workflow change.
+
+- `docs/MERGE.md` now describes the ComfyUI merge node's save step as inactive by
+  default, in plain terms. The command line remains the way to write a merged
+  `.safetensors` file to disk.
+
 ## v0.16.0 - audit: no tool loses a file, every failure answers in JSON, face video on the shared helpers
 
 Fixes that keep files safe
