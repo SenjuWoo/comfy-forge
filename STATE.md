@@ -6,11 +6,11 @@ window or manual server start, and a clean hand-off to Asset Forge. It also keep
 that stack installed, merges checkpoints, and prepares LoRA datasets. No training,
 no upload.
 
-**Version** - 0.16.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+**Version** - 0.16.1 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
-**NEXT ACTION** - v0.16.0 released and verified (`PLAN.md` A01-A32 complete with evidence).
-Nothing from the audit is open. Still open after 0.16.0: ComfyUI newer than 0.45 once SwarmUI bundles it; `install`
+**NEXT ACTION** - v0.16.1: docs wording patch (see `PLAN.md` B01-B03); release in
+progress. Nothing from the 0.16.0 audit is open. Still open after 0.16.1: ComfyUI newer than 0.45 once SwarmUI bundles it; `install`
 on a clean machine; the five music variants and `trellis2` not installed here.
 
 **How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (rows with their
