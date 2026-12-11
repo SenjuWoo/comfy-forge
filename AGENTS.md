@@ -107,7 +107,7 @@ Call the Python tool directly, or `TOOLS\dataset.ps1` from PowerShell. Do not ro
 - Version: `VERSION`. The top `CHANGELOG.md` heading, `STATE.md` and the release tag must match exactly (`TESTS/Test-Release.ps1`).
 - Node-pack pins: `config/dependencies.lock.json` (`TOOLS/validate-lock.py`).
 - 3D generation settings: `presets/3d/generation.json`; the templates beside it are what runs.
-- Progress, evidence and what is unverified: `STATE.md`. Reports from other tools: `lessons/` (local inbox; an older `FIELD-REPORTS.md` when present).
+- Progress, evidence and what is unverified: `STATE.md`. Reports from other tools: `lesson-inbox/` (local inbox).
 
 ## Boundaries
 
@@ -128,4 +128,4 @@ The list of checks is the table in `TOOLS/preflight.ps1`; CI runs the same scrip
 
 ## Continuing
 
-`STATE.md` has the next action, `PLAN.md` the open rows with their verify commands, `DECISIONS.md` why things are the way they are. Lessons left by other sessions land in `lessons/`: read them first, fold in what holds, delete the file. Release: `docs/MAINTAINERS.md`.
+`STATE.md` has the next action, `PLAN.md` the open rows with their verify commands, `DECISIONS.md` why things are the way they are. Lessons left by other sessions land in `lesson-inbox/`: read them first, fold in what holds, delete the file. Release: `docs/MAINTAINERS.md`.

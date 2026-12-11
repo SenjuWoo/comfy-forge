@@ -128,7 +128,7 @@ def main():
         check("no tracked file names this machine's home folder", not leaks, str(leaks[:5]))
         check("renders, release output and inboxes are ignored",
               all(subprocess.run(["git", "-C", ROOT, "check-ignore", "-q", p]).returncode == 0
-                  for p in ("out/x.png", "release/x.zip", "lessons/x.md")))
+                  for p in ("out/x.png", "release/x.zip", "lesson-inbox/x.md")))
 
     print("REPO CONTRACT: " + ("FAIL" if failures else "PASS"))
     return 1 if failures else 0
