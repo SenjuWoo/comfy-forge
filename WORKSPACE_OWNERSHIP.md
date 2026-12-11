@@ -9,5 +9,5 @@
 - Repository: `https://github.com/SenjuWoo/comfy-forge` (public, MIT). `main` is protected: every change lands through a pull request with the `test` check green; force pushes and deletions are blocked. Preserve its remote and visibility.
 - Read-only inputs: the installed frontend (SwarmUI / ComfyUI) and its Models folder, and any source image folder. This repo writes into the frontend only when explicitly asked (`install`, `merge` output, `mcp -Write`, the weight installers with `-Set`).
 - State/output: `out/` and `artifacts/` are local and git-ignored; model weights are never committed.
-- Release content: the source tree as tagged; `out/`, `FIELD-REPORTS.md` (local inbox, listed in `.git/info/exclude`) and caches are not part of it.
+- Release content: the source tree as tagged; `out/`, `lesson-inbox/` (local inbox, git-ignored) and caches are not part of it.
 - Recovery: `git log` plus the last green tag; `TOOLS/image-stack.ps1 status` reports the installed state; read `STATE.md` before continuing.

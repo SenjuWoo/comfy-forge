@@ -15,7 +15,7 @@ on a clean machine; the five music variants and `trellis2` not installed here.
 
 **How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (rows with their
 verify command and evidence), `DECISIONS.md` (why), `docs/MAINTAINERS.md` (owners,
-rules, release steps). Lessons from other sessions: `lessons/` (read first, fold in,
+rules, release steps). Lessons from other sessions: `lesson-inbox/` (read first, fold in,
 delete). The installed commands (`comfy-forge`, `comfy-3d`, `comfy-music`,
 `comfy-dataset`) run this checkout: keep every commit runnable and end on `main` at
 the release tag.

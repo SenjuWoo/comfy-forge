@@ -3,8 +3,8 @@ out/
 artifacts/
 release/
 
-# Lessons dropped by other sessions: a local inbox, read and deleted by the maintainer.
-lessons/
+# Lesson inbox: findings dropped by other sessions (lesson.py), read and deleted by the maintainer.
+/lesson-inbox/
 *.safetensors
 *.part
 

@@ -30,8 +30,8 @@ NAME = "comfy-forge"
 PAYLOAD = ["VERSION", "LICENSE", "README.md", "CHANGELOG.md", "AGENTS.md", "SECURITY.md", "uabs-companion.json",
            "TOOLS", "presets", "workflows", "config", "docs"]
 # Top-level names that must never be in the archive, whatever PAYLOAD says later.
-FORBIDDEN = {"TESTS", ".github", "lessons", "out", "artifacts", "release", "STATE.md", "PLAN.md", "DECISIONS.md",
-             "FIELD-REPORTS.md", "WORKSPACE_OWNERSHIP.md"}
+FORBIDDEN = {"TESTS", ".github", "lesson-inbox", "out", "artifacts", "release", "STATE.md", "PLAN.md", "DECISIONS.md",
+             "WORKSPACE_OWNERSHIP.md"}
 
 
 class BuildError(Exception):
