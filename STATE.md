@@ -1,5 +1,7 @@
 # STATE
 
+- **Version**: 0.16.2 (2026-12-11): AI-first contract — `comfy-forge plan|doctor|capabilities`, per-lane passthrough, opt-in MCP bridge (`forge_mcp.py`), agent-contract test in preflight.
+
 **Goal** - the generative lane for an agent that writes only text and code: prompt to
 image, to game-ready 3D model, to song, to a moving portrait, through a local SwarmUI/ComfyUI, with no
 window or manual server start, and a clean hand-off to Asset Forge. It also keeps

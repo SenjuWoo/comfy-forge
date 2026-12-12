@@ -28,7 +28,7 @@ NAME = "comfy-forge"
 
 # The runtime payload. State, plans, decisions, tests, CI and local inboxes stay out.
 PAYLOAD = ["VERSION", "LICENSE", "README.md", "CHANGELOG.md", "AGENTS.md", "SECURITY.md", "uabs-companion.json",
-           "TOOLS", "presets", "workflows", "config", "docs"]
+           "TOOLS", "presets", "workflows", "config", "docs", "forge_mcp.py", "comfy-forge.cmd"]
 # Top-level names that must never be in the archive, whatever PAYLOAD says later.
 FORBIDDEN = {"TESTS", ".github", "lesson-inbox", "out", "artifacts", "release", "STATE.md", "PLAN.md", "DECISIONS.md",
              "WORKSPACE_OWNERSHIP.md"}
