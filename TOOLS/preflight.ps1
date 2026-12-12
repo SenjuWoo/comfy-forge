@@ -69,6 +69,7 @@ $checks = @(
   @{ Name = 'dependency lock';       Kind = 'py'; File = 'TOOLS\validate-lock.py'; Unverified = 3 }
   @{ Name = 'release build';         Kind = 'py'; File = 'TESTS\test_release_build.py'; Unverified = 3 }
   @{ Name = 'MCP surface';           Kind = 'py'; File = 'TESTS\test_mcp_handshake.py'; Unverified = 3 }
+  @{ Name = 'agent contract';        Kind = 'py'; File = 'TESTS\test_agent_contract.py' }
 )
 
 function Quote-Arg([string]$a) { if ($a -match '[\s"]') { '"' + ($a -replace '"', '\"') + '"' } else { $a } }

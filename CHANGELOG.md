@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.2 - 2026-12-11
+
+AI-first contract: --json accepted on every command, capabilities and plan on every forge, an opt-in stdio MCP bridge (python forge_mcp.py: plan, capabilities, doctor, run), and an agent-contract test in the suite. Gains `comfy-forge plan|doctor|capabilities` and one entry point per lane.
+
 ## v0.16.1 - plain wording in the merge guide
 
 Docs only; no command, flag, preset or workflow change.
