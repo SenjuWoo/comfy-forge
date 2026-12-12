@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.16.4 - agent contract docs (2026-12-12)
+
+- Re-cut of 0.16.3 (its tag is locked by GitHub's immutable-release protection after the 0.16.3 release was deleted during a republish; the tag itself cannot move either). Same tree plus the agent-contract block in AGENTS.md.
+
 ## v0.16.3 - agent contract (2026-12-11)
 
 - Re-cut of 0.16.2: its tag name cannot be re-created after a mistaken deletion (repository ruleset), so the same tree ships as 0.16.3.
