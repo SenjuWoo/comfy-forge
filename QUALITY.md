@@ -4,10 +4,10 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 0.16.1
-Commit: 91ba939
-Date: 2026-12-09
-Assessor: Hermes session (0.16.1 wording patch), from doctor (health.ok) and the full gate with a backend up (`verify -Json` exit 0, failures/unverified/skipped empty) at 91ba939; docs-only change, so the 0.16.0 scores stand with the evidence row refreshed
+Version: 0.16.2
+Commit: fbfe4e5
+Date: 2026-12-11
+Assessor: Hermes session (0.16.2 agent contract), from the PR #71 gate (preflight green incl. agent-contract + MCP handshake at fbfe4e5) and the 0.16.1 backend-up evidence at 91ba939; additive CLI surface only (comfy-forge entry point, lane passthrough unchanged, opt-in MCP bridge), so the 0.16.0 scores stand
 Verdict: usable-with-gaps
 Bar: ComfyUI's own API scripts and SwarmUI's API as a driver for an agent: one call, a file and a JSON line back, no window
 
