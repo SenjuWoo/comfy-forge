@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.16.3 - agent contract (2026-12-11)
+
+- Re-cut of 0.16.2: its tag name cannot be re-created after a mistaken deletion (repository ruleset), so the same tree ships as 0.16.3.
+- `comfy-forge plan|doctor|capabilities`, lane passthrough, opt-in MCP bridge (`forge_mcp.py`), agent-contract test in preflight. No command, flag or workflow changes.
+
 ## v0.16.2 - agent contract (2026-12-11)
 
 AI-first contract: --json accepted on every command, capabilities and plan on every forge, an opt-in stdio MCP bridge (python forge_mcp.py: plan, capabilities, doctor, run), and an agent-contract test in the suite. Gains `comfy-forge plan|doctor|capabilities` and one entry point per lane.
