@@ -129,3 +129,10 @@ The list of checks is the table in `TOOLS/preflight.ps1`; CI runs the same scrip
 ## Continuing
 
 `STATE.md` has the next action, `PLAN.md` the open rows with their verify commands, `DECISIONS.md` why things are the way they are. Lessons left by other sessions land in `lesson-inbox/`: read them first, fold in what holds, delete the file. Release: `docs/MAINTAINERS.md`.
+
+## Agent contract (all forges)
+
+- Every command accepts `--json` (JSON on stdout; errors are one JSON envelope on stdout, stderr stays empty, exit 2 = usage). `--version` exits 0.
+- ``comfy-forge.cmd <cmd>`` — `capabilities` is brief by default (full dump behind its flag); `doctor` and `plan "<task>"` exist on every forge.
+- MCP: opt-in MCP bridge `forge_mcp.py`: tools `plan` / `capabilities` / `doctor` / `run`, stdio, never auto-started.
+- Conformance: this repo's `test_agent_contract.py` runs in its suite/CI.
