@@ -58,25 +58,19 @@ class AgentContract(unittest.TestCase):
             self.assertEqual(r.returncode, 0, f"{name}: {r.stdout}{r.stderr}")
             self.assertRegex(r.stdout, r"\d+\.\d+\.\d+")
 
-    def test_capabilities_and_plan_accept_json(self):
+    def test_listings_and_plan_are_bounded_compact_json(self):
         for name, base in BASES.items():
             for args in (("capabilities", "--json"), ("plan", "make a sprite", "--json"), ("doctor", "--json")):
                 r = cli(base, *args)
                 self.assertEqual(r.returncode, 0, f"{name} {args}\n{r.stdout}\n{r.stderr}")
                 doc = json.loads(r.stdout)  # the whole of stdout is one JSON document
                 self.assertIsInstance(doc, dict)
+                size = len(r.stdout.encode("utf-8"))
+                self.assertLess(size, CEILING, f"{name} {args} printed {size} bytes")
+                self.assertEqual(r.stdout.strip().count("\n"), 0, f"{name} {args}: JSON is not compact")
                 if args[0] == "plan":
                     self.assertTrue(doc.get("ok"), doc)
                     self.assertEqual(doc["routes"][0]["lane"], "image", f"{name}: {doc}")
-
-    def test_default_listings_stay_under_the_ceiling(self):
-        for name, base in BASES.items():
-            for args in (("capabilities",), ("doctor",)):
-                r = cli(base, *args)
-                size = len(r.stdout.encode("utf-8"))
-                self.assertEqual(r.returncode, 0, f"{name} {args}: {r.stderr}")
-                self.assertLess(size, CEILING, f"{name} {args} printed {size} bytes")
-                self.assertEqual(r.stdout.strip().count("\n"), 0, f"{name} {args}: JSON is not compact")
 
     def test_full_listing_is_behind_a_flag(self):
         base = BASES.get("PATH comfy-forge")

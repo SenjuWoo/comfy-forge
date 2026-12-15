@@ -122,6 +122,14 @@ foreach ($lane in $wanted) {
   if ($caps -and $caps.lanes.$lane.command -and $caps.lanes.$lane.ready -is [bool]) { continue }
   Fail "capabilities lane '$lane' lacks a command or a ready flag"
 }
+# Bounded listings: capabilities (and doctor, below) are one compact line under 8 KB
+# by default; -Full (or --full) carries the route keywords and the rest.
+function Test-Listing($Verb, $Result) {
+  $bytes = [Text.Encoding]::UTF8.GetByteCount($Result.Text.Trim())
+  if ($Result.Exit -eq 0 -and $bytes -lt 8192 -and $Result.Text.Trim() -notmatch "`n") { Pass "$Verb is one compact line of $bytes bytes (< 8192)" }
+  else { Fail "$Verb default listing: exit=$($Result.Exit) bytes=$bytes" }
+}
+Test-Listing 'capabilities' $r
 
 # --version: every command prints "comfy-forge <VERSION>" and exits 0. The ps1 CLI
 # used to answer with a PowerShell parameter-binding error.
@@ -152,6 +160,7 @@ if ($r.Exit -eq 0 -and $doc -and $doc.lanes -and $doc.version) {
 } else {
   Fail "doctor exit=$($r.Exit) is not a clean health report: $($r.Text.Trim())"
 }
+Test-Listing 'doctor' $r
 
 # capabilities.gpu: read-only GPU-Forge state. A stand-in gpuforge prints the JSON the
 # real one does; 'none' turns the probe off; a broken one is an error field, never a crash.
@@ -408,21 +417,12 @@ try {
 } finally { Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue }
 
 # plan: the request as plain words (how `comfy-forge plan "make a sprite"` arrives) or -Prompt.
-foreach ($planArgs in @(@('plan', 'make a sprite', '--json'), @('plan', 'make', 'a', 'sprite'), @('plan', '-Prompt', 'make a sprite'))) {
+foreach ($planArgs in @(@('plan', 'make', 'a', 'sprite', '--json'), @('plan', '-Prompt', 'make a sprite'))) {
   $r = Invoke-Cli $planArgs
   $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
   if ($r.Exit -eq 0 -and $j -and $j.ok -eq $true -and $j.request -eq 'make a sprite' -and $j.routes[0].lane -eq 'image' -and $j.next) {
     Pass "plan routes '$($planArgs -join ' ')' to the image lane with the next command"
   } else { Fail "plan '$($planArgs -join ' ')': exit=$($r.Exit) $($r.Text.Substring(0, [Math]::Min(300, $r.Text.Length)))" }
-}
-
-# Bounded listings: capabilities and doctor are one compact line under 8 KB by
-# default; -Full (or --full) carries the route keywords and the rest.
-foreach ($verb in @('capabilities', 'doctor')) {
-  $r = Invoke-Cli @($verb)
-  $bytes = [Text.Encoding]::UTF8.GetByteCount($r.Text.Trim())
-  if ($r.Exit -eq 0 -and $bytes -lt 8192 -and $r.Text.Trim() -notmatch "`n") { Pass "$verb is one compact line of $bytes bytes (< 8192)" }
-  else { Fail "$verb default listing: exit=$($r.Exit) bytes=$bytes" }
 }
 
 $r = Invoke-Cli @('generate', '-Preset', 'no such preset', '-NoStart', '-Json')
