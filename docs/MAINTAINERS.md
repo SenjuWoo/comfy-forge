@@ -84,15 +84,19 @@ $py = powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 
 ## Releasing
 
 1. `VERSION`, the top `CHANGELOG.md` heading and `STATE.md` name the new version (`TESTS/Test-Release.ps1`).
-2. Pull request to `main`; the `test` check must be green on the head commit; squash merge.
-3. Tag the merge commit `v<version>` and push the tag. `release-verify` runs the gate on
+2. Pull request to `main`; the `test` check and CodeQL must be green on the head commit;
+   squash merge, then wait for CI and CodeQL on the merge commit.
+3. Tag the merge commit `v<version>` and push the tag (never before CI is green; a
+   published tag never moves and an asset is never replaced: a mistake is a new patch). `release-verify` runs the gate on
    the tagged tree, builds the archive twice (`TOOLS/build_release.py`), attests it and
    publishes it with `SHA256SUMS`, `MANIFEST.json` and `RECEIPT.json`.
 4. Prove it: `python TOOLS/build_release.py v<version> --out release` locally gives the
    same archive hash as the published `SHA256SUMS`, and
    `gh attestation verify release/comfy-forge-<version>.zip -R SenjuWoo/comfy-forge` passes.
 5. Dependabot, code-scanning and secret-scanning alerts are 0 on the new commit.
-6. The installed checkout is on the tag and `image-stack.ps1 doctor` reports `health.ok`.
+6. Install on this PC: the PATH commands run this checkout, so `git checkout main` and
+   `git pull --ff-only` (now at the tag), then `comfy-forge --version` names the release
+   and `comfy-forge doctor` reports `health.ok`. The forge ships no installed skill copy.
 
 ## Known limits
 

@@ -4,6 +4,15 @@
 into a training dataset for Anima. It never trains and never uploads. Source images and
 their `.txt` captions are **read-only**; everything it produces lands in a new folder.
 
+## Rules for agents
+
+1. `inspect` first. It is read-only and its last line is the build command that fits the folder.
+2. Build with `--mode convert` when every image already has a `.txt`: no tagger, no model, deterministic text work. Existing tags are kept; nothing is replaced by generated prose.
+3. Read the result (`--json`, or `_review.tsv`). Exit `2` means an image was left out for a problem or something failed; each has a status and a reason. An exact duplicate left out is expected and still exits `0`.
+4. `validate` the archive before handing it over.
+
+Call the Python tool directly, or `TOOLS\dataset.ps1` from PowerShell. Do not route dataset arguments through `image-stack.ps1`: PowerShell binds `--out` and `--mode` to that script's own parameters.
+
 ## Three commands
 
 ```

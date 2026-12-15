@@ -25,6 +25,7 @@
     "capabilities": {
       "cli": "TOOLS/image-stack.ps1",
       "list": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "TOOLS/image-stack.ps1", "capabilities"],
+      "plan": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "TOOLS/image-stack.ps1", "plan", "<request>", "-Json"],
       "route": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "TOOLS/image-stack.ps1", "route", "-Prompt", "<request>"],
       "mcp": false,
       "skills": [],
@@ -41,7 +42,7 @@
       "GPU-Forge optional (read-only view of the card)"
     ],
     "platforms": ["windows"],
-    "notes": "Owns generation through a local SwarmUI/ComfyUI: images, edits, 3D models from a picture or text, ACE-Step music, checkpoint merges, LoRA dataset preparation. `comfy-forge doctor` prints every lane with its command and a `health` verdict split by cause; `comfy-forge route -Prompt \"...\"` names the command for a job. Asset production and export belong to AssetForge.",
+    "notes": "Owns generation through a local SwarmUI/ComfyUI: images, edits, 3D models from a picture or text, ACE-Step music, checkpoint merges, LoRA dataset preparation. `comfy-forge doctor` prints every lane with its command and a `health` verdict split by cause (brief by default, -Full for everything); `comfy-forge plan \"...\"` names the command for a job. MCP is opt-in and never registered automatically: `python forge_mcp.py` (stdio). Asset production and export belong to AssetForge.",
     "launch": [
       { "name": "comfy-forge", "launcher": "TOOLS/image-stack.ps1" },
       { "name": "comfy-dataset", "launcher": "TOOLS/dataset.ps1" },

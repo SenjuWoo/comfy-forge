@@ -8,6 +8,15 @@ portrait and interpolated. That pose video (dots, plus an overlay preview) can
 stand alone, or feed Wan 2.2 VACE to render the portrait itself moving. It does
 not train anything and does not upload anything.
 
+## Rules for agents
+
+1. `check --variant all` first. It finds the backend itself (ports 8188 and 7820-7832); exit 3 means no backend, 1 names the missing node, pack or file. Weights are opt-in downloads (`pose` 1.6 GB, `video` ~43 GB); never download without the operator's go-ahead.
+2. Feed one frontal face: crop a full scene to the face before `pose`/`video`. Read the overlay MP4's first frame before rendering video - if the dots are off the irises/lids/lips, fix the input image, not the prompt.
+3. `pose` prints the template's `prompt_hint`; pass it to `video --hint` (the dots carry geometry, the hint carries deformation cues). `morph` retargets `--expression` faces onto `--image` and interpolates; the shipped template takes exactly 3 expressions.
+4. What ran on this machine, with sizes, times and VRAM, is in "Verified and not verified" below. Odd pixel dimensions are refused up front (libx264 cannot encode them). The 1B checkpoint, the LTX/MiniMax lanes and full-frame crowd inputs are **not** verified.
+5. Call `TOOLS\facevideo.ps1` or `facevideo.py` directly, never through `image-stack.ps1`. It shares music's backend helpers (parallel port probe, orphan skip, headless start, `.part` downloads); a bad command line on `pose`/`morph`/`video` is exit 2 with the JSON line, checked before the backend starts.
+6. The graphs come from the `presets/facevideo/` templates (upstream SYSTMS-Pose examples, checkpoint swapped to the pinned 0.4B; `NOTICE.md` beside them). `TESTS/test_facevideo.py` fails if the conversion drifts.
+
 ## Quick start
 
 ```powershell

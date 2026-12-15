@@ -5,6 +5,17 @@ optionally give lyrics, and get a song file back. It does not train anything and
 upload anything. Sound effects and game audio production are Asset Forge's job; this is
 for full songs and instrumentals.
 
+## Rules for agents
+
+1. `check` first (`--variant all` lists every variant). It finds the backend itself: `--url`, `COMFYUI_URL`, then ports 8188 and 7820-7832. Exit 3 means no backend, 1 means a node or model file is missing (it names the installer set).
+2. `build` writes the API graph with no backend, for review or for another submitter.
+3. `generate` prints one JSON line last (`files`, `seeds`, `takes`); every audio file has a `<file>.json` sidecar. Reproduce or vary a take with `--from <sidecar>` (plus `--reseed` for new seeds). Warnings (early silence, long lyrics, a skipped orphaned backend) print with the progress lines and are listed in the closing line's `warnings`.
+4. With no `--url` and nothing answering, `generate` starts the backend headless. An explicit `--url` or `COMFYUI_URL` is never replaced by another server.
+5. Call `TOOLS\music.ps1` or `music.py` directly. Do not route music arguments through `image-stack.ps1` (`--out`, `--seed`, `--format` bind to its parameters).
+6. The six `presets/music/` files are upstream templates; `TESTS/test_music.py` fails if the generator drifts from them. Change a variant by changing both together.
+7. Weights are opt-in downloads (up to ~28 GB for `all`). Never download without the operator's go-ahead; `-WhatIf` lists the files.
+8. Sound effects and game-audio production belong to Asset Forge, not here. Asset Forge's `audio-music` recipe calls `music.py generate`; keep its flags and the closing JSON line compatible.
+
 ## Quick start
 
 ```powershell

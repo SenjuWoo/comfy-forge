@@ -8,6 +8,13 @@ powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 generate -Prompt 
 
 Nothing has to be running first. When SwarmUI does not answer, `generate` starts it headless (no window, no browser), waits until its ComfyUI backend has loaded (about 45 seconds on the reference machine) and leaves it running for the next render. `image-stack.ps1 stop` ends it. `-NoStart` refuses instead of starting.
 
+## Rules for agents
+
+1. `generate` picks the model: `-Model` (a full name or a bare file name), else the preset's own, else `COMFY_FORGE_MODEL`, else the first model SwarmUI lists for the preset's family. It prints the choice. A name that fits two files is refused.
+2. A preset is sampler settings, not a model: an Anima preset with an SDXL model is noise. Keep the family the same.
+3. `-Set key=value` sends any SwarmUI parameter by its id (`aspectratio=16:9`); list the ids with SwarmUI's `ListT2IParams` API.
+4. Call `image-stack.ps1` itself for images. Do not route image arguments through `music.ps1`, `model3d.ps1` or `dataset.ps1`.
+
 ## Options
 
 | Option | What it does | SwarmUI parameter |

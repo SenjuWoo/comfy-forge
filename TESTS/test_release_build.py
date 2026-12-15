@@ -7,6 +7,7 @@ Exit 0 pass, 1 fail, 3 when this is not a Git checkout (nothing to archive).
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +25,40 @@ def check(name, ok, detail=""):
     print(("ok   " if ok else "FAIL ") + name + (f": {detail}" if detail and not ok else ""))
     if not ok:
         failures.append(name)
+
+
+NAMING_DOCS = ("AGENTS.md", "CLAUDE.md", "README.md")
+CHECKOUT_ONLY_NOTE = "exist in the Git checkout only"
+
+
+def docs_named_but_not_shipped(shipped):
+    """Paths in the agent docs that are tracked here but absent from the archive.
+
+    A doc may name a checkout-only folder or file (build_release.FORBIDDEN) only when
+    AGENTS.md says those exist in the Git checkout only; everything else must ship."""
+    run = subprocess.run(["git", "-C", ROOT, "ls-files"], capture_output=True, text=True)
+    tracked = set(run.stdout.splitlines())
+    folders = {p.rsplit("/", 1)[0] for p in tracked if "/" in p}
+    folders |= {f.rsplit("/", i)[0] for f in list(folders) for i in range(1, f.count("/") + 1)}
+    agents = open(os.path.join(ROOT, "AGENTS.md"), encoding="utf-8").read()
+    allowed = build_release.FORBIDDEN if CHECKOUT_ONLY_NOTE in agents else set()
+    missing = []
+    for doc in NAMING_DOCS:
+        with open(os.path.join(ROOT, doc), encoding="utf-8") as fh:
+            text = fh.read()
+        for token in set(re.findall(r"[A-Za-z0-9_.\-]+(?:[\\/][A-Za-z0-9_.\-]+)*[\\/]?", text)):
+            path = token.replace("\\", "/").strip("/").strip(".")
+            if not path or path.startswith("."):
+                continue
+            if path in tracked:
+                ok = path in shipped
+            elif path in folders:
+                ok = any(s.startswith(path + "/") for s in shipped)
+            else:
+                continue  # not a file of this repo (a URL part, a placeholder, an output name)
+            if not ok and path.split("/")[0] not in allowed:
+                missing.append(f"{doc}: {path}")
+    return sorted(set(missing))
 
 
 def main():
@@ -75,6 +110,10 @@ def main():
         check("only the runtime payload ships", tops <= set(build_release.PAYLOAD), str(sorted(tops - set(build_release.PAYLOAD))))
         check("tests, state and plans do not ship", not (tops & build_release.FORBIDDEN), str(sorted(tops & build_release.FORBIDDEN)))
         check("the CLI and its help ship", prefix + "TOOLS/image-stack.ps1" in names and prefix + "AGENTS.md" in names)
+        shipped = {n[len(prefix):] for n in names}
+        missing = docs_named_but_not_shipped(shipped)
+        check("every tracked file the agent docs and README name ships (or is checkout-only by design)",
+              not missing, str(missing[:8]))
 
         bad_ref = subprocess.run([sys.executable, os.path.join(ROOT, "TOOLS", "build_release.py"), "no-such-ref", "--out", out],
                                  capture_output=True, text=True)

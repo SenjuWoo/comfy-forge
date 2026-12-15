@@ -101,20 +101,42 @@ def main():
         check(f"launcher {item.get('name')} exists", os.path.isfile(os.path.join(ROOT, item.get("launcher", "?"))))
     for marker in entry.get("markers", []):
         check(f"marker {marker} exists", os.path.exists(os.path.join(ROOT, marker)))
-    check("STATE.md names a next action", "NEXT ACTION" in read("STATE.md"))
+    state = read("STATE.md")
+    current = read("VERSION").strip()
+    check("STATE.md names a next action", "NEXT ACTION" in state)
+    # Current truth only: a body that still calls an older release the version passed a
+    # one-line match before (0.16.4 header over a 0.16.1 body).
+    labelled = re.findall(r"(?im)^\**(?:-\s*)?\**version\**\s*[-:]\s*\**\s*v?(\d+\.\d+\.\d+)", state)
+    check("STATE.md has one Version line and it is VERSION", labelled == [current], str(labelled))
+    for line in state.splitlines():
+        if re.search(r"(?i)next action|last release", line):
+            stale = [v for v in re.findall(r"\b\d+\.\d+\.\d+\b", line) if v != current]
+            check(f"STATE.md '{line[:30]}' names no other version", not stale, str(stale))
     plan = read("PLAN.md")
-    rows = [line for line in plan.splitlines() if re.match(r"\| [A-Z]\d+ \|", line)]
+    rows = [line for line in plan.splitlines() if re.match(r"\| [A-Z]+\d+ \|", line)]
     bad = [r.split("|")[1].strip() for r in rows
            if r.split("|")[3].strip() == "complete" and not re.search(r"@ [0-9a-f]{7,40}\b", r.split("|")[6])]
-    check("every complete PLAN row carries evidence at a commit", bool(rows) and not bad, str(bad))
+    check("every complete PLAN row carries evidence at a commit", not bad, str(bad))
+    check("CLAUDE.md is the one line @AGENTS.md", read("CLAUDE.md").strip() == "@AGENTS.md")
+    check("QUALITY.md assesses the current version",
+          re.search(rf"(?m)^Version: {re.escape(current)}$", read("QUALITY.md")) is not None)
+    check("ROADMAP.md does not exist (open ideas are PLAN rows)", not os.path.exists(os.path.join(ROOT, "ROADMAP.md")))
 
     # Nothing of the machine it was written on in what gets published.
     files = tracked()
     if files is None:
         print("skip no Git checkout: tracked-file checks")
     else:
+        # Public text names only SenjuWoo. Everything below comes from this machine at
+        # run time (home folder, where the checkout lives, the committer name), so the
+        # test itself names nobody.
         home = os.path.basename(os.path.expanduser("~")).lower()
         generic = {"runneradmin", "runner", "user", "admin", "administrator", "root", ""}
+        parent = os.path.dirname(ROOT)
+        layout = [p for p in {parent, parent.replace("\\", "/"), parent.replace("\\", "\\\\")}
+                  if len(parent) > 12 and not re.search(r"(?i)[\\/](a|runner|work|home)$", parent)]
+        who = subprocess.run(["git", "-C", ROOT, "config", "user.name"], capture_output=True, text=True).stdout.strip()
+        names = [n for n in {who} if n and n.lower() not in {"senjuwoo", "senju"} and len(n) > 2]
         leaks = []
         for rel in files:
             if rel.endswith((".png", ".jpg", ".glb", ".zip")):
@@ -124,8 +146,11 @@ def main():
             except (UnicodeDecodeError, OSError):
                 continue
             if home not in generic and re.search(rf"(?i)users[\\/]+{re.escape(home)}\b", text):
-                leaks.append(rel)
-        check("no tracked file names this machine's home folder", not leaks, str(leaks[:5]))
+                leaks.append(f"{rel}: home folder")
+            low = text.lower()
+            leaks += [f"{rel}: checkout path" for p in layout if p.lower() in low]
+            leaks += [f"{rel}: committer name" for n in names if re.search(rf"(?i)\b{re.escape(n)}\b", text)]
+        check("no tracked file names this machine's home folder, checkout path or another name", not leaks, str(leaks[:5]))
         check("renders, release output and inboxes are ignored",
               all(subprocess.run(["git", "-C", ROOT, "check-ignore", "-q", p]).returncode == 0
                   for p in ("out/x.png", "release/x.zip", "lesson-inbox/x.md")))

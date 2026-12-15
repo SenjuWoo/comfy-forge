@@ -88,9 +88,9 @@ powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 stop             
 | Verb | What it does |
 |---|---|
 | `status` | Frontend, models, server, ComfyUI port, node packs, music, 3D and face-video lanes, each with a fix line |
-| `capabilities` | The same as one JSON object, for a program to read |
+| `capabilities` | The same as one compact JSON object, for a program to read (brief, under 8 KB; `-Full` for everything) |
 | `doctor` | That JSON as a health check: `health.ok`, and every problem by cause (toolchain, discovery, payload) with the command that fixes it. Always exits 0 |
-| `route -Prompt "<request>"` | Which lane and command fit a request, with its guide, as JSON |
+| `plan "<request>"` / `route -Prompt "<request>"` | Which lane and command fit a request, with its guide, as JSON |
 | `verify` | Every local check with one verdict; `-Quick`, `-Only <pattern>`, `-Json` (ends with a `failures` list) |
 | `start` / `stop` | Start SwarmUI headless and wait until its ComfyUI backend can render / stop the backend `start` launched (never one you started, never one mid-render without `-Force`) |
 | `install` | Models, the pinned node packs (HaDeS, RES4LYF, Sapiens2, SYSTMS-Pose) and the Python merge modules: whatever is missing |
@@ -101,7 +101,8 @@ powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 stop             
 | `python` | Print the interpreter the stack uses (the one with torch) |
 
 With `-Json`, a command that fails still ends with one JSON object (`"ok": false`, the
-message and one working example), and a mistyped verb or flag is named with an example.
+message and one working example), and a mistyped verb or flag is a usage error (exit 2)
+named with an example and the next command to run.
 
 The other lanes are Python tools with `variants`, `check`, `build` and `generate` subcommands:
 
@@ -126,7 +127,7 @@ powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 capabilities
 prints one JSON object: every lane (image, 3D, music, face video, dataset, merge, MCP), whether it is
 ready on this machine, the command that runs it and the command that fixes what is
 missing. Every generating command ends with one JSON line and writes a `.json` sidecar
-beside each file. Exit codes: `image-stack.ps1` 0 done, 1 refused or failed; `model3d.py`,
+beside each file. Exit codes: `image-stack.ps1` 0 done, 1 refused or failed, 2 usage; `model3d.py`,
 `music.py` and `facevideo.py` 0 done, 1 failed, 2 bad arguments, 3 no backend. The runbook is
 [AGENTS.md](AGENTS.md).
 
@@ -362,7 +363,7 @@ More in [docs/TESTING.md](docs/TESTING.md).
 ## Layout
 
 ```text
-TOOLS/image-stack.ps1            the CLI: doctor, route, status, capabilities, start, stop, install, presets, generate, merge, mcp, verify
+TOOLS/image-stack.ps1            the CLI: doctor, plan, route, status, capabilities, start, stop, install, presets, generate, merge, mcp, verify
 TOOLS/model3d.py, model3d.ps1    image or text to a 3D model through the shipped templates
 TOOLS/game-ready.ps1             a generated .glb to a game-ready mesh (AssetForge does the work)
 TOOLS/music.py, music.ps1        ACE-Step 1.5 song generation through ComfyUI

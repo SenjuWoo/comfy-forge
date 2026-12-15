@@ -2,7 +2,7 @@
 
 `<SwarmUI>` below is your SwarmUI folder. `powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 python` prints the interpreter the stack uses, so the long path never has to be typed.
 
-Two layers. The fast layer runs anywhere in about a minute; the live layer needs
+Two layers. The fast layer runs anywhere in about two and a half minutes; the live layer needs
 a real ComfyUI with models and a GPU, and it is the only layer that proves the
 installation actually renders.
 
@@ -11,8 +11,8 @@ installation actually renders.
 From the repo root, in Windows PowerShell 5.1 or PowerShell 7:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify            # every check, about a minute
-powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Quick     # skips the slow suites, about 15 s
+powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify            # every check, about 150 s
+powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Quick     # skips the slow suites, about 45 s
 powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Only music  # checks whose name or file matches
 powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Json      # one JSON object ending in `failures`
 ```
