@@ -379,14 +379,51 @@ function Get-LastJson([string]$Text) {
 }
 
 $r = Invoke-Cli @('genrate', '-Prompt', 'x')
-if ($r.Exit -eq 1 -and $r.Text -match "unknown verb 'genrate'" -and $r.Text -match 'example:' -and $r.Text -notmatch 'ParameterBinding|CategoryInfo') {
-  Pass 'an unknown verb is a named error with a working example, not a PowerShell binding error'
+if ($r.Exit -eq 2 -and $r.Text -match "unknown verb 'genrate'" -and $r.Text -match 'example:' -and $r.Text -match 'next: comfy-forge generate ' -and
+    $r.Text -notmatch 'ParameterBinding|CategoryInfo') {
+  Pass 'an unknown verb is a usage error (exit 2) with a working example and the verb it was close to'
 } else { Fail "unknown verb: exit=$($r.Exit) $($r.Text.Trim())" }
 
 $r = Invoke-Cli @('status', 'stray-word')
-if ($r.Exit -eq 1 -and $r.Text -match 'stray-word' -and $r.Text -match 'example:' -and $r.Text -notmatch 'CategoryInfo') {
-  Pass 'a stray argument is named, with an example'
+if ($r.Exit -eq 2 -and $r.Text -match 'stray-word' -and $r.Text -match 'example:' -and $r.Text -notmatch 'CategoryInfo') {
+  Pass 'a stray argument is named, with an example (exit 2)'
 } else { Fail "stray argument: exit=$($r.Exit) $($r.Text.Trim())" }
+
+# The fleet usage contract: with --json a usage error is one JSON object on stdout,
+# stderr empty, exit 2, with error, fix and the next command (naming a verb).
+$errFile = [IO.Path]::GetTempFileName()
+try {
+  foreach ($case in @(@('bogusverb', '--json'), @('plan', '-Json'), @('route', '-Json'), @('status', 'stray', '--json'))) {
+    $ErrorActionPreference = 'Continue'
+    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $cli @case 2>$errFile | Out-String
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    $err = [IO.File]::ReadAllText($errFile)
+    $j = $null; try { $j = $out | ConvertFrom-Json } catch { }
+    if ($code -eq 2 -and -not $err.Trim() -and $j -and $j.ok -eq $false -and $j.usage -eq $true -and $j.error.message -and $j.fix -and
+        $j.next -match '^comfy-forge [a-z]+') {
+      Pass "usage error '$($case -join ' ')' is one JSON envelope, exit 2, stderr empty, next: $($j.next)"
+    } else { Fail "usage envelope '$($case -join ' ')': exit=$code stderr=$($err.Trim()) out=$($out.Trim())" }
+  }
+} finally { Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue }
+
+# plan: the request as plain words (how `comfy-forge plan "make a sprite"` arrives) or -Prompt.
+foreach ($planArgs in @(@('plan', 'make a sprite', '--json'), @('plan', 'make', 'a', 'sprite'), @('plan', '-Prompt', 'make a sprite'))) {
+  $r = Invoke-Cli $planArgs
+  $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
+  if ($r.Exit -eq 0 -and $j -and $j.ok -eq $true -and $j.request -eq 'make a sprite' -and $j.routes[0].lane -eq 'image' -and $j.next) {
+    Pass "plan routes '$($planArgs -join ' ')' to the image lane with the next command"
+  } else { Fail "plan '$($planArgs -join ' ')': exit=$($r.Exit) $($r.Text.Substring(0, [Math]::Min(300, $r.Text.Length)))" }
+}
+
+# Bounded listings: capabilities and doctor are one compact line under 8 KB by
+# default; -Full (or --full) carries the route keywords and the rest.
+foreach ($verb in @('capabilities', 'doctor')) {
+  $r = Invoke-Cli @($verb)
+  $bytes = [Text.Encoding]::UTF8.GetByteCount($r.Text.Trim())
+  if ($r.Exit -eq 0 -and $bytes -lt 8192 -and $r.Text.Trim() -notmatch "`n") { Pass "$verb is one compact line of $bytes bytes (< 8192)" }
+  else { Fail "$verb default listing: exit=$($r.Exit) bytes=$bytes" }
+}
 
 $r = Invoke-Cli @('generate', '-Preset', 'no such preset', '-NoStart', '-Json')
 $j = Get-LastJson $r.Text
@@ -429,7 +466,7 @@ foreach ($case in @(
   } else { Fail "route '$($case.Ask)': exit=$($r.Exit) first=$(if ($j) { $j.routes[0].lane }) $($r.Text.Substring(0, [Math]::Min(200, $r.Text.Length)))" }
 }
 $r = Invoke-Cli @('route')
-if ($r.Exit -eq 1 -and $r.Text -match 'example:') { Pass 'route without -Prompt says how to call it' }
+if ($r.Exit -eq 2 -and $r.Text -match 'example:') { Pass 'route without -Prompt is a usage error that says how to call it' }
 else { Fail "route without -Prompt: exit=$($r.Exit) $($r.Text.Trim())" }
 
 $r = Invoke-Cli @('doctor')
@@ -442,7 +479,14 @@ if ($r.Exit -eq 0 -and $j -and $null -ne $j.health.ok -and @($j.health.checked.P
   Pass 'doctor carries a health verdict: problems split by cause, each with its fix'
 } else { Fail "doctor health: exit=$($r.Exit) $($r.Text.Substring(0, [Math]::Min(300, $r.Text.Length)))" }
 foreach ($lane in @('image', 'model3d', 'music', 'dataset')) {
-  if (-not ($j -and $j.lanes.$lane.guide -and @($j.lanes.$lane.keywords).Count)) { Fail "doctor lane $lane has no guide or keywords" }
+  if (-not ($j -and $j.lanes.$lane.guide)) { Fail "doctor lane $lane has no guide" }
+}
+$r = Invoke-Cli @('doctor', '-Full')
+$j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
+foreach ($lane in @('image', 'model3d', 'music', 'dataset')) {
+  if (-not ($r.Exit -eq 0 -and $j -and (Test-Path -LiteralPath $j.lanes.$lane.guide) -and @($j.lanes.$lane.keywords).Count)) {
+    Fail "doctor -Full lane $lane has no guide file or no keywords"
+  }
 }
 
 # A broken state folder is a discovery problem with a fix, and doctor still exits 0.
