@@ -27,9 +27,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAME = "comfy-forge"
 
 # The runtime payload. State, plans, decisions, tests, CI and local inboxes stay out.
-PAYLOAD = ["VERSION", "LICENSE", "README.md", "CHANGELOG.md", "AGENTS.md", "SECURITY.md", "uabs-companion.json",
+PAYLOAD = ["VERSION", "LICENSE", "README.md", "CHANGELOG.md", "AGENTS.md", "CLAUDE.md", "SECURITY.md", "uabs-companion.json",
            "TOOLS", "presets", "workflows", "config", "docs", "forge_mcp.py", "comfy-forge.cmd"]
-# Top-level names that must never be in the archive, whatever PAYLOAD says later.
+# Top-level names that must never be in the archive, whatever PAYLOAD says later. The
+# agent docs may name these; AGENTS.md says they exist in the Git checkout only.
 FORBIDDEN = {"TESTS", ".github", "lesson-inbox", "out", "artifacts", "release", "STATE.md", "PLAN.md", "DECISIONS.md",
              "WORKSPACE_OWNERSHIP.md"}
 

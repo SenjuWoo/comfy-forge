@@ -1,6 +1,7 @@
 # STATE
 
-- **Version**: 0.16.4 (2026-12-12): AI-first contract — `comfy-forge plan|doctor|capabilities`, per-lane passthrough, opt-in MCP bridge (`forge_mcp.py`), agent-contract test in preflight.
+**Version** - 0.17.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+must match, `TESTS/Test-Release.ps1`).
 
 **Goal** - the generative lane for an agent that writes only text and code: prompt to
 image, to game-ready 3D model, to song, to a moving portrait, through a local SwarmUI/ComfyUI, with no
@@ -8,23 +9,25 @@ window or manual server start, and a clean hand-off to Asset Forge. It also keep
 that stack installed, merges checkpoints, and prepares LoRA datasets. No training,
 no upload.
 
-**Version** - 0.16.1 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
-must match, `TESTS/Test-Release.ps1`).
+**NEXT ACTION** - release v0.17.0 (`PLAN.md` R01): PR to `main`, `test` and CodeQL
+green on the head, squash merge, tag the merge commit, then the install step in
+`docs/MAINTAINERS.md`. Before tagging, run the full gate with a backend up (the two
+backend checks are UNVERIFIED without one).
 
-**NEXT ACTION** - v0.16.1 released and verified (`PLAN.md` B01-B03 complete with evidence).
-Nothing from the 0.16.0 audit is open. Still open after 0.16.1: ComfyUI newer than 0.45 once SwarmUI bundles it; `install`
-on a clean machine; the five music variants and `trellis2` not installed here.
+**Last known-good** - v0.16.4 (2026-12-12): CI, release-verify and CodeQL green on the
+tag; Dependabot, code-scanning and secret-scanning alerts 0; the installed commands
+run this checkout. The 0.17.0 tree: see the gate output (`comfy-forge verify -Json`).
 
-**How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (rows with their
-verify command and evidence), `DECISIONS.md` (why), `docs/MAINTAINERS.md` (owners,
-rules, release steps). Lessons from other sessions: `lesson-inbox/` (read first, fold in,
-delete). The installed commands (`comfy-forge`, `comfy-3d`, `comfy-music`,
+**How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (open rows with
+their verify command), `DECISIONS.md` (why), `docs/MAINTAINERS.md` (owners, rules,
+release steps). Lessons from other sessions: `lesson-inbox/` (read first, fold in,
+close). The installed commands (`comfy-forge`, `comfy-3d`, `comfy-music`,
 `comfy-dataset`) run this checkout: keep every commit runnable and end on `main` at
 the release tag.
 
-**Build/run** - no build step. Gate: `powershell -NoProfile -ExecutionPolicy Bypass
--File TOOLS\image-stack.ps1 verify` (`-Quick` while iterating). Release archive:
-`python TOOLS/build_release.py v<version>`.
+**Build/run** - no build step. Gate: `comfy-forge verify` (`-Quick` while iterating;
+without the PATH shim `powershell -NoProfile -ExecutionPolicy Bypass -File
+TOOLS\image-stack.ps1 verify`). Release archive: `python TOOLS/build_release.py v<version>`.
 
 **Logs** - a backend started by comfy-forge writes `logs\backend-*.log` in the state
 folder (last 10 kept) and is recorded in `backend.json` there. The state folder is
@@ -45,13 +48,15 @@ be installed; pass `--checkpoint`.
 - The four-way merge graph end to end in CI (needs the donor set and a GPU).
 - ComfyUI newer than the version in the lock.
 - Face video beyond the tested paths: the 1B Sapiens2 checkpoint, crowd or
-  strongly tilted full-frame inputs (face crops tested), and the upstream LTX 2.5 /
-  MiniMax H3 workflows (weights not installed, templates not shipped). Verified:
-  0.4B on an Anima face crop and three photoreal face crops (frontal, tilted,
-  squinting), Wan 2.2 VACE FP8 at 512x704 on Anima and on one photoreal portrait
-  (`docs/FACE-VIDEO.md`).
+  strongly tilted full-frame inputs, and the upstream LTX 2.5 / MiniMax H3 workflows
+  (`docs/FACE-VIDEO.md`, "Verified and not verified").
+- The 0.17.0 generate download fix against a real SwarmUI: proven on the stand-in
+  backend with a 200-character `[1]` name; the field run that failed was not repeated.
 
-**Last release and its evidence** - recorded in `PLAN.md` (rows B01-B03 for 0.16.1,
-A01-A32 for 0.16.0; earlier
-releases in Git history) and in the
-release itself (`SHA256SUMS`, `RECEIPT.json`, attestation).
+**Dead ends** - sanitizing only `/` in generated names: SwarmUI already strips `/` and
+`\` from the prompt part, so the failing downloads came from `[ ]` (wildcards in
+Windows PowerShell 5.1 `-OutFile`/`-Destination`) and path length, not from slashes.
+
+**Map** - `TOOLS/image-stack.ps1` (the `comfy-forge` CLI), `TOOLS/*.py` lane tools,
+`TOOLS/preflight.ps1` (the gate), `TOOLS/build_release.py` (the archive), `presets/`
+(templates locked by tests), `docs/` (guides; each opens with its rules for agents).

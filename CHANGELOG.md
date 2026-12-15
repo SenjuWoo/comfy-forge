@@ -1,5 +1,43 @@
 # Changelog
 
+## v0.17.0 - the PATH command keeps the agent contract; generate saves any file name (2026-12-15)
+
+The agent contract on the command agents actually run
+- `comfy-forge plan "<request>"` (also `plan -Prompt ...`) names the lane and command for
+  a request, as JSON with `ok` and `next`; `route` answers the same way.
+- `capabilities`, `doctor` and `status -Json` print one compact line, brief by default
+  (under 8 KB here: 7 KB instead of 24 KB): no route keywords, missing variants by name,
+  at most 20 checkpoints, guides relative to `root`, no GPU notes. `-Full` / `--full`
+  gives the whole report.
+- A usage error (unknown verb or argument, `plan`/`route` without a request) exits 2, not
+  1; with `--json` it is one JSON object on stdout with `error`, `fix` and `next`, and
+  nothing on stderr. A typo names the verb it was close to. Refusals and failures keep
+  exit 1 and their closing JSON line.
+- `comfy-forge.cmd` (TOOLS/comfy_forge.py) reports its usage errors as the same JSON
+  envelope with stderr empty, prints compact JSON to a pipe, and passes `doctor --full`.
+- `TESTS/test_agent_contract.py` now holds the PATH launcher (read from
+  `uabs-companion.json`) and `comfy_forge.py` to the contract: exit 2 with empty stderr,
+  `next`, and the 8 KB ceiling.
+
+Fixes
+- `generate` downloads each image to a literal path. A SwarmUI name with `[ ]`, or an
+  `-Out` folder with them, made Windows PowerShell 5.1's `Invoke-WebRequest -OutFile`
+  write nothing and the rename fail. The local name is now the server's with `[ ] * ?`
+  and characters Windows refuses turned into `_`, capped at 60 characters (long prompts
+  and model names reached the 260-character path limit). A download that writes nothing
+  is a named failure.
+
+Docs and records
+- AGENTS.md (now 9 KB, was 14 KB) names both entry points, the exit-2 usage contract
+  and measured gate times (about 45 s quick, 150 s full). The per-lane agent rules moved
+  into the opening "Rules for agents" section of each guide. `CLAUDE.md` is `@AGENTS.md`
+  and ships in the release archive.
+- STATE.md is current truth only; PLAN.md holds open rows only (the release, and the
+  items that need the operator). `test_repo_contract.py` checks both, that QUALITY.md
+  assesses the current version, and that no tracked file names this machine's checkout
+  path or another name; `test_release_build.py` checks that every tracked file the agent
+  docs and README name is in the archive (or is checkout-only, as AGENTS.md says).
+
 ## v0.16.4 - agent contract docs (2026-12-12)
 
 - Re-cut of 0.16.3 (its tag is locked by GitHub's immutable-release protection after the 0.16.3 release was deleted during a republish; the tag itself cannot move either). Same tree plus the agent-contract block in AGENTS.md.

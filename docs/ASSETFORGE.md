@@ -7,6 +7,13 @@ only explains how the two are meant to work together.
 
 comfy-forge renders. AssetForge orchestrates. Neither forks, wraps or replaces the other.
 
+## Rules for agents
+
+- Asset Forge calls `image-stack.ps1 generate` (`comfy-generate`) and `music.py generate` (`audio-music`). Keep `-Prompt -Preset -Model -Width -Height -Seed -Count -Steps -Cfg -Out -Port` and the closing JSON lines compatible.
+- `-Port` names a SwarmUI the caller runs; `generate` then never starts one of its own.
+- comfy-forge calls Asset Forge only through `TOOLS\game-ready.ps1` (`mesh-gameready`). Do not edit Asset Forge from here: record a defect with the bundle's `field_report.py asset-forge`.
+- Details and what is verified: `docs/ASSETFORGE.md`.
+
 ## What AssetForge does with comfy-forge
 
 These recipes use this repository:

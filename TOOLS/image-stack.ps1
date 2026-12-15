@@ -15,9 +15,13 @@
 
   Verbs:
     status                        what is installed, running, and available
-    capabilities                  the same as one JSON object: every lane (image, music,
-                                 3D, dataset, merge, MCP), whether it is ready, and the
-                                 command that runs it or fixes it
+    capabilities [-Full]          the same as one compact JSON object: every lane (image,
+                                 music, 3D, dataset, merge, MCP), whether it is ready, and
+                                 the command that runs it or fixes it. Brief by default
+                                 (under 8 KB); -Full adds route keywords, every missing
+                                 file, every checkpoint and the GPU notes
+    plan <request>                which lane and command fit a request, as JSON (the same
+                                 as route; the request may be -Prompt or plain words)
     start [-Wait <seconds>]       start SwarmUI headless (no window, no browser) and wait
                                  for its API and its ComfyUI backend; standalone ComfyUI
                                  when there is no SwarmUI
@@ -43,7 +47,7 @@
                                  a JSON agent config (the old file is kept as a backup)
     python                        print the interpreter this stack uses (the one
                                  that has torch); exit 1 when none is found
-    doctor                        the capabilities JSON plus `health`: problems by cause
+    doctor [-Full]                the capabilities JSON plus `health`: problems by cause
                                  (toolchain, discovery, payload), each with its fix.
                                  Always exits 0; read `health.ok`
     route -Prompt <request>       which lane fits a request: its command, its guide and
@@ -52,9 +56,10 @@
                                  a `failures` list; -Quick skips the slow suites
 
   -Json: `generate`, `start`, `stop` and `merge` end with one JSON line; `presets`, `mcp`,
-  `route`, `verify`, `capabilities` and `doctor` print JSON only. A command that fails
+  `route`, `plan`, `verify`, `capabilities` and `doctor` print JSON only. A command that fails
   with -Json prints {"ok":false,"error":{"message":...,"example":...}} last. Exit 0 done,
-  1 refused or failed.
+  1 refused or failed, 2 usage (unknown verb or argument, a missing request): with -Json
+  that is one JSON object only, {"ok":false,"usage":true,"error":...,"fix":...,"next":...}.
 
   Sibling tools (their arguments would collide with the parameters of this script):
     TOOLS\model3d.ps1     image or text to a 3D model (.glb), optionally game-ready
@@ -127,6 +132,9 @@ param(
   [Alias('-version')]
   [switch]$Version,
   [switch]$Quick,
+  # capabilities / doctor / status -Json: the whole report (route keywords, every
+  # missing file, every checkpoint, GPU notes). The default is the brief report.
+  [switch]$Full,
   # verify: run only the checks whose name or file matches this pattern.
   [string]$Only = '',
   # Anything that matched no parameter lands here and is reported by name.
@@ -182,6 +190,23 @@ function Fail($Message, [string]$Example = '') {
           error = [ordered]@{ message = "$Message"; example = $(if ($Example) { $Example } else { $null }) } }))
   }
   exit 1
+}
+function Stop-Usage([string]$Message, [string]$Example, [string]$Fix, [string]$Next) {
+  # A command line that cannot become an action: exit 2, before anything runs. With
+  # -Json the envelope is the only output, so a caller parses one object and stderr
+  # stays empty; without it a person gets the same facts as text.
+  if ($Json) {
+    Write-Output (ConvertTo-AsciiJson ([ordered]@{
+          ok = $false; verb = $Verb; usage = $true
+          error = [ordered]@{ message = $Message; example = $(if ($Example) { $Example } else { $null }) }
+          fix = $Fix; next = $Next }))
+  }
+  else {
+    Write-Host "error  $Message" -ForegroundColor Red
+    if ($Example) { Write-Host "       example: $Example" }
+    if ($Next) { Write-Host "       next: $Next" }
+  }
+  exit 2
 }
 function Ok($Message) { Write-Host "ok     $Message" -ForegroundColor Green }
 function Note($Message) { Write-Host "..     $Message" }
@@ -852,9 +877,38 @@ function Get-GpuForgeState {
 
 # Everything `status` says, as one JSON object an agent can read: each lane, whether
 # it is ready, the command that runs it and the command that fixes what is missing.
+# One compact line; brief unless -Full (the full report was 24 KB pretty-printed).
 function Show-Capabilities {
-  $json = (Get-CapabilitiesReport) | ConvertTo-Json -Depth 8
-  Write-Output ([regex]::Replace($json, '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value }))
+  $report = Get-CapabilitiesReport
+  if (-not $Full) { $report = ConvertTo-BriefReport $report }
+  Write-Output (ConvertTo-AsciiJson $report)
+}
+
+function ConvertTo-BriefReport($Report) {
+  # The same object minus what an agent reads only when it digs: route keywords (route
+  # and plan use them), the file list of each missing variant (its installer lists
+  # them), checkpoints past the first 20 and the GPU speed notes (docs/SPEED.md); each
+  # lane's guide is relative to `root`.
+  foreach ($lane in @($Report.lanes.Keys)) {
+    $entry = $Report.lanes[$lane]
+    if ($entry.Contains('keywords')) { $entry.Remove('keywords') }
+    # Guides relative to `root` (printed once at the top) instead of seven absolute paths.
+    $guide = [string]$entry['guide']
+    if ($guide.StartsWith($Root + '\')) { $entry['guide'] = $guide.Substring($Root.Length + 1) -replace '\\', '/' }
+    if ($entry.Contains('variants_missing') -and $entry['variants_missing'] -is [Collections.IDictionary]) {
+      [string[]]$names = @($entry['variants_missing'].Keys)
+      $entry['variants_missing'] = $names
+    }
+  }
+  $image = $Report.lanes['image']
+  if ($image -and @($image['checkpoints']).Count -gt 20) {
+    $image['checkpoints_total'] = @($image['checkpoints']).Count
+    [string[]]$first = @($image['checkpoints'] | Select-Object -First 20)
+    $image['checkpoints'] = $first
+  }
+  if ($Report.gpu -is [Collections.IDictionary] -and $Report.gpu.Contains('notes')) { $Report.gpu.Remove('notes') }
+  $Report['full'] = 'add -Full for route keywords, the files of each missing variant, every checkpoint and the GPU notes'
+  return $Report
 }
 
 function Get-CapabilitiesReport {
@@ -1066,13 +1120,11 @@ function Get-Health($Report, [string]$Python) {
   }
 }
 
-function Show-Route {
+function Show-Route([string]$Request) {
   # The lane that fits a request, best first: its command, its guide and what to avoid.
-  if (-not $BoundParams.ContainsKey('Prompt') -or -not $Prompt.Trim()) {
-    Fail 'route needs the request as -Prompt' 'image-stack.ps1 route -Prompt "a seamless brick wall texture"'
-  }
+  # `route` and `plan` both land here; the request was checked before anything ran.
   $report = Get-CapabilitiesReport
-  $words = @($Prompt.ToLowerInvariant() -split '[^a-z0-9\-]+' | Where-Object { $_ })
+  $words = @($Request.ToLowerInvariant() -split '[^a-z0-9\-]+' | Where-Object { $_ })
   $ranked = @()
   foreach ($lane in $report.lanes.Keys) {
     $entry = $report.lanes[$lane]
@@ -1084,7 +1136,9 @@ function Show-Route {
   }
   $ranked = @($ranked | Sort-Object { - $_.score })
   Write-Output (ConvertTo-AsciiJson ([ordered]@{
-        request = $Prompt; routes = $ranked
+        ok = $true; verb = $Verb; request = $Request; routes = $ranked
+        # The best lane's command, or its fix when that lane is not ready yet.
+        next = $(if (-not $ranked.Count) { 'comfy-forge capabilities' } elseif ($ranked[0].ready -or -not $ranked[0].fix) { $ranked[0].command } else { $ranked[0].fix })
         note = $(if ($ranked.Count) { 'best match first; read the guide before the first run of a lane' }
           else { 'no lane matched; `capabilities` lists every lane and `not_covered` what belongs elsewhere' })
         not_covered = $report.not_covered }))
@@ -1609,6 +1663,38 @@ function ConvertTo-AsciiJson($Object) {
   return [regex]::Replace($json, '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
 }
 
+function ConvertTo-SafeLeaf([string]$Name, [int]$MaxStem = 60) {
+  # A file name that is safe on any Windows shell: characters the file system refuses
+  # and the 5.1 wildcard characters ([ ] * ?) become '_', the stem is capped, and
+  # trailing dots and spaces go. Letters of any script are kept.
+  $bad = [IO.Path]::GetInvalidFileNameChars() + [char[]]'[]*?'
+  $ext = [IO.Path]::GetExtension($Name)
+  if ($ext.Length -gt 10 -or $ext -notmatch '^\.[A-Za-z0-9]+$') { $ext = '.png' }
+  $stem = [IO.Path]::GetFileNameWithoutExtension($Name)
+  $clean = -join @($stem.ToCharArray() | ForEach-Object { if ($bad -contains $_) { '_' } else { $_ } })
+  if ($clean.Length -gt $MaxStem) {
+    $cut = if ([char]::IsHighSurrogate($clean[$MaxStem - 1])) { $MaxStem - 1 } else { $MaxStem }
+    $clean = $clean.Substring(0, $cut)
+  }
+  $clean = $clean.TrimEnd('.', ' ')
+  if (-not $clean) { $clean = 'image' }
+  return $clean + $ext
+}
+
+function Save-HttpFile([string]$Url, [string]$Path, [int]$TimeoutSec = 300) {
+  # Stream a URL to a file opened by its literal path; no cmdlet path parsing involved.
+  $req = [Net.WebRequest]::Create($Url)
+  $req.Timeout = $TimeoutSec * 1000
+  if ($req -is [Net.HttpWebRequest]) { $req.ReadWriteTimeout = $TimeoutSec * 1000 }
+  $resp = $req.GetResponse()
+  try {
+    $in = $resp.GetResponseStream()
+    $sink = [IO.File]::Create($Path)
+    try { $in.CopyTo($sink) } finally { $sink.Dispose(); $in.Dispose() }
+  }
+  finally { $resp.Close() }
+}
+
 function Invoke-Generate {
   $swarm = Get-SwarmRoot
   if (-not $swarm) { Fail 'no SwarmUI install found; see: image-stack.ps1 install' }
@@ -1732,7 +1818,9 @@ function Invoke-Generate {
   if (-not @($r.images).Count) { Fail 'SwarmUI finished without returning an image' }
 
   if (-not $Out) { $script:Out = Join-Path $Root 'out' }
-  New-Item -ItemType Directory -Force -Path $Out | Out-Null
+  # A literal path from here on: PowerShell 5.1 reads [ ] in a -Path as a wildcard.
+  $script:Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
+  [void][IO.Directory]::CreateDirectory($Out)
   $record = [ordered]@{
     tool = 'comfy-forge generate'; tool_version = (Get-Content -LiteralPath (Join-Path $Root 'VERSION') -Raw).Trim()
     preset = $Preset; model = $useModel; prompt = [string]$body['prompt']; negative = [string]$body['negativeprompt']
@@ -1750,7 +1838,10 @@ function Invoke-Generate {
   foreach ($rel in $r.images) {
     # SwarmUI's names repeat across restarts and days; an earlier image (and its
     # sidecar) in -Out is never overwritten. Same rule as model3d.py and music.py.
-    $leaf = Split-Path -Leaf $rel
+    # The local name comes from server text (up to 40 prompt characters, the model name,
+    # SwarmUI's pattern): a safe, short stem, so [ ] * ? and an over-long path never
+    # reach the file system (5.1 has a 260-character limit).
+    $leaf = ConvertTo-SafeLeaf ($rel -split '/' | Select-Object -Last 1)
     # SwarmUI gives every image of a batch the same name. Name each by its seed, so the
     # files sort in batch order and a take is picked by name ("-1" sorted before the
     # unsuffixed first image and once shipped the wrong take).
@@ -1769,12 +1860,17 @@ function Invoke-Generate {
     $parts = @($viewPath -split '/' | ForEach-Object { [uri]::EscapeDataString($_) })
     $url = "http://127.0.0.1:$port/" + ($parts -join '/')
     # Downloaded under a .part name and renamed when complete: a connection that drops
-    # halfway must not leave a truncated image that looks like a finished one.
+    # halfway must not leave a truncated image that looks like a finished one. Every
+    # step takes the path literally (Invoke-WebRequest -OutFile and Move-Item
+    # -Destination read [ ] as a wildcard on 5.1, and the image was lost).
+    $part = $file + '.part'
     try {
-      Invoke-WebRequest -Uri $url -OutFile ($file + '.part') -TimeoutSec 300 -UseBasicParsing | Out-Null
-      Move-Item -LiteralPath ($file + '.part') -Destination $file
+      Save-HttpFile $url $part 300
+      if (-not [IO.File]::Exists($part)) { Fail "the download of $url wrote nothing to $part" }
+      [IO.File]::Move($part, $file)
     }
-    finally { Remove-Item -LiteralPath ($file + '.part') -Force -ErrorAction SilentlyContinue }
+    catch [Net.WebException] { Fail "could not download $url to ${file}: $($_.Exception.Message)" }
+    finally { if ([IO.File]::Exists($part)) { [IO.File]::Delete($part) } }
     # SwarmUI counts the seed up by one for each image of a batch.
     $record['seed'] = $useSeed + $index
     [IO.File]::WriteAllText(($file + '.json'), ($record | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
@@ -2027,13 +2123,40 @@ if ($Version) {
   exit 0
 }
 if ($Help) { $Verb = 'help' }
-$verbs = @('status', 'capabilities', 'doctor', 'route', 'start', 'stop', 'install', 'presets', 'generate', 'merge', 'mcp',
+$verbs = @('status', 'capabilities', 'doctor', 'plan', 'route', 'start', 'stop', 'install', 'presets', 'generate', 'merge', 'mcp',
   'python', 'verify', 'help')
-if ($verbs -notcontains $Verb) {
-  Fail "unknown verb '$Verb'. Verbs: $($verbs -join ', ')" 'image-stack.ps1 generate -Prompt "a red apple" -Out out -Json'
+# Usage errors (exit 2) are found here, before any lane runs. `next` is the one command
+# that fits: the verb a typo was close to, else `plan`, which routes a request.
+$usageNext = @{
+  generate = 'comfy-forge generate -Prompt "a red apple" -Out out -Json'
+  plan     = 'comfy-forge plan "a seamless brick wall texture" -Json'
+  route    = 'comfy-forge route -Prompt "a seamless brick wall texture"'
+  merge    = 'comfy-forge merge -Donors a.safetensors,b.safetensors -Weights 0.6,0.4 -Json'
+  presets  = 'comfy-forge presets -Json'
+  verify   = 'comfy-forge verify -Quick -Json'
 }
+function Get-UsageNext([string]$For) {
+  if ($usageNext.ContainsKey($For)) { return $usageNext[$For] }
+  return "comfy-forge $For -Json"
+}
+if ($verbs -notcontains $Verb) {
+  $typed = "$Verb".ToLowerInvariant()
+  $near = @($verbs | Where-Object { $typed.Length -ge 3 -and ($_.StartsWith($typed.Substring(0, 3)) -or $typed.Contains($_)) }) | Select-Object -First 1
+  Stop-Usage "unknown verb '$Verb'. Verbs: $($verbs -join ', ')" 'image-stack.ps1 generate -Prompt "a red apple" -Out out -Json' `
+    $(if ($near) { "did you mean '$near'? Otherwise plan names the lane for a request" } else { 'use one of the verbs; plan names the lane and command for a request' }) `
+    $(if ($near) { Get-UsageNext $near } else { Get-UsageNext 'plan' })
+}
+# `plan` takes its request as plain words (`plan "make a sprite"`) or as -Prompt.
+$request = $null
+if ($Verb -eq 'plan' -and -not $BoundParams.ContainsKey('Prompt')) { $request = ($Rest -join ' ').Trim(); $Rest = @() }
+elseif ($Verb -in @('plan', 'route') -and $BoundParams.ContainsKey('Prompt')) { $request = "$Prompt".Trim() }
 if ($Rest.Count) {
-  Fail "unknown argument(s) for ${Verb}: $($Rest -join ' '). --help lists every option" 'image-stack.ps1 generate -Prompt "a red apple" -Out out -Json'
+  Stop-Usage "unknown argument(s) for ${Verb}: $($Rest -join ' '). --help lists every option" 'image-stack.ps1 generate -Prompt "a red apple" -Out out -Json' `
+    "drop the stray argument(s); options take a dash (-Out, -Json)" (Get-UsageNext $Verb)
+}
+if ($Verb -in @('plan', 'route') -and -not $request) {
+  Stop-Usage "$Verb needs the request$(if ($Verb -eq 'route') { ' as -Prompt' })" "image-stack.ps1 $Verb $(if ($Verb -eq 'route') { '-Prompt ' })`"a seamless brick wall texture`"" `
+    'say what you want made, in plain words' (Get-UsageNext $Verb)
 }
 function Assert-NumberParams {
   # Each numeric option, read with the invariant culture (1.5, not 1,5), becomes an
@@ -2070,7 +2193,8 @@ trap {
 }
 switch ($Verb) {
   'status'   { if ($Json) { Show-Capabilities } else { Show-Status } }
-  'route'    { Show-Route }
+  'route'    { Show-Route $request }
+  'plan'     { Show-Route $request }
   'verify'   {
     $gate = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'preflight.ps1'))
     if ($Quick) { $gate += '-Quick' }

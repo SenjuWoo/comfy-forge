@@ -3,6 +3,14 @@
 comfy-forge does not download 3D weights for you. This page is the decision guide plus
 the one command that fetches everything, if you want it.
 
+## Rules for agents
+
+1. `check --variant all` says which variants have their weights. Weights are opt-in downloads; never download without the operator's go-ahead.
+2. The graph that runs is the template file under `presets/3d/`, converted at run time. Change a widget in the template and `TESTS/test_3d_generation.py` fails; that is the point. Do not retune sampler, CFG, the 700,000 decimate or the bake size to get a smaller file.
+3. The `.glb` a template writes is a sculpt of about 700,000 triangles. `--game-ready` (or `TOOLS\game-ready.ps1`) is how it becomes a game mesh; Asset Forge owns that step and this repo ships no second optimizer.
+4. `--prompt` renders one picture first (same rules as image work) and adds framing words for a single object on a plain background; `--raw-prompt` sends the text as written.
+5. Rigging, animation and full-character budgets are not here.
+
 ## One command
 
 ```powershell

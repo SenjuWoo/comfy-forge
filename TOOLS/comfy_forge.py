@@ -48,9 +48,31 @@ def _ps(args: list[str], capture: bool) -> subprocess.CompletedProcess | int:
 
 
 def emit(doc: dict, code: int = 0) -> int:
-    sys.stdout.write(json.dumps(doc, indent=1, ensure_ascii=False) + "\n")
+    # Compact for a program reading a pipe, indented for a person at a terminal.
+    indent = 1 if sys.stdout.isatty() else None
+    sys.stdout.write(json.dumps(doc, indent=indent, ensure_ascii=False) + "\n")
     sys.stdout.flush()
     return code
+
+
+NEXT = 'comfy-forge.cmd plan "<what you want made>"'
+
+
+class UsageError(Exception):
+    """A command line argparse could not read; reported as one JSON envelope, exit 2."""
+
+
+class Parser(argparse.ArgumentParser):
+    # argparse prints usage to stderr and exits 2; the contract is one JSON object on
+    # stdout with stderr empty, so the message is raised and emitted by main().
+    def error(self, message: str):  # type: ignore[override]
+        raise UsageError(f"{self.prog}: {message}")
+
+
+def usage_error(message: str, next_cmd: str = NEXT) -> int:
+    return emit({"ok": False, "usage": True, "error": message,
+                 "fix": "commands: plan, doctor, capabilities, image, " + ", ".join(PY_LANES),
+                 "next": next_cmd}, 2)
 
 
 def _last_json(raw: bytes):
@@ -86,7 +108,7 @@ def cmd_plan(a) -> int:
 
 
 def cmd_doctor(a) -> int:
-    r = _ps(["doctor"], capture=True)
+    r = _ps(["doctor", *(["-Full"] if a.full else [])], capture=True)
     if isinstance(r, int):
         return r
     data = _last_json(r.stdout)
@@ -109,11 +131,11 @@ def cmd_capabilities(a) -> int:
             return emit({"ok": True, "command": a.name, "help": r.stdout.decode("utf-8", "replace")})
         if a.name == "image":
             return emit({"ok": True, "command": "image",
-                         "verbs": "status doctor route capabilities generate presets start stop merge install mcp python",
+                         "verbs": "status doctor plan route capabilities generate presets start stop merge install mcp python verify",
                          "options": "comfy-forge image --help prints every option", "guide": "docs/IMAGES.md"})
         match = [c for c in cmds if c["command"] == a.name]
         if not match:
-            return emit({"ok": False, "error": f"unknown command {a.name!r}", "next": "comfy-forge capabilities"}, 2)
+            return usage_error(f"unknown command {a.name!r}", "comfy-forge.cmd capabilities")
         return emit({"ok": True, **match[0]})
     return emit({"ok": True, "version": version(), "commands": {c["command"]: c["help"] for c in cmds},
                  "lanes": {k: v[1] for k, v in PY_LANES.items()} | {"image": "text/image to image, edits, merges"},
@@ -122,12 +144,13 @@ def cmd_capabilities(a) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="comfy-forge", description="comfy-forge agent entry point")
+    p = Parser(prog="comfy-forge", description="comfy-forge agent entry point")
     p.add_argument("--version", action="store_true")
     sub = p.add_subparsers(dest="cmd")
     s = sub.add_parser("plan", help="route a request to the lane and command that fit (JSON)")
     s.add_argument("request", nargs="+")
-    sub.add_parser("doctor", help="every lane, ready or not, and health by cause with the fix (JSON)")
+    s = sub.add_parser("doctor", help="every lane, ready or not, and health by cause with the fix (JSON; --full for everything)")
+    s.add_argument("--full", action="store_true", help="the whole report: route keywords, missing files, every checkpoint")
     s = sub.add_parser("capabilities", help="this entry point's commands and lanes (JSON)")
     s.add_argument("name", nargs="?")
     sub.add_parser("image", help="TOOLS/image-stack.ps1 <verb> [options]: generate, start, stop, merge, install, ...")
@@ -159,15 +182,14 @@ def main(argv: list[str] | None = None) -> int:
     p = build_parser()
     try:
         a = p.parse_args(argv)
-    except SystemExit as e:
-        if e.code in (0, None):
-            return 0
-        return emit({"ok": False, "error": "usage: see comfy-forge capabilities",
-                     "example": "comfy-forge plan \"a tileable stone texture\""}, 2)
+    except UsageError as e:
+        return usage_error(str(e))
+    except SystemExit as e:  # --help: argparse printed it to stdout
+        return 0 if e.code in (0, None) else 2
     if a.version:
         return emit({"ok": True, "version": version()})
     if not a.cmd:
-        return emit({"ok": False, "error": "a command is required", "next": "comfy-forge capabilities"}, 2)
+        return usage_error("a command is required")
     return {"plan": cmd_plan, "doctor": cmd_doctor, "capabilities": cmd_capabilities}[a.cmd](a)
 
 
