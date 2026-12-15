@@ -247,7 +247,11 @@ class Handler(BaseHTTPRequestHandler):
             # SwarmUI names an image after its prompt; keep that so a non-ASCII prompt
             # makes a non-ASCII path, as it does for real.
             word = "".join(ch for ch in str(body.get("prompt", ""))[:24] if ch.isalnum()) or "image"
-            images = [f"View/local/raw/2026-01-01/{st.count:04d}-{i}-{word}.png" for i in range(int(body.get("images", 1)))]
+            # `-Set stubleaf=<name>` makes the stub hand out that exact file name, so a test
+            # can send names SwarmUI makes from long prompts and model names ([ ], 200 chars).
+            leaf = body.get("stubleaf")
+            images = [f"View/local/raw/2026-01-01/{leaf}" if leaf else f"View/local/raw/2026-01-01/{st.count:04d}-{i}-{word}.png"
+                      for i in range(int(body.get("images", 1)))]
             st.issued.update(images)
             return self.reply({"images": images})
         return self.reply({"error": f"unknown API route {route}"}, 404)

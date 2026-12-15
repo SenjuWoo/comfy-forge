@@ -1609,6 +1609,38 @@ function ConvertTo-AsciiJson($Object) {
   return [regex]::Replace($json, '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
 }
 
+function ConvertTo-SafeLeaf([string]$Name, [int]$MaxStem = 60) {
+  # A file name that is safe on any Windows shell: characters the file system refuses
+  # and the 5.1 wildcard characters ([ ] * ?) become '_', the stem is capped, and
+  # trailing dots and spaces go. Letters of any script are kept.
+  $bad = [IO.Path]::GetInvalidFileNameChars() + [char[]]'[]*?'
+  $ext = [IO.Path]::GetExtension($Name)
+  if ($ext.Length -gt 10 -or $ext -notmatch '^\.[A-Za-z0-9]+$') { $ext = '.png' }
+  $stem = [IO.Path]::GetFileNameWithoutExtension($Name)
+  $clean = -join @($stem.ToCharArray() | ForEach-Object { if ($bad -contains $_) { '_' } else { $_ } })
+  if ($clean.Length -gt $MaxStem) {
+    $cut = if ([char]::IsHighSurrogate($clean[$MaxStem - 1])) { $MaxStem - 1 } else { $MaxStem }
+    $clean = $clean.Substring(0, $cut)
+  }
+  $clean = $clean.TrimEnd('.', ' ')
+  if (-not $clean) { $clean = 'image' }
+  return $clean + $ext
+}
+
+function Save-HttpFile([string]$Url, [string]$Path, [int]$TimeoutSec = 300) {
+  # Stream a URL to a file opened by its literal path; no cmdlet path parsing involved.
+  $req = [Net.WebRequest]::Create($Url)
+  $req.Timeout = $TimeoutSec * 1000
+  if ($req -is [Net.HttpWebRequest]) { $req.ReadWriteTimeout = $TimeoutSec * 1000 }
+  $resp = $req.GetResponse()
+  try {
+    $in = $resp.GetResponseStream()
+    $sink = [IO.File]::Create($Path)
+    try { $in.CopyTo($sink) } finally { $sink.Dispose(); $in.Dispose() }
+  }
+  finally { $resp.Close() }
+}
+
 function Invoke-Generate {
   $swarm = Get-SwarmRoot
   if (-not $swarm) { Fail 'no SwarmUI install found; see: image-stack.ps1 install' }
@@ -1732,7 +1764,9 @@ function Invoke-Generate {
   if (-not @($r.images).Count) { Fail 'SwarmUI finished without returning an image' }
 
   if (-not $Out) { $script:Out = Join-Path $Root 'out' }
-  New-Item -ItemType Directory -Force -Path $Out | Out-Null
+  # A literal path from here on: PowerShell 5.1 reads [ ] in a -Path as a wildcard.
+  $script:Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
+  [void][IO.Directory]::CreateDirectory($Out)
   $record = [ordered]@{
     tool = 'comfy-forge generate'; tool_version = (Get-Content -LiteralPath (Join-Path $Root 'VERSION') -Raw).Trim()
     preset = $Preset; model = $useModel; prompt = [string]$body['prompt']; negative = [string]$body['negativeprompt']
@@ -1750,7 +1784,10 @@ function Invoke-Generate {
   foreach ($rel in $r.images) {
     # SwarmUI's names repeat across restarts and days; an earlier image (and its
     # sidecar) in -Out is never overwritten. Same rule as model3d.py and music.py.
-    $leaf = Split-Path -Leaf $rel
+    # The local name comes from server text (up to 40 prompt characters, the model name,
+    # SwarmUI's pattern): a safe, short stem, so [ ] * ? and an over-long path never
+    # reach the file system (5.1 has a 260-character limit).
+    $leaf = ConvertTo-SafeLeaf ($rel -split '/' | Select-Object -Last 1)
     # SwarmUI gives every image of a batch the same name. Name each by its seed, so the
     # files sort in batch order and a take is picked by name ("-1" sorted before the
     # unsuffixed first image and once shipped the wrong take).
@@ -1769,12 +1806,17 @@ function Invoke-Generate {
     $parts = @($viewPath -split '/' | ForEach-Object { [uri]::EscapeDataString($_) })
     $url = "http://127.0.0.1:$port/" + ($parts -join '/')
     # Downloaded under a .part name and renamed when complete: a connection that drops
-    # halfway must not leave a truncated image that looks like a finished one.
+    # halfway must not leave a truncated image that looks like a finished one. Every
+    # step takes the path literally (Invoke-WebRequest -OutFile and Move-Item
+    # -Destination read [ ] as a wildcard on 5.1, and the image was lost).
+    $part = $file + '.part'
     try {
-      Invoke-WebRequest -Uri $url -OutFile ($file + '.part') -TimeoutSec 300 -UseBasicParsing | Out-Null
-      Move-Item -LiteralPath ($file + '.part') -Destination $file
+      Save-HttpFile $url $part 300
+      if (-not [IO.File]::Exists($part)) { Fail "the download of $url wrote nothing to $part" }
+      [IO.File]::Move($part, $file)
     }
-    finally { Remove-Item -LiteralPath ($file + '.part') -Force -ErrorAction SilentlyContinue }
+    catch [Net.WebException] { Fail "could not download $url to ${file}: $($_.Exception.Message)" }
+    finally { if ([IO.File]::Exists($part)) { [IO.File]::Delete($part) } }
     # SwarmUI counts the seed up by one for each image of a batch.
     $record['seed'] = $useSeed + $index
     [IO.File]::WriteAllText(($file + '.json'), ($record | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))

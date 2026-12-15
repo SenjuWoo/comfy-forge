@@ -252,6 +252,22 @@ def run(b):
           and os.path.isfile(new) and os.path.isfile(new + ".json")
           and os.path.normcase(new) != os.path.normcase(taken),
           "an image already in -Out is never overwritten; the new one gets a free name", f"{new} {text}")
+    # Field defect (lesson 18e5): a name with [ ] made Invoke-WebRequest -OutFile write
+    # nothing on PowerShell 5.1 and the rename failed; long prompt + model names pushed
+    # the path toward 260 characters. Brackets and spaces in -Out as well.
+    odd_out = os.path.join(b.root, "out [x] two words")
+    long_leaf = ("0099-[1] " + "fate grand order saber " * 8)[:196] + ".png"   # 200 characters
+    code, text = b.cli("generate", "-Prompt", "fate/grand order", "-Out", odd_out, "-Set", f"stubleaf={long_leaf}", "-Json")
+    got = (last_json(text) or {}).get("files") or []
+    written = sorted(os.listdir(odd_out)) if os.path.isdir(odd_out) else []
+    name = os.path.basename(got[0]) if got else ""
+    check(code == 0 and len(got) == 1 and os.path.isfile(got[0]) and os.path.isfile(got[0] + ".json")
+          and written == [name, name + ".json"],
+          "a server name with [ ] and 200 characters, into an -Out with [ ] and spaces, is saved with its sidecar",
+          f"exit={code} files={got} dir={written}\n{text}")
+    check(bool(name) and "[" not in name and "]" not in name and len(os.path.splitext(name)[0]) <= 60
+          and name.startswith("0099-_1_") and name.endswith(".png"),
+          "the local name is the server's, made safe ([ ] to _) and capped at 60 characters", name)
 
     # --- model resolution -------------------------------------------------------
     before = len(b.requests())
