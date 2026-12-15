@@ -9,14 +9,17 @@ window or manual server start, and a clean hand-off to Asset Forge. It also keep
 that stack installed, merges checkpoints, and prepares LoRA datasets. No training,
 no upload.
 
-**NEXT ACTION** - release v0.17.0 (`PLAN.md` R01): PR to `main`, `test` and CodeQL
-green on the head, squash merge, tag the merge commit, then the install step in
-`docs/MAINTAINERS.md`. Before tagging, run the full gate with a backend up (the two
-backend checks are UNVERIFIED without one).
+**NEXT ACTION** - with a backend up (`comfy-forge start`), run the full gate and the
+live layer below on v0.17.0 (`PLAN.md` O06): the release went out with the two
+backend checks UNVERIFIED because no backend was started. Then the next `PLAN.md` row.
 
-**Last known-good** - v0.16.4 (2026-12-12): CI, release-verify and CodeQL green on the
-tag; Dependabot, code-scanning and secret-scanning alerts 0; the installed commands
-run this checkout. The 0.17.0 tree: see the gate output (`comfy-forge verify -Json`).
+**Last known-good** - v0.17.0 (2026-12-15, merge commit e606e17): `test`, CI and CodeQL
+green on the PR head and on the merge commit; release-verify published the zip with
+`SHA256SUMS`, `MANIFEST.json`, `RECEIPT.json`; the local `build_release.py v0.17.0`
+hash equals the published one and `gh attestation verify` passes; Dependabot,
+code-scanning and secret-scanning alerts 0; the installed commands run this checkout
+at the tag and `comfy-forge doctor` reports `health.ok`. Local gate: see its output
+(`comfy-forge verify -Json`; the two backend checks are UNVERIFIED without a backend).
 
 **How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (open rows with
 their verify command), `DECISIONS.md` (why), `docs/MAINTAINERS.md` (owners, rules,

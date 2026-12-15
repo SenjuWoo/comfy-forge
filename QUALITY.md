@@ -5,9 +5,9 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.17.0
-Commit: 1752513
+Commit: e606e17
 Date: 2026-12-15
-Assessor: build-pass session (0.17.0: agent contract on the PATH command, generate download fix, records), from the local full gate on 1752513 with no backend (31 pass, 0 fail, 2 unverified that need a backend) and the 0.16.1 backend-up evidence at 91ba939; no backend, render or model load was run this pass
+Assessor: build-pass session (0.17.0: agent contract on the PATH command, generate download fix, records), from the local full gate on 1752513 with no backend, re-run by the release session on the same tree squash-merged as e606e17 (v0.17.0: 31 pass, 0 fail, 2 unverified; CI, CodeQL and release-verify green; published zip hash = local rebuild, attestation verified) (31 pass, 0 fail, 2 unverified that need a backend) and the 0.16.1 backend-up evidence at 91ba939; no backend, render or model load was run this pass
 Verdict: usable-with-gaps
 Bar: ComfyUI's own API scripts and SwarmUI's API as a driver for an agent: one call, a file and a JSON line back, no window
 
