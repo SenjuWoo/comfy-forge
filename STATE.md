@@ -19,12 +19,13 @@ maintainer PC's ComfyUI checkout is no longer on the 0.49.2 tag: it was moved to
 (c6350a8, which reports 0.49.0) outside comfy-forge; the 0.18.1 gate ran on that checkout
 (`PLAN.md` O08).
 
-**Last known-good** - v0.18.0 (2026-12-17, merge commit 86b3bfb). `test`, CI and CodeQL are green on
+**Last known-good** - v0.18.1 (2026-12-17, merge commit 5beb385). `test`, CI and CodeQL are green on
 the PR head and on the merge commit. release-verify published the zip with `SHA256SUMS`, `MANIFEST.json` and
-`RECEIPT.json`, and the local `build_release.py v0.18.0` hash matches the published one (c1e7bb04...). `gh
-attestation verify` passes. Dependabot, code-scanning and secret-scanning alerts are 0. `comfy-forge
---version` reports 0.18.0 and `doctor` reports `health.ok`. The stack on the maintainer PC is SwarmUI 0.9.8.4
-at de0539df with its bundled ComfyUI 0.49.2 (torch 2.14.1+cu130). The release evidence is
+`RECEIPT.json`; the downloaded assets match `SHA256SUMS`, the local `build_release.py v0.18.1` hash matches
+the published one (8bb4a3f8...), and `gh attestation verify` passes. Dependabot, code-scanning and
+secret-scanning alerts are 0. `comfy-forge --version` reports 0.18.1 and `doctor` reports `health.ok`.
+The renders and the live layer below are the v0.18.0 evidence (merge commit 86b3bfb), on SwarmUI 0.9.8.4
+at de0539df with its bundled ComfyUI 0.49.2 (torch 2.14.1+cu130). That evidence is
 recorded in `PLAN.md`'s header and `QUALITY.md`: the full gate was run with the backend up, the
 live layer ran (`integration_live.py`, `test_mcp_handshake.py --workflow`,
 `integration_music.py` for `flash` and `aio`), and one render per new model (Anima
