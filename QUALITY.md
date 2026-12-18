@@ -4,21 +4,21 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 0.17.0
-Commit: e606e17
-Date: 2026-12-15
-Assessor: build-pass session (0.17.0: agent contract on the PATH command, generate download fix, records), from the local full gate on 1752513 with no backend, re-run by the release session on the same tree squash-merged as e606e17 (v0.17.0: 31 pass, 0 fail, 2 unverified; CI, CodeQL and release-verify green; published zip hash = local rebuild, attestation verified) (31 pass, 0 fail, 2 unverified that need a backend) and the 0.16.1 backend-up evidence at 91ba939; no backend, render or model load was run this pass
+Version: 0.18.0
+Commit: (release commit, see PLAN.md header)
+Date: 2026-12-17
+Assessor: 0.18.0 build session on the maintainer PC. Backend up (SwarmUI de0539df, ComfyUI 0.49.2), full gate and live layer run on the release tree. Renders and the pose overlay were opened and looked at. The songs were measured, not listened to
 Verdict: usable-with-gaps
 Bar: ComfyUI's own API scripts and SwarmUI's API as a driver for an agent: one call, a file and a JSON line back, no window
 
 | Dimension | Score | Evidence |
 |---|---|---|
-| Works as asked (every requested feature, end to end) | 4 | run: image (integration_live), MCP workflow, music aio (integration_music, same seed identical samples), face-video pose on a new Anima portrait (81 frames, 6.0 s) all on this machine; the Wan video render, trellis2, five music variants and the 1B pose checkpoint did not run this session |
-| Output quality (look, feel, sound, craft against the bar) | 3 | seen: pose overlay frames 0/20/40 - dots on eyes, brows, nose, lips, mouth wave visible; Wan frames not re-judged this release (0.15.1 notes grain and skin smoothing stand) |
-| Robustness (errors, edge cases, bad input, other mods/apps) | 4 | run: gate 31 pass / 0 fail on 1752513 (2 unverified without a backend, both passed live at 91ba939); the 0.17.0 download case (200-character `[1]` name into an `-Out` with `[ ]` and spaces) fails on 0.16.4 (2 FAIL) and passes on 0.17.0; usage errors exit 2 with one JSON object and empty stderr on both entry points; 0.16.0 regression cases each fail on the old code and pass on the new |
-| Code and data health (structure, no dead or copied leftovers) | 3 | file: face video's copied backend layer removed (onto music's helpers), dead installer helpers gone; image-stack.ps1 is still one 2,100-line script |
-| Install, docs and packaging (a stranger can use it) | 3 | cmd: Test-Release, the repository contract and the release build pass; every tracked file AGENTS.md and README name is in the archive or checkout-only as AGENTS.md says; capabilities/doctor 6.6-7 KB compact (was 24 KB); a clean-machine install was never run |
-| Evidence (what was really run or seen, not assumed) | 4 | cmd: 0.16.1 full gate (`verify -Json`, backend up) exit 0 with failures/unverified/skipped empty at 91ba939, doctor health.ok; 0.16.0 rows each carry `cmd:... @ c2c4f04 exit=n` with before/after numbers measured interleaved on the same machine; Python 3.15 only in CI |
+| Works as asked (every requested feature, end to end) | 4 | run: `generate` with Anima aesthetic-v1.1 (32 s), turbo-v1.2b (12 s), Z-Image Turbo int8 (26 s), FLUX.3 Klein bf16 (40 s) and woomixAnima v1.80 as the per-family default, all 1024x1024; `integration_music.py` with `flash` and `aio` (same seed, identical samples); `facevideo.py pose` with 81 frames in 7.1 s on SYSTMS-Pose 0.2.0; `Ensure-AnimaSwarmUI.ps1 -CheckOnly` reports the stack present with no download. Not run: Klein edits, the five split ACE-Step variants, trellis2, the Wan video render |
+| Output quality (look, feel, sound, craft against the bar) | 3 | seen: a contact sheet of 7 renders, all coherent and on-prompt (anime portraits, a photoreal face, a red car at sunset, a blacksmith); the pose overlay dots sit on the eyes, brows, nose and lips. Measured: a Flash vocal take at -13.8 LUFS integrated, peak -0.4 dBFS. Not listened to by a person |
+| Robustness (errors, edge cases, bad input, other mods/apps) | 4 | run: the P01 no-curl download into a `[x]` folder fails on 0.17.0 (`Unable to find the specified file`) and passes on 0.18.0; a SwarmUI-resaved header is accepted while changed tensor bytes are refused; a `[ ]` prompt name downloads from a real SwarmUI; a non-family `COMFY_FORGE_MODEL` is skipped with a note |
+| Code and data health (structure, no dead or copied leftovers) | 3 | file: FLUX.1 presets and weights removed, Comfy Desktop removed, duplicate encoder/VAE copies hardlinked or recognised instead of re-downloaded, unused agent-panel node pack removed; image-stack.ps1 is still one ~2,200-line script |
+| Install, docs and packaging (a stranger can use it) | 3 | cmd: Test-Release, the repository contract, the release build and the lock validator pass; MUSIC/IMAGES/UPDATING/README describe the new defaults; a clean-machine install has never been run |
+| Evidence (what was really run or seen, not assumed) | 4 | cmd: `comfy-forge verify -Json` with the backend up, plus integration_live, test_mcp_handshake --workflow and integration_music (flash, aio) on ComfyUI 0.49.2; the tensor hashes are proven by reproducing the published SHA-256 from the original header and the local tensor bytes |
 
 Scores: 1 broken, 2 works in part, 3 works with clear gaps, 4 good with small
 gaps, 5 matches the bar. A 4 or 5 needs evidence from running, seeing or
@@ -27,15 +27,15 @@ than the lowest score allows.
 
 ## Weakest points
 - A clean-machine install (SwarmUI from zero, or a standalone ComfyUI) has never been run.
-- Face video is verified on face crops only; full-frame crowd or strongly tilted inputs, the 1B checkpoint and the LTX/MiniMax lanes are untested, and the Wan render was not re-run this release.
-- image-stack.ps1 is one large script (now ~2,200 lines); a change there has a wide blast radius, held by Test-CliSurface and the repository contract.
-- The generate download fix is proven on the stand-in backend only; the field run that failed was not repeated against a real SwarmUI.
+- Nobody has listened to the songs. Flash takes are checked only for level and silence.
+- FLUX.3 Klein runs text-to-image only; edits with prompt images have not been run.
+- image-stack.ps1 is one large script (~2,200 lines); a change there has a wide blast radius, held by Test-CliSurface and the repository contract.
 
 ## Not checked
-- trellis2 and the music variants other than aio: weights not installed here.
+- trellis2 and the five split ACE-Step 1.5 variants: weights not installed here.
 - PowerShell 7 and Python 3.15 outside CI.
-- The orphan check on a non-English Windows (netstat's state column is not read, but not run there).
+- Face video beyond the pose lane this release (the Wan render, the 1B checkpoint, crowd inputs).
 
 ## Next to raise the score
 - Run `image-stack.ps1 install` on a clean Windows VM and record the result.
-- Run one crowd/full-frame portrait through `facevideo.py pose` and record whether the right face is picked.
+- Have a person listen to three Flash and three aio takes made from the same prompts, and record which is better.

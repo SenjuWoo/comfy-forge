@@ -63,7 +63,7 @@
 
   Sibling tools (their arguments would collide with the parameters of this script):
     TOOLS\model3d.ps1     image or text to a 3D model (.glb), optionally game-ready
-    TOOLS\music.ps1       songs and instrumentals (ACE-Step 1.5)
+    TOOLS\music.ps1       songs and instrumentals (ACE Music V1 Flash, ACE-Step 1.5)
     TOOLS\dataset.ps1     tagged image folder to a training archive
     TOOLS\game-ready.ps1  a generated .glb to a mesh under the triangle budget (Asset Forge)
   Weights: TOOLS\Install-3DModels.ps1 and TOOLS\Install-MusicModels.ps1, both opt-in.
@@ -787,7 +787,7 @@ function Show-Status {
   }
 }
 
-# Music (ACE-Step 1.5) and 3D (Pixal3D, TRELLIS.2, Idol): read-only. Which variants
+# Music (ACE Music V1 Flash, ACE-Step 1.5) and 3D (Pixal3D, TRELLIS.2, Idol): read-only. Which variants
 # have every file on disk. The file lists come from TOOLS\music.py and
 # TOOLS\model3d.py, so there is one table per lane, not two.
 function Get-VariantReadiness([string]$Script) {
@@ -820,8 +820,8 @@ function Get-VariantReadiness([string]$Script) {
 function Show-Music {
   $state = Get-VariantReadiness 'music.py'
   if (-not $state) { return }
-  if ($state.Ready.Count) { Ok ("music    ACE-Step 1.5 ready: {0}  (TOOLS\music.ps1)" -f ($state.Ready -join ', ')) }
-  else { Note 'music    ACE-Step 1.5 weights not installed (TOOLS\Install-MusicModels.ps1 -WhatIf shows the list)' }
+  if ($state.Ready.Count) { Ok ("music    song models ready: {0}  (TOOLS\music.ps1)" -f ($state.Ready -join ', ')) }
+  else { Note 'music    song weights not installed (TOOLS\Install-MusicModels.ps1 -WhatIf shows the list)' }
 }
 
 function Show-3D {
@@ -852,7 +852,7 @@ function Get-GpuForgeState {
   $state = [ordered]@{
     available = $false; command = $cmd; card = $null; core_offset_mhz = $null; mem_offset_nvml = $null
     power_limit_w = $null; power_default_w = $null; error = $null
-    notes = @('music time is mostly the ACE-Step LM planning pass, which is launch-bound: clock presets move it by a few percent at most',
+    notes = @('music time is mostly the language-model planning pass (Flash score writer, ACE-Step LM), which is launch-bound: clock presets move it by a few percent at most',
       'image diffusion is compute-bound (near the power limit); the RTX 40 tensor unlock (gpuforge unlock: FP16/BF16 tensor rate) is the one GPU change that can raise it - untested here, and it needs Secure Boot off',
       'the biggest saving for a batch is keeping the backend running between jobs (image-stack.ps1 start once; stop at the end)')
     status = 'gpuforge oc status'; presets = 'gpuforge preset list'; unlock = 'gpuforge unlock check'
@@ -997,7 +997,7 @@ function Get-CapabilitiesReport {
         does             = @('song with lyrics', 'instrumental', 'replay or vary a take (--from, --reseed)')
         variants_ready   = $musicReady
         variants_missing = $(if ($music) { $music.Missing } else { $null })
-        fix              = $(if ($music -and $music.Ready.Count) { $null } else { (& $tool 'Install-MusicModels.ps1') + ' -WhatIf   (lists the downloads; then -Set aio)' })
+        fix              = $(if ($music -and $music.Ready.Count) { $null } else { (& $tool 'Install-MusicModels.ps1') + ' -WhatIf   (lists the downloads; then -Set flash)' })
       }
       facevideo = [ordered]@{
         ready            = [bool]($facevideo -and $facevideo.Ready.Count -and $facePacks)
@@ -1039,7 +1039,7 @@ function Get-CapabilitiesReport {
       'a preset is sampler settings, not a model: keep the preset and the model in the same family')
     model3d = @('docs/3D-MODELS.md', '3d model mesh glb gltf prop object character turnaround sculpt game-ready triangles splat',
       'the raw .glb is a 700,000-triangle sculpt: add --game-ready, do not retune the template to shrink it')
-    music   = @('docs/MUSIC.md', 'music song track instrumental lyrics vocals soundtrack theme bgm melody ace-step',
+    music   = @('docs/MUSIC.md', 'music song track instrumental lyrics vocals soundtrack theme bgm melody ace-step ace-music flash',
       'sound effects and voice are Asset Forge (audio-sfx, audio-voice), not this lane')
     facevideo = @('docs/FACE-VIDEO.md', 'face video portrait animate wink expression pose dots sapiens wan vace facefx lip-sync talking head clip',
       'a run starts from a portrait: feed one frontal face (crop it first), not a crowd shot; pose runs need no video weights')
@@ -1598,20 +1598,23 @@ function Resolve-SwarmModelName($Files, [string]$Wanted, [string]$What) {
 $script:PresetFamilies = [ordered]@{
   'Anima'   = @('anima')
   'FLUX2'   = @('flux2')
-  'FLUX1'   = @('flux1')
+  'FLUX3'   = @('flux3')
   'Z-Image' = @('zimage')
   'Krea'    = @('krea')
   'SDXL'    = @('sdxl', 'stablediffusionxl', 'illustrious')
 }
 
-function Select-PresetModel($Files, [string]$PresetName) {
+function Select-PresetModel($Files, [string]$PresetName, [string]$Preferred = '') {
   # No -Model and the preset names none: take a model of the preset's family.
   # A render with a model of another family is noise, so no match is a refusal.
+  # $Preferred (COMFY_FORGE_MODEL, resolved) wins when it is of the preset's family,
+  # so one default model per family never drags a Z-Image preset onto an Anima model.
   if (@($Files).Count -eq 0) { Fail 'SwarmUI lists no checkpoints; run: image-stack.ps1 install' }
   $keys = @()
   foreach ($family in $script:PresetFamilies.Keys) {
     if ($PresetName -like "$family*") { $keys = $script:PresetFamilies[$family]; break }
   }
+  if ($Preferred -and -not $keys.Count) { return $Preferred }
   $hits = @()
   if ($keys.Count) {
     $hits = @($Files | Where-Object {
@@ -1624,6 +1627,10 @@ function Select-PresetModel($Files, [string]$PresetName) {
   elseif (@($Files).Count -eq 1) { $hits = @($Files) }
   if (-not $hits.Count) {
     Fail ("no installed model fits the preset '$PresetName'; pass -Model. SwarmUI has: " + (@($Files | ForEach-Object { $_.name }) -join '; '))
+  }
+  if ($Preferred) {
+    if (@($hits | Where-Object { $_.name -eq $Preferred }).Count) { return $Preferred }
+    Note ("model   COMFY_FORGE_MODEL ({0}) is not of this preset's family; picking one that is" -f $Preferred)
   }
   if ($hits.Count -gt 1) {
     Note ("model   {0} (first of {1} that fit this preset; choose with -Model)" -f $hits[0].name, $hits.Count)
@@ -1744,7 +1751,9 @@ function Invoke-Generate {
   $models = Get-SwarmModels $port $session 'Stable-Diffusion'
   if ($Model) { $useModel = Resolve-SwarmModelName $models $Model 'model' }
   elseif ($body['model']) { $useModel = Resolve-SwarmModelName $models ([string]$body['model']) "the model of preset '$Preset'" }
-  elseif ($env:COMFY_FORGE_MODEL) { $useModel = Resolve-SwarmModelName $models $env:COMFY_FORGE_MODEL 'COMFY_FORGE_MODEL' }
+  elseif ($env:COMFY_FORGE_MODEL) {
+    $useModel = Select-PresetModel $models $Preset (Resolve-SwarmModelName $models $env:COMFY_FORGE_MODEL 'COMFY_FORGE_MODEL')
+  }
   else { $useModel = Select-PresetModel $models $Preset }
   if ($Tileable) {
     # SwarmUI's seamless mode patches UNet convolutions. A transformer model (Anima,

@@ -25,7 +25,7 @@ TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 PY_LANES = {
     "model3d": ("model3d.py", "3D model (.glb) from a picture or text, optionally game-ready"),
-    "music": ("music.py", "songs and instrumentals (ACE-Step 1.5)"),
+    "music": ("music.py", "songs and instrumentals (ACE Music V1 Flash, ACE-Step 1.5)"),
     "facevideo": ("facevideo.py", "portrait pose, morph or video"),
     "dataset": ("anima_dataset.py", "tagged image folder to a training archive: inspect, build, validate"),
     "window": ("image_window.py", "repair or extend a large image window by window: crop, sheet, paste"),

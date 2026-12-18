@@ -391,13 +391,13 @@ function Install-ModelFile {
                 }
                 else {
                     # No curl means no range support: this is a full restart, not a
-                    # resume, and the code says so rather than pretending. The
-                    # progress bar makes Invoke-WebRequest many times slower in 5.1.
-                    $headers = @{ 'User-Agent' = 'comfy-forge' }
-                    $prevProgress = $ProgressPreference
-                    $ProgressPreference = 'SilentlyContinue'
-                    try { Invoke-WebRequest -Uri $Url -OutFile $data -Headers $headers -TimeoutSec 3600 -UseBasicParsing }
-                    finally { $ProgressPreference = $prevProgress }
+                    # resume, and the code says so rather than pretending.
+                    # WebClient writes to the path as given: Invoke-WebRequest -OutFile
+                    # reads [ ] in a model folder as a wildcard on 5.1 and writes nothing.
+                    $wc = New-Object System.Net.WebClient
+                    $wc.Headers.Add('User-Agent', 'comfy-forge')
+                    try { $wc.DownloadFile($Url, $data) }
+                    finally { $wc.Dispose() }
                 }
 
                 $size = 0

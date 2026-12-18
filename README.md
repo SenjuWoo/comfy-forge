@@ -8,14 +8,14 @@
 [![Backend](https://img.shields.io/badge/backend-SwarmUI%20%7C%20ComfyUI-f472b6)](https://github.com/mcmonkeyprojects/SwarmUI)
 [![License: MIT](https://img.shields.io/badge/license-MIT-5eead4)](LICENSE)
 
-**[Install](#install)** · **[Tour](#a-short-tour)** · **[Commands](#commands)** · **[3D](#3d-image-or-text-to-a-model)** · **[Music](#music-ace-step-15)** · **[Face video](#face-video-portrait-pose-video-and-clips)** · **[Merging](#merging-checkpoints)** · **[How it works](#how-it-works)** · **[Changelog](CHANGELOG.md)**
+**[Install](#install)** · **[Tour](#a-short-tour)** · **[Commands](#commands)** · **[3D](#3d-image-or-text-to-a-model)** · **[Music](#music-ace-music-v1-flash-and-ace-step-15)** · **[Face video](#face-video-portrait-pose-video-and-clips)** · **[Merging](#merging-checkpoints)** · **[How it works](#how-it-works)** · **[Changelog](CHANGELOG.md)**
 
 </div>
 
 comfy-forge drives a local SwarmUI (and the ComfyUI inside it) from the command line.
 It installs the Anima model stack and its node packs, renders from 42 presets, turns a
 picture or a sentence into a textured 3D model and then a game-ready mesh, writes songs
-with ACE-Step 1.5, animates a portrait's face into pose video and short rendered clips, prepares tagged image folders for LoRA training, and merges up to four
+with ACE Music V1 Flash (and ACE-Step 1.5), animates a portrait's face into pose video and short rendered clips, prepares tagged image folders for LoRA training, and merges up to four
 checkpoints into one real file. It is built for people and for agents that can only write
 text and code: no window has to be opened, the backend starts itself, and every job ends
 with one JSON line and a sidecar beside each file.
@@ -25,7 +25,7 @@ with one JSON line and a sidecar beside each file.
 - **A render with no setup dance.** `generate` starts SwarmUI headless when nothing answers, picks a model that fits the preset's family, and saves each image with a `.json` sidecar holding its seed and settings, so any render can be repeated.
 - **Image options in one verb.** Image to image, inpaint, LoRA, transparent background, tileable texture (UNet models), upscale, and any other SwarmUI parameter through `-Set key=value`.
 - **3D from a picture or a sentence.** Shipped Pixal3D, TRELLIS.2 and Idol templates run without the node editor. `--game-ready` hands the 700,000-triangle sculpt to [AssetForge](https://github.com/SenjuWoo/AssetForge), which writes a mesh at or under 20,000 triangles.
-- **Songs that can be replayed.** ACE-Step 1.5 through ComfyUI's own nodes. Every take has a sidecar, `--from` renders it again sample for sample, and a take that goes silent before the end is flagged.
+- **Songs that can be replayed.** ACE Music V1 Flash (default, up to 10 min) and ACE-Step 1.5 through ComfyUI's own nodes. Every take has a sidecar, `--from` renders it again sample for sample, and a take that goes silent before the end is flagged.
 - **A portrait that moves.** Sapiens2 finds 308 landmarks on a face; SYSTMS-Pose turns them into a wink, a morph between expressions or a brow wave (pose video), and Wan 2.2 VACE renders the portrait performing it. The overlay preview shows the dots before you spend a video render.
 - **Training data you can trust.** A folder of booru-tagged images becomes an Anima-style dataset and a verified upload archive. Existing tags are kept, duplicates and post-bookkeeping tags are dropped with a named reason, and the source folder is never written to.
 - **Merges that refuse to make black images.** Task arithmetic over up to four checkpoints, with a lineage gate that catches the 40-block/28-block Anima mix-up before it wastes a render.
@@ -162,19 +162,19 @@ powershell -ExecutionPolicy Bypass -File TOOLS\Install-3DModels.ps1 -Set pixal3d
 
 All three templates have been run end to end on an RTX 4080 SUPER: the first runs in 0.6.1 took 3.5 to 4.5 min each, the 0.11.0 runs 50 to 64 s ([details](docs/3D-MODELS.md#verified-on-this-machine-rtx-4080-super-2026-11-12)).
 
-## Music: ACE-Step 1.5
+## Music: ACE Music V1 Flash and ACE-Step 1.5
 
-Text to music through ComfyUI's built-in ACE-Step 1.5 support: a style description and optional lyrics in, a FLAC, MP3 or Opus file out. Six variants (all-in-one turbo, split turbo, XL turbo/SFT/base) ship as the stock Comfy-Org templates in `presets/music/`, and `TOOLS/music.py` builds the same graph from the command line.
+Text to music through ComfyUI's built-in support: a style description and optional lyrics in, a FLAC, MP3 or Opus file out. ACE Music V1 Flash is the default (a score writer plans the song, then the model renders up to 600 s at 48 kHz stereo); six ACE-Step 1.5 variants (all-in-one turbo, split turbo, XL turbo/SFT/base) stay available with `--variant`. All seven ship as the stock Comfy-Org templates in `presets/music/`, and `TOOLS/music.py` builds the same graph from the command line.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File TOOLS\Install-MusicModels.ps1 -WhatIf     # exact file list and sizes first
-powershell -ExecutionPolicy Bypass -File TOOLS\Install-MusicModels.ps1 -Set aio    # one ~10 GB file
+powershell -ExecutionPolicy Bypass -File TOOLS\Install-MusicModels.ps1 -Set flash  # one ~6.9 GB file
 python TOOLS/music.py check                                                        # finds SwarmUI's or ComfyUI's port itself
 python TOOLS/music.py generate --tags "lo-fi hip hop, mellow rhodes, vinyl crackle" --instrumental --duration 90 --count 3
 python TOOLS/music.py generate --from out\music\comfy-forge_00002.flac.json --duration 150   # same take, longer
 ```
 
-Graph, templates and installer are tested against each other without a GPU, and `python TESTS/integration_music.py` renders and decodes a real song (with `aio` on an RTX 4080 SUPER: 30 s of audio in about 9.5 s). Cover, repaint and extend are not part of ComfyUI's native support and are not offered. Prompts and limits: [docs/MUSIC.md](docs/MUSIC.md).
+Graph, templates and installer are tested against each other without a GPU, and `python TESTS/integration_music.py` renders and decodes a real song (on an RTX 4080 SUPER, ComfyUI 0.49.2: `flash` 28-30 s of vocals in about 15-22 s with the model load, `aio` 30 s in about 9.5 s). Cover, repaint and extend are not part of ComfyUI's native support and are not offered. Prompts and limits: [docs/MUSIC.md](docs/MUSIC.md).
 
 ## Face video: portrait pose video and clips
 
@@ -246,6 +246,7 @@ out = anchor + scale · Σ wᵢ(θᵢ − anchor) / Σ wᵢ
 |---|---|---|
 | `Anima-2.9B-preview-v1` | **40** (layer-expanded) | with 28-block fine-tunes → **renders pure black** |
 | the four fine-tunes above | **28** | anchored on one of their own → **renders correctly** |
+| official v1 (`anima-base-v1.0`, `anima-aesthetic-v1.1`, `anima-turbo-v1.2b`) | **28** | same lineage as the 28-block fine-tunes (block count read from the files) |
 
 Pairing block *N* of a 40-block model with block *N* of a 28-block model mixes unrelated
 layers: the file loads, the sampler runs, and you get a black PNG with no error anywhere.
@@ -299,19 +300,19 @@ flowchart TD
 
 | | |
 |---|---|
-| **42 presets** | Anima, FLUX.1/2, Krea 2, SDXL, Z-Image: shot parameters only, no workflow graph |
+| **42 presets** | Anima, FLUX.2, FLUX.3 Klein, Krea 2, SDXL, Z-Image: shot parameters only, no workflow graph |
 | **3D templates** | `presets/3d/`: Idol (fine-tuned TripoSplat, Apache-2.0) and Pixal3D single-image/multi-view (MIT); TRELLIS.2 as a variant |
-| **6 music templates** | `presets/music/`: ACE-Step 1.5 (turbo, XL turbo/SFT/base), weights Apache-2.0 per the model card |
+| **7 music templates** | `presets/music/`: ACE Music V1 Flash (community licence) and ACE-Step 1.5 (turbo, XL turbo/SFT/base, Apache-2.0), per the model cards |
 | **Headless backend** | `start` / `stop`, and every generating command starts SwarmUI itself when it is down |
-| **Anima installer** | 2.9B bf16 + Qwen3 0.6B encoder + Qwen Image VAE, pinned by hash |
+| **Anima installer** | official Anima aesthetic-v1.1 + Qwen3 0.6B encoder + Qwen Image VAE, pinned by hash; turbo-v1.2b and the older 40-block 2.9B preview (bf16, int8) as optional pins. A copy whose header SwarmUI rewrote with its metadata is recognised by its tensor hash, not downloaded again |
 | **Merge tool** | Task arithmetic over up to four checkpoints, streamed write, provenance in metadata |
 | **ComfyUI graphs** | `workflows/anima-4way-merge.json` and `workflows/anima-generate.json` for the node editor |
 | **MCP config** | `comfyui-mcp@0.52.206` pinned, compact tool mode, pointed at the port that is actually listening |
 
 ## Verified, and not
 
-Tested on Windows 11 with SwarmUI 0.9.8.4 (its bundled ComfyUI 0.45.0 and embedded Python
-3.13), an RTX 4080 SUPER. `TOOLS/preflight.ps1` runs every local check and blocks a release
+Tested on Windows 11 with SwarmUI 0.9.8.4 at de0539df (its bundled ComfyUI 0.49.2 and embedded
+Python 3.13, torch 2.14.1+cu130), an RTX 4080 SUPER. `TOOLS/preflight.ps1` runs every local check and blocks a release
 on anything unverified.
 
 | Check | Result |
@@ -325,13 +326,14 @@ on anything unverified.
 | Lineage gate | 40-block base + 28-block donor refused, never silently blended |
 | Text → 3D → game-ready | prompt → Anima concept → Pixal3D 699,350-triangle PBR `.glb` → AssetForge 17,000 triangles |
 | 3D variants | Pixal3D single (58 s), Pixal3D multi-view (64 s), Idol splat + mesh + orbit video (50 s) |
-| Music | `aio`: 30 s take decoded, same seed gives identical samples, `--from` replay bit-identical |
+| Music | `flash` and `aio`: 30 s takes decoded, same seed gives identical samples; `--from` replay bit-identical |
+| Current image models | Anima aesthetic-v1.1 and turbo-v1.2b, woomixAnima v1.80, Z-Image Turbo int8 and FLUX.3 Klein bf16 each rendered at 1024×1024 through `generate` on ComfyUI 0.49.2 |
 | MCP | `comfyui-mcp@0.52.206` handshake, `list_tools` / `describe_tool` / `call_tool`, and a workflow rendered through it |
 | AssetForge `comfy-generate` | run end to end through this repo |
 
 Not verified: hosts other than Windows, standalone ComfyUI installs on a clean machine (the
 standalone start path is covered by the test suite only), `-Tileable` with an SDXL model,
-the `trellis2` variant and the five non-`aio` music variants (weights not installed).
+the `trellis2` variant and the five split ACE-Step music variants (weights not installed), FLUX.3 Klein image edits with prompt images (text-to-image only was run).
 
 ## Troubleshooting
 

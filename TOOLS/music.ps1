@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  ACE-Step 1.5 music generation: launcher for TOOLS\music.py.
+  Song generation (ACE Music V1 Flash, ACE-Step 1.5): launcher for TOOLS\music.py.
 
 .DESCRIPTION
   Finds Python and passes every argument on untouched. It declares no parameters

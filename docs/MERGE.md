@@ -20,7 +20,7 @@ average to the ancestor. `scale` is the strength of that movement.
 
 | Part | What it is | Your value |
 |---|---|---|
-| **base** | the ancestor every donor was fine-tuned from | `Anima-2.9B-preview-v1.safetensors` |
+| **base** | the ancestor every donor was fine-tuned from | `Anima-2.9B-preview-v1.safetensors` (40-block donors); for the 28-block v1 fine-tunes, a 28-block checkpoint of their lineage such as `anima-base-v1.0` or `-AcceptFallbackAnchor` |
 | **donors** | the fine-tunes to blend | one `--donor` per file, up to 4 |
 | **weights** | how much each donor's *change* counts | `0.85, 0.75, 0.60, 0.50` |
 | **scale** | overall strength of the blend | `1.0` = plain average |

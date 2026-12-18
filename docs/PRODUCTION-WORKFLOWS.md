@@ -52,7 +52,7 @@ for a consistent character mesh.
 **Exploring looks fast (concept art, moodboards, Anima renders, LoRA-ready captions)**
 → **comfy-forge**. Not AssetForge's job; nothing deterministic about art direction.
 
-**A song or an instrumental from a text prompt** -> **comfy-forge** (`TOOLS\music.ps1`, ACE-Step 1.5 --
+**A song or an instrumental from a text prompt** -> **comfy-forge** (`TOOLS\music.ps1`, ACE Music V1 Flash by default, ACE-Step 1.5 by --variant --
 see [MUSIC.md](MUSIC.md)). Generative, so takes vary per seed; keep the seed. Sound effects, trimming,
 loudness and packaging for a game are AssetForge's audio recipes, not this.
 

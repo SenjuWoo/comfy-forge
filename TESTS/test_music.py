@@ -49,7 +49,7 @@ def by_type(doc, type_name):
     return [n for n in doc["nodes"] if n["type"] == type_name]
 
 
-VALUE_SOURCES = ("PrimitiveNode", "PrimitiveInt")
+VALUE_SOURCES = ("PrimitiveNode", "PrimitiveInt", "PrimitiveFloat", "PrimitiveStringMultiline", "SeedNode")
 # Older templates save with SaveAudioMP3; the tool uses SaveAudioAdvanced for every
 # variant (same input, format is a widget). Treated as the same saver here.
 SAVER_ALIASES = {"SaveAudioMP3": "SaveAudioAdvanced", "SaveAudio": "SaveAudioAdvanced", "SaveAudioOpus": "SaveAudioAdvanced"}
@@ -113,15 +113,18 @@ def test_variants():
         check((ks["steps"], ks["cfg"], ks["sampler_name"], ks["scheduler"], ks["denoise"]) ==
               (got["steps"], got["cfg"], got["sampler_name"], got["scheduler"], got["denoise"]),
               f"{key}: sampler steps/cfg/euler/simple/denoise equal the template")
-        shift = by_type(doc, "ModelSamplingAuraFlow")[0]["widgets_values"][0]
-        check(graph["10"]["inputs"]["shift"] == shift, f"{key}: shift equals the template")
+        if spec["loader"] == "flash":
+            check_flash_template(key, doc, graph)
+        else:
+            shift = by_type(doc, "ModelSamplingAuraFlow")[0]["widgets_values"][0]
+            check(graph["10"]["inputs"]["shift"] == shift, f"{key}: shift equals the template")
 
-        enc = widgets_by_name(by_type(doc, "TextEncodeAceStepAudio1.5")[0], ENCODER_FIELDS)
-        gi = graph["11"]["inputs"]
-        check(all(enc[f] == gi[f] for f in ("cfg_scale", "temperature", "top_p", "top_k", "min_p", "generate_audio_codes")),
-              f"{key}: prompt-encoder defaults equal the template")
+            enc = widgets_by_name(by_type(doc, "TextEncodeAceStepAudio1.5")[0], ENCODER_FIELDS)
+            gi = graph["11"]["inputs"]
+            check(all(enc[f] == gi[f] for f in ("cfg_scale", "temperature", "top_p", "top_k", "min_p", "generate_audio_codes")),
+                  f"{key}: prompt-encoder defaults equal the template")
 
-        if spec["loader"] == "checkpoint":
+        if spec["loader"] in ("checkpoint", "flash"):
             names = [by_type(doc, "CheckpointLoaderSimple")[0]["widgets_values"][0]]
             check(names == [graph["1"]["inputs"]["ckpt_name"]], f"{key}: checkpoint file equals the template")
         else:
@@ -133,12 +136,40 @@ def test_variants():
                   and vae == graph["3"]["inputs"]["vae_name"], f"{key}: loader files equal the template")
 
 
+# The Flash template's own optional sampling widgets, in node order after the linked
+# inputs. The tool sends none of them, so they must be the node defaults.
+FLASH_ABC_DEFAULTS = {"max_abc_tokens": 8192, "plan_mode": "generate", "plan_temperature": 1, "plan_top_k": 30,
+                      "plan_top_p": 0.9, "plan_repetition_penalty": 1, "plan_penalty_window": 0,
+                      "abc_temperature": 0.7, "abc_top_k": 30, "abc_top_p": 0.9, "abc_repetition_penalty": 1.005,
+                      "abc_penalty_window": 100, "loop_depth": 2}
+FLASH_ENC_DEFAULTS = {"use_abc": False, "plan_mode": "use supplied plan", "plan": "", "abc": "",
+                      "music_temperature": 1, "music_top_k": 100, "music_top_p": 0.95,
+                      "music_repetition_penalty": 1.2, "music_penalty_window": 50, "abc_temperature": 0.7,
+                      "abc_top_k": 30, "abc_top_p": 0.9, "abc_repetition_penalty": 1.005,
+                      "abc_penalty_window": 100, "loop_depth": 2}
+
+
+def check_flash_template(key, doc, graph):
+    abc = by_type(doc, "AceMusicFlashGenerateABC")[0]["widgets_values"][5:]
+    enc = by_type(doc, "TextEncodeAceMusicFlash")[0]["widgets_values"][5:]
+    check(abc == list(FLASH_ABC_DEFAULTS.values()), f"{key}: Generate ABC keeps the node defaults the tool relies on")
+    check(enc == list(FLASH_ENC_DEFAULTS.values()), f"{key}: Generate Music keeps the node defaults the tool relies on")
+    gi = graph["11"]["inputs"]
+    check(gi["plan_mode"] == "use supplied plan" and gi["plan_mode.plan"] == ["20", 1] and gi["abc"] == ["20", 0],
+          f"{key}: the score writer's plan and abc feed Generate Music")
+    check(graph["13"]["inputs"]["seconds"] == ["11", 1], f"{key}: the latent length comes from Generate Music")
+
+
 def test_installer_table():
     text = open(os.path.join(REPO, "TOOLS", "Install-MusicModels.ps1"), encoding="utf-8").read()
-    rows = re.findall(r"Rel = '([^']+)';\s+Repo = '([^']+)';\s+Bytes = (\d+)", text)
-    table = {rel.replace("\\", "/"): (repo, int(size)) for rel, repo, size in rows}
-    check(len(table) == 9, "installer lists 9 files")
-    base = "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/"
+    rows = re.findall(r"Rel = '([^']+)';\s+Repo = '([^']+)';\s+Bytes = (\d+);[^}]*?(?:Base = '([^']+)')?\s*\}", text)
+    table = {rel.replace("\\", "/"): (repo, int(size), base) for rel, repo, size, base in rows}
+    check(len(table) == 10, "installer lists 10 files")
+    bases = {"": "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/",
+             "https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/":
+             "https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/main/"}
+    check(all(re.fullmatch(r"https://huggingface\.co/Comfy-Org/[^/]+/resolve/[0-9a-f]{40}", b) for *_x, b in table.values() if b),
+          "every row with its own source is pinned to a commit")
     needed = set()
     for key, spec in music.VARIANTS.items():
         doc = load(spec["template"])
@@ -146,10 +177,11 @@ def test_installer_table():
             for model in (node.get("properties") or {}).get("models", []):
                 rel = f"{model['directory']}/{model['name']}"
                 needed.add(rel)
-                repo = table.get(rel, (None,))[0]
+                repo, _size, own = table.get(rel, (None, 0, ""))
+                base = bases[own.split("resolve/")[0]] if own else bases[""]
                 check(repo is not None and model["url"] == base + repo, f"{key}: installer URL for {model['name']} equals the template")
     check(needed == set(table), "installer ships exactly the files the templates ask for")
-    check(all(size > 1_000_000 for _, size in table.values()), "every installer size is a real byte count")
+    check(all(size > 1_000_000 for _, size, _b in table.values()), "every installer size is a real byte count")
 
 
 # ---------------------------------------------------------------------------
@@ -183,11 +215,12 @@ class Stub(BaseHTTPRequestHandler):
         if self.path == "/system_stats":
             return self.send(200, {"system": {"comfyui_version": "0.44.0-stub"}})
         if self.path == "/object_info":
-            files = ["ace_step_1.5_turbo_aio.safetensors"] if Stub.visible else []
+            files = ["ace_step_1.5_turbo_aio.safetensors", "ace_music_v1_flash_int8_convrot.safetensors"] if Stub.visible else []
             classes = {c: {"input": {"required": {}}} for c in
                        ("TextEncodeAceStepAudio1.5", "ModelSamplingAuraFlow", "ConditioningZeroOut", "KSampler",
                         "EmptyAceStep1.5LatentAudio", "VAEDecodeAudio", "SaveAudioAdvanced", "UNETLoader",
-                        "DualCLIPLoader", "VAELoader")}
+                        "DualCLIPLoader", "VAELoader", "AceMusicFlashGenerateABC", "TextEncodeAceMusicFlash",
+                        "EmptyAceMusicFlashLatentAudio")}
             classes["CheckpointLoaderSimple"] = {"input": {"required": {"ckpt_name": [files]}}}
             return self.send(200, classes)
         if self.path == "/queue":
@@ -211,7 +244,10 @@ class Stub(BaseHTTPRequestHandler):
         pid = f"stub-{len(Stub.submitted)}"
         stem = graph["16"]["inputs"]["filename_prefix"].rsplit("/", 1)[-1]
         name = Stub.fixed_name or f"{stem}_{len(Stub.submitted):05d}_.flac"
-        Stub.jobs[pid] = (name, graph["13"]["inputs"]["seconds"])
+        seconds = graph["13"]["inputs"]["seconds"]
+        if isinstance(seconds, list):  # Flash: the encoder decides; the stub renders the ceiling
+            seconds = graph["11"]["inputs"]["duration"]
+        Stub.jobs[pid] = (name, seconds)
         self.send(200, {"prompt_id": pid, "number": len(Stub.submitted), "node_errors": {}})
 
 
@@ -246,7 +282,7 @@ def test_cli():
     url = f"http://127.0.0.1:{port}"
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "music folder (a!)")
-        r = run_cli(["generate", "--tags", "lo-fi, mellow", "--instrumental", "--duration", "30",
+        r = run_cli(["generate", "--variant", "aio", "--tags", "lo-fi, mellow", "--instrumental", "--duration", "30",
                      "--seed", "5", "--out", out], url)
         check(r.returncode == 0, f"generate against a stub backend exits 0 ({r.stdout[-200:]}{r.stderr[-200:]})")
         written = sorted(os.listdir(out)) if os.path.isdir(out) else []
@@ -281,7 +317,7 @@ def test_cli():
         check(r.returncode == 0 and json.load(open(g, encoding="utf-8"))["14"]["inputs"]["steps"] == 12, "a flag overrides --from")
         # The planning pass settings are part of the take: a sidecar recorded them but
         # --from rebuilt the graph with the defaults, so the replay was a different song.
-        r = run_cli(["generate", "--tags", "dub techno", "--duration", "30", "--seed", "7", "--no-audio-codes",
+        r = run_cli(["generate", "--variant", "aio", "--tags", "dub techno", "--duration", "30", "--seed", "7", "--no-audio-codes",
                      "--lm-temperature", "1.2", "--lm-top-k", "40", "--name", "planned", "--out", out], url)
         planned = Stub.submitted[-1]
         planned_side = (last_json(r).get("files") or [""])[0] + ".json"
@@ -335,7 +371,30 @@ def test_cli():
             fh.write("city pop, warm Rhodes, female vocal")
         r = run_cli(["generate", "--tags-file", cap, "--lyrics-file", lyr, "--language", "ja", "--out", out], url)
         check(r.returncode == 0 and Stub.submitted[-1]["11"]["inputs"]["lyrics"] == text, "lyrics file passes through byte-exact")
-        check(Stub.submitted[-1]["11"]["inputs"]["tags"] == "city pop, warm Rhodes, female vocal", "--tags-file is read, BOM dropped")
+        check(Stub.submitted[-1]["11"]["inputs"]["caption"] == "city pop, warm Rhodes, female vocal. Japanese-language vocals",
+              "--tags-file is read, BOM dropped; flash writes --language into the caption")
+        check(Stub.submitted[-1]["20"]["inputs"]["caption"] == Stub.submitted[-1]["11"]["inputs"]["caption"],
+              "flash: the score writer and the music encoder get the same caption")
+        r = run_cli(["generate", "--tags", "ambient", "--instrumental", "--duration", "40", "--out", out], url)
+        sent = Stub.submitted[-1]
+        check(r.returncode == 0 and sent["11"]["inputs"]["lyrics"] == "" and sent["20"]["inputs"]["lyrics"] == ""
+              and sent["11"]["inputs"]["caption"] == "ambient" and sent["14"]["inputs"]["sampler_name"] == "ab3",
+              "flash (the default): --instrumental sends empty lyrics, an unset bpm/key adds no caption words")
+        check("long; 40.0s was asked for" not in r.stdout, "flash: a take under the --duration ceiling is not a warning")
+        # A sidecar records every musical value; replay adds caption words only for the
+        # ones its take set on purpose, so --from sends the same caption again.
+        amb = json.loads(r.stdout.strip().splitlines()[-1])["files"][0]
+        r = run_cli(["generate", "--from", amb + ".json", "--out", out], url)
+        check(r.returncode == 0 and Stub.submitted[-1]["11"]["inputs"]["caption"] == "ambient",
+              "flash: --from replays the caption unchanged (no default bpm/key words)")
+        r = run_cli(["generate", "--tags", "waltz", "--instrumental", "--bpm", "90", "--time-signature", "6",
+                     "--out", out], url)
+        waltz = json.loads(r.stdout.strip().splitlines()[-1])["files"][0]
+        check(r.returncode == 0 and Stub.submitted[-1]["11"]["inputs"]["caption"] == "waltz. 90 BPM, 6/8",
+              "flash: --bpm and --time-signature 6 become '90 BPM, 6/8'")
+        r = run_cli(["generate", "--from", waltz + ".json", "--key", "D minor", "--out", out], url)
+        check(r.returncode == 0 and Stub.submitted[-1]["11"]["inputs"]["caption"] == "waltz. 90 BPM, D minor, 6/8",
+              "flash: --from keeps the take's own settings and adds a flag given now")
 
         # a non-ASCII folder on a console that cannot show it
         r = run_cli(["generate", "--tags", "pop", "--duration", "20", "--out", os.path.join(tmp, "東京 takes")], url,
@@ -353,7 +412,7 @@ def test_cli():
               "no backend: exit 3 and a closing JSON line with the reason")
         r = run_cli(["check", "--json"], url)
         report = json.loads(r.stdout)
-        check(r.returncode == 0 and report["ok"] and "aio" in report["ready"] and r.stderr == "",
+        check(r.returncode == 0 and report["ok"] and "flash" in report["ready"] and r.stderr == "",
               "check --json is one JSON object")
 
         # backend discovery: no --url, no COMFYUI_URL
@@ -372,7 +431,7 @@ def test_cli():
         r = run_cli(["check"], env={"COMFYUI_URL": url})
         check(r.returncode == 0, "COMFYUI_URL is honoured")
         r = run_cli(["check", "--variant", "all"], url)
-        check(r.returncode == 0 and "ready: aio" in r.stdout and "xl-sft: not installed" in r.stdout,
+        check(r.returncode == 0 and "ready: flash, aio" in r.stdout and "xl-sft: not installed" in r.stdout,
               "check --variant all lists what is ready and what is not")
 
         Stub.visible = False

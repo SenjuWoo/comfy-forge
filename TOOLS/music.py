@@ -1,7 +1,7 @@
-"""ACE-Step 1.5 music generation through a running ComfyUI backend.
+"""Song generation (ACE Music V1 Flash, ACE-Step 1.5) through a running ComfyUI backend.
 
     python TOOLS/music.py variants
-    python TOOLS/music.py check    [--variant aio|all] [--url URL]
+    python TOOLS/music.py check    [--variant flash|all] [--url URL]
     python TOOLS/music.py generate --tags "..." --lyrics-file song.txt --duration 150 [--count 4]
     python TOOLS/music.py generate --from out/music/take.flac.json --reseed --count 3
     python TOOLS/music.py build    --tags "..." --out graph.json
@@ -38,7 +38,16 @@ import uuid
 # TESTS/test_music.py fails if a row drifts from its file.
 #   loader  "checkpoint": one all-in-one file (model, text encoder and VAE inside)
 #           "split":      separate diffusion model, two text encoders and a VAE
+#           "flash":      ACE Music V1 Flash all-in-one file; a score writer (ABC + plan)
+#                         feeds the music encoder, whose `seconds` sizes the latent
 VARIANTS = {
+    "flash": {
+        "template": "audio_ace_music_flash.json",
+        "title": "ACE Music V1 Flash, int8 (newest; up to 10 min, 48 kHz stereo)",
+        "loader": "flash",
+        "checkpoint": "ace_music_v1_flash_int8_convrot.safetensors",
+        "steps": 15, "cfg": 1.0, "shift": None, "sampler": "ab3", "default_format": "flac",
+    },
     "aio": {
         "template": "audio_ace_step_1_5_checkpoint.json",
         "title": "Turbo, all-in-one checkpoint",
@@ -92,7 +101,14 @@ VARIANTS = {
         "steps": 50, "cfg": 6.0, "shift": 3, "default_format": "mp3",
     },
 }
-DEFAULT_VARIANT = "aio"
+DEFAULT_VARIANT = "flash"
+# Flash has no bpm/key/metre/language inputs: its score writer plans them from the
+# caption. Values given by flag are written into the caption in these words.
+LANGUAGE_NAMES = {"ar": "Arabic", "de": "German", "en": "English", "es": "Spanish", "fr": "French",
+                  "hi": "Hindi", "id": "Indonesian", "it": "Italian", "ja": "Japanese", "ko": "Korean",
+                  "nl": "Dutch", "pl": "Polish", "pt": "Portuguese", "ru": "Russian", "sv": "Swedish",
+                  "th": "Thai", "tr": "Turkish", "uk": "Ukrainian", "vi": "Vietnamese", "yue": "Cantonese",
+                  "zh": "Mandarin Chinese"}
 
 # Prompt-encoder values the templates ship with; --lm-* flags override them.
 ENCODER_DEFAULTS = {"cfg_scale": 2.0, "temperature": 0.85, "top_p": 0.9, "top_k": 0, "min_p": 0.0}
@@ -125,7 +141,8 @@ def check_key(key):
 
 def build_graph(variant, tags, lyrics, *, duration=120.0, bpm=120, key="C major", time_signature="4",
                 language="en", seed=0, steps=None, cfg=None, shift=None, audio_format=None,
-                quality=None, prefix="audio/comfy-forge", lm=None, generate_audio_codes=True):
+                quality=None, prefix="audio/comfy-forge", lm=None, generate_audio_codes=True,
+                caption_hints=None):
     """Return an API-format prompt (node id -> {class_type, inputs})."""
     if variant not in VARIANTS:
         raise UsageError(f"unknown variant {variant!r}; choose one of {', '.join(VARIANTS)}")
@@ -144,6 +161,14 @@ def build_graph(variant, tags, lyrics, *, duration=120.0, bpm=120, key="C major"
     if fmt not in FORMATS:
         raise UsageError(f"--format must be one of {', '.join(FORMATS)}")
     check_key(key)
+    save = {"filename_prefix": prefix, "format": fmt}
+    if fmt == "mp3":
+        save["format.quality"] = quality or "V0"
+    elif fmt == "opus":
+        save["format.quality"] = quality or "128k"
+    if spec["loader"] == "flash":
+        return _flash_graph(spec, tags, lyrics, duration=duration, seed=seed, steps=steps, cfg=cfg,
+                            save=save, caption_hints=caption_hints)
     encoder = dict(ENCODER_DEFAULTS)
     if "top_p" in spec:
         encoder["top_p"] = spec["top_p"]
@@ -176,13 +201,57 @@ def build_graph(variant, tags, lyrics, *, duration=120.0, bpm=120, key="C major"
                           "cfg": float(cfg if cfg is not None else spec["cfg"]),
                           "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}}
     g["15"] = {"class_type": "VAEDecodeAudio", "inputs": {"samples": ["14", 0], "vae": vae}}
-    save = {"audio": ["15", 0], "filename_prefix": prefix, "format": fmt}
-    if fmt == "mp3":
-        save["format.quality"] = quality or "V0"
-    elif fmt == "opus":
-        save["format.quality"] = quality or "128k"
-    g["16"] = {"class_type": "SaveAudioAdvanced", "inputs": save}
+    g["16"] = {"class_type": "SaveAudioAdvanced", "inputs": {"audio": ["15", 0], **save}}
     return g
+
+
+def _flash_graph(spec, tags, lyrics, *, duration, seed, steps, cfg, save, caption_hints):
+    """ACE Music V1 Flash, wired as audio_ace_music_flash.json: Generate ABC writes the
+    score and the plan, Generate Music turns them into audio codes and the real length
+    (`seconds`), which sizes the empty latent. Optional sampling inputs are left out:
+    the template's values are the node defaults."""
+    caption = tags.strip()
+    if caption_hints:
+        caption = caption.rstrip(" .,;") + ". " + ", ".join(caption_hints)
+    # Flash reads empty lyrics as instrumental; "[Instrumental]" would be sung.
+    words = "" if lyrics.strip() == INSTRUMENTAL_LYRICS else lyrics
+    text = {"caption": caption, "lyrics": words, "duration": float(duration), "seed": seed}
+    g = {
+        "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": spec["checkpoint"]}},
+        "20": {"class_type": "AceMusicFlashGenerateABC",
+               "inputs": {"clip": ["1", 1], **text, "max_abc_tokens": 8192, "plan_mode": "generate"}},
+        "11": {"class_type": "TextEncodeAceMusicFlash",
+               "inputs": {"clip": ["1", 1], **text, "use_abc": False, "plan_mode": "use supplied plan",
+                          "plan_mode.plan": ["20", 1], "abc": ["20", 0]}},
+        "12": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["11", 0]}},
+        "13": {"class_type": "EmptyAceMusicFlashLatentAudio", "inputs": {"seconds": ["11", 1], "batch_size": 1}},
+        "14": {"class_type": "KSampler",
+               "inputs": {"model": ["1", 0], "positive": ["11", 0], "negative": ["12", 0],
+                          "latent_image": ["13", 0], "seed": seed,
+                          "steps": int(steps if steps is not None else spec["steps"]),
+                          "cfg": float(cfg if cfg is not None else spec["cfg"]),
+                          "sampler_name": spec["sampler"], "scheduler": "simple", "denoise": 1.0}},
+        "15": {"class_type": "VAEDecodeAudio", "inputs": {"samples": ["14", 0], "vae": ["1", 2]}},
+        "16": {"class_type": "SaveAudioAdvanced", "inputs": {"audio": ["15", 0], **save}},
+    }
+    return g
+
+
+def flash_caption_hints(s):
+    """Musical settings the user set by flag, as caption words for Flash."""
+    given = s.get("explicit") or ()
+    hints = []
+    if "bpm" in given:
+        hints.append(f"{int(s['bpm'])} BPM")
+    if "key" in given:
+        hints.append(s["key"])
+    if "time_signature" in given:
+        # ACE-Step's beat counts: 6 is its swing (compound) feel, written 6/8.
+        ts = str(s["time_signature"])
+        hints.append({"6": "6/8"}.get(ts, f"{ts}/4"))
+    if "language" in given and s["language"] not in ("en", "unknown"):
+        hints.append(f"{LANGUAGE_NAMES.get(s['language'], s['language'])}-language vocals")
+    return hints
 
 
 # ---------------------------------------------------------------------------
@@ -415,7 +484,7 @@ def ensure_backend(url, allow_start, log):
 
 def required_files(spec):
     """(object_info node, input name, file) triples that must be visible to the backend."""
-    if spec["loader"] == "checkpoint":
+    if spec["loader"] in ("checkpoint", "flash"):
         return [("CheckpointLoaderSimple", "ckpt_name", spec["checkpoint"])]
     return [("UNETLoader", "unet_name", spec["unet"]),
             ("DualCLIPLoader", "clip_name1", spec["clip"][0]),
@@ -443,7 +512,8 @@ def preflight(base, graph, variant):
     problems = []
     for node in sorted({n["class_type"] for n in graph.values()}):
         if node not in info:
-            problems.append(f"node {node} is not registered; update ComfyUI (ACE-Step 1.5 nodes arrived in 0.11)")
+            since = "0.49 (ACE Music Flash)" if VARIANTS[variant]["loader"] == "flash" else "0.11 (ACE-Step 1.5)"
+            problems.append(f"node {node} is not registered; update ComfyUI to {since} or newer")
     for node, field, name in required_files(VARIANTS[variant]):
         if node in info and name not in visible_options(info, node, field):
             problems.append(f"{name} is not visible to {node}; run TOOLS\\Install-MusicModels.ps1 -Set {variant}")
@@ -644,6 +714,13 @@ def resolve_settings(args):
     if getattr(args, "no_audio_codes", False):
         s["audio_codes"] = False
     s["name"] = getattr(args, "name", "") or replay.get("name") or ""
+    # What was set on purpose, before the defaults fill in: Flash writes those into
+    # its caption and ignores the rest. A sidecar records every value, so a replay
+    # takes only the ones its take marked as set (a sidecar without the mark, from
+    # before Flash, set none on purpose), plus any flag given now.
+    musical = ("bpm", "key", "time_signature", "language")
+    set_now = {k for k in musical if getattr(args, k, None) is not None}
+    s["explicit"] = sorted(set_now | {k for k in (replay.get("explicit") or ()) if k in musical})
     s.setdefault("variant", DEFAULT_VARIANT)
     s.setdefault("lyrics", "")
     s.setdefault("duration", 120.0)
@@ -702,11 +779,21 @@ def fail_line(log, message, files=(), code=1, prefix="FAIL "):
 
 def graph_for(s, seed, prefix, args):
     lm = dict(s.get("lm") or {})
+    hints = None
+    if VARIANTS[s["variant"]]["loader"] == "flash":
+        hints = flash_caption_hints(s)
+        unused = [flag for flag, on in (("--shift", s.get("shift") is not None), ("--lm-*", bool(lm)),
+                                        ("--no-audio-codes", not s.get("audio_codes", True))) if on]
+        if unused:
+            warn(f"{', '.join(unused)} do nothing with the flash variant (ACE-Step 1.5 options); ignored")
+        if len(s["tags"]) + len(s["lyrics"]) > MAX_LYRICS:
+            warn(f"caption + lyrics are {len(s['tags']) + len(s['lyrics'])} characters; Flash documents {MAX_LYRICS} as the maximum")
+        lm = {}
     graph = build_graph(s["variant"], s["tags"], s["lyrics"], duration=float(s["duration"]), bpm=int(s["bpm"]),
                         key=s["key"], time_signature=str(s["time_signature"]), language=s["language"],
                         seed=seed, steps=s.get("steps"), cfg=s.get("cfg"), shift=s.get("shift"),
                         audio_format=s.get("format"), prefix=prefix, lm=lm,
-                        generate_audio_codes=s.get("audio_codes", True))
+                        generate_audio_codes=s.get("audio_codes", True), caption_hints=hints)
     return graph, lm
 
 
@@ -778,7 +865,10 @@ def run_generate(args, out_stream=sys.stdout):
                 log(f"ok   audio       {dest} {info} in {elapsed:.1f}s")
                 if info["bytes"] < 20000:
                     return fail_line(log, f"{dest} is suspiciously small ({info['bytes']} bytes)", written + [dest])
-                if seconds is not None and abs(seconds - float(s["duration"])) > 1.5:
+                # Flash treats --duration as a ceiling: its score decides the length.
+                flash = VARIANTS[s["variant"]]["loader"] == "flash"
+                if seconds is not None and (seconds - float(s["duration"]) > 1.5 if flash
+                                            else abs(seconds - float(s["duration"])) > 1.5):
                     warn(f"{os.path.basename(dest)} is {seconds}s long; {s['duration']}s was asked for")
                 ends = info["music_seconds"]
                 if ends is not None and (seconds or float(s["duration"])) - ends > max(3.0, 0.1 * float(s["duration"])):
@@ -810,6 +900,7 @@ def write_sidecar(dest, s, seed, args, stats, prompt_id, elapsed, lm, music_end=
         "format": os.path.splitext(dest)[1].lstrip(".").lower(),
         "overrides": {k: s[k] for k in OVERRIDE_KEYS if s.get(k) is not None},
         "generate_audio_codes": s.get("audio_codes", True), "lm_overrides": lm,
+        "explicit": list(s.get("explicit") or ()),
         "comfyui_version": stats.get("system", {}).get("comfyui_version"),
         "prompt_id": prompt_id, "render_seconds": round(elapsed, 2), "music_seconds": music_end,
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -821,7 +912,7 @@ def write_sidecar(dest, s, seed, args, stats, prompt_id, elapsed, lm, music_end=
 
 def variant_files(spec):
     """[(models subfolder, file name)] the variant loads."""
-    if spec["loader"] == "checkpoint":
+    if spec["loader"] in ("checkpoint", "flash"):
         return [("checkpoints", spec["checkpoint"])]
     return [("diffusion_models", spec["unet"]), ("text_encoders", spec["clip"][0]),
             ("text_encoders", spec["clip"][1]), ("vae", spec["vae"])]
@@ -901,7 +992,7 @@ def cmd_build(args):
 
 def make_parser():
     ForgeParser.example = EXAMPLE
-    p = ForgeParser(description="ACE-Step 1.5 music generation through ComfyUI")
+    p = ForgeParser(description="Song generation (ACE Music V1 Flash, ACE-Step 1.5) through ComfyUI")
     p.add_argument("--version", action="version", version="comfy-forge " + tool_version())
     sub = p.add_subparsers(dest="command", required=True)
     url_help = "ComfyUI address; default: COMFYUI_URL, else the first of 8188 and 7820-7832 that answers"
@@ -916,7 +1007,7 @@ def make_parser():
         grp = sp.add_mutually_exclusive_group()
         grp.add_argument("--lyrics", help="lyrics text, with [Verse] / [Chorus] section tags")
         grp.add_argument("--lyrics-file", help="UTF-8 file holding the lyrics")
-        grp.add_argument("--instrumental", action="store_true", help=f"send {INSTRUMENTAL_LYRICS} instead of lyrics")
+        grp.add_argument("--instrumental", action="store_true", help=f"no vocals (flash: empty lyrics; ACE-Step: {INSTRUMENTAL_LYRICS})")
         sp.add_argument("--duration", type=float, default=None, help="seconds, 1 to 600 (default 120)")
         sp.add_argument("--bpm", type=int, default=None, help="10 to 300 (default 120)")
         sp.add_argument("--key", default=None, help="e.g. 'E minor', 'Bb major' (default C major)")

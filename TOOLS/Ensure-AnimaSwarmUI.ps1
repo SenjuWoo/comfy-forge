@@ -280,6 +280,34 @@ function Find-UabsExistingModelFile {
   return $null
 }
 
+function Find-UabsNamedModelFile {
+  param([string]$Dir, [string[]]$Names)
+  # A file of the manifest's name (or an alias) at any size: SwarmUI rewrites a
+  # safetensors header when it stores its own metadata, which changes the length.
+  if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return $null }
+  $hit = Get-ChildItem -LiteralPath $Dir -File -Recurse -Depth 3 -ErrorAction SilentlyContinue |
+    Where-Object { $Names -contains $_.Name } | Select-Object -First 1
+  if ($hit) { return $hit.FullName }
+  return $null
+}
+
+function Get-UabsTensorHash {
+  param([string]$Path)
+  # SHA-256 of a .safetensors file after its JSON header: the tensor bytes alone,
+  # unchanged when SwarmUI re-saves the header with its metadata.
+  $fs = [IO.File]::OpenRead($Path)
+  try {
+    $lenBytes = New-Object byte[] 8
+    if ($fs.Read($lenBytes, 0, 8) -ne 8) { return $null }
+    $headerLen = [BitConverter]::ToInt64($lenBytes, 0)
+    if ($headerLen -le 0 -or $headerLen + 8 -gt $fs.Length) { return $null }
+    [void]$fs.Seek(8 + $headerLen, [IO.SeekOrigin]::Begin)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash($fs)) -replace '-', '').ToLowerInvariant() }
+    finally { $sha.Dispose() }
+  } finally { $fs.Dispose() }
+}
+
 function Test-UabsFileHash {
   param([string]$Path, [string]$Sha256)
   if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
@@ -362,6 +390,22 @@ function Install-UabsAnimaIntoFrontend {
         # multi-GB file again.
         if ($hashOk -and -not $cached) {
           Set-UabsCachedHash -Path $existing -Sha256 ([string]$entry.sha256) -Cache $Cache
+        }
+      }
+      if (-not $hashOk -and $entry.tensor_sha256) {
+        # Not byte-identical: accept a copy whose tensors are the manifest's, the
+        # header rewritten by SwarmUI's metadata (checked, never assumed).
+        $named = Find-UabsNamedModelFile -Dir $destDir -Names $names
+        if ($named) {
+          $cached = Test-UabsCachedHash -Path $named -Sha256 ([string]$entry.sha256) -Cache $Cache
+          if ($cached -or ((Get-UabsTensorHash -Path $named) -ieq [string]$entry.tensor_sha256)) {
+            if (-not $cached) { Set-UabsCachedHash -Path $named -Sha256 ([string]$entry.sha256) -Cache $Cache }
+            $row.status = 'already present (verified tensors; header rewritten by SwarmUI)'
+            $row.path = $named
+            $report.Add([pscustomobject]$row)
+            Write-UabsInfo ($entry.filename + ' - already present, tensors verified (SwarmUI rewrote its header)')
+            continue
+          }
         }
       }
       if ($hashOk) {

@@ -59,7 +59,7 @@ $checks = @(
   @{ Name = '3d tool (model3d)';     Kind = 'py'; File = 'TESTS\test_model3d.py' }
   @{ Name = 'generate/start/stop';   Kind = 'py'; File = 'TESTS\test_generate.py'; Unverified = 3; Slow = $true }
   @{ Name = 'image window';          Kind = 'py'; File = 'TESTS\test_image_window.py'; Unverified = 3 }
-  @{ Name = 'music (ACE-Step)';      Kind = 'py'; File = 'TESTS\test_music.py'; Slow = $true }
+  @{ Name = 'music';                 Kind = 'py'; File = 'TESTS\test_music.py'; Slow = $true }
   @{ Name = 'music installer';       Kind = 'py'; File = 'TESTS\test_music_install.py'; Slow = $true }
   @{ Name = 'face video';            Kind = 'py'; File = 'TESTS\test_facevideo.py'; Unverified = 3 }
   @{ Name = 'dataset captions';      Kind = 'py'; File = 'TESTS\test_dataset_prep.py'; Slow = $true }

@@ -22,7 +22,7 @@ These recipes use this repository:
 |---|---|---|
 | `comfy-generate` | `TOOLS\image-stack.ps1 generate` | SwarmUI installed with a checkpoint; it is started when it is down |
 | `comfy-import` | reads an existing render into an asset | nothing beyond the file |
-| `audio-music` | `TOOLS\music.py generate` | a ComfyUI backend and ACE-Step weights |
+| `audio-music` | `TOOLS\music.py generate` | a ComfyUI backend and song weights (ACE Music V1 Flash by default) |
 
 `TOOLS\game-ready.ps1` goes the other way: it hands a generated `.glb` to Asset
 Forge's `mesh-gameready` recipe. `python TOOLS/model3d.py generate ... --game-ready`

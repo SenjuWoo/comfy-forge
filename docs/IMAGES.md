@@ -10,7 +10,7 @@ Nothing has to be running first. When SwarmUI does not answer, `generate` starts
 
 ## Rules for agents
 
-1. `generate` picks the model: `-Model` (a full name or a bare file name), else the preset's own, else `COMFY_FORGE_MODEL`, else the first model SwarmUI lists for the preset's family. It prints the choice. A name that fits two files is refused.
+1. `generate` picks the model: `-Model` (a full name or a bare file name), else the preset's own, else `COMFY_FORGE_MODEL` when it is of the preset's family, else the first model SwarmUI lists for that family. It prints the choice. A name that fits two files is refused.
 2. A preset is sampler settings, not a model: an Anima preset with an SDXL model is noise. Keep the family the same.
 3. `-Set key=value` sends any SwarmUI parameter by its id (`aspectratio=16:9`); list the ids with SwarmUI's `ListT2IParams` API.
 4. Call `image-stack.ps1` itself for images. Do not route image arguments through `music.ps1`, `model3d.ps1` or `dataset.ps1`.
@@ -49,8 +49,23 @@ Numbers are read with a dot as the decimal mark whatever the Windows language.
 
 1. `-Model`, when given. A bare name such as `woomixAnima_v180` is matched against SwarmUI's list; a name that fits two files is refused with both paths.
 2. The preset's own model, when the preset names one. If that file is not installed the render is refused: a preset is tuned for its model.
-3. `COMFY_FORGE_MODEL`, when set.
+3. `COMFY_FORGE_MODEL`, when set and of the preset's family: it is a per-family default, so `COMFY_FORGE_MODEL=woomixAnima_v180` makes every Anima preset use that model while a Z-Image or FLUX.3 preset still gets a model of its own family (the skip is printed). A preset with no known family takes it as given.
 4. Otherwise the first model SwarmUI lists for the preset's family (an Anima preset gets an Anima checkpoint), shallowest folder first, then by name. The choice is printed. With no model of that family the render is refused, because a model of another family renders noise.
+
+### Models for a 16 GB card (checked 2026-12-17)
+
+| Job | Model | File (SwarmUI `Models\`) | Preset |
+|---|---|---|---|
+| Anime, final | Anima aesthetic-v1.1 (official) or woomixAnima v1.80 | `Stable-Diffusion\Anima\anima-aesthetic-v1.1.safetensors` | `Anima - Official Best (ER-SDE + SGM)` |
+| Anime, drafts | Anima turbo-v1.2b (official, distilled) | `Stable-Diffusion\Anima\anima-turbo-v1.2b.safetensors` | `Anima Turbo - Native Fast` |
+| Photoreal | Z-Image Turbo int8 (Apache-2.0) | `diffusion_models\z_image_turbo_int8_convrot.safetensors` | `Z-Image Turbo - Official Native` |
+| Edit, multi-reference, text-to-image | FLUX.3 Image Klein (distilled) bf16 | `diffusion_models\flux3-image-klein-bf16.safetensors` | `FLUX3 Klein - Official (ER-SDE, 16 steps)`, `- Edit 1.5MP` |
+
+Text encoders and VAEs sit at the names SwarmUI looks for (`text_encoders\qwen_3_600m`, `qwen_3_4b`,
+`qwen3vl_4b`; `VAE\Flux\ae`, `VAE\Flux\flux2-vae`), so it never downloads a second copy. FLUX.1
+is gone: SwarmUI's model docs mark it outdated, Z-Image covers photoreal and Klein covers
+Kontext-style edits. nvfp4 files need a Blackwell card; on an RTX 40 card use int8 or bf16.
+Klein's BFL prompt upsampler (Qwen3.5 9B) is not wired into SwarmUI and is not used here.
 
 ## What comes back
 

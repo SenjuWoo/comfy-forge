@@ -1,5 +1,47 @@
 # Changelog
 
+## v0.18.0 - current models and stack: ACE Music V1 Flash, FLUX.3 Klein, official Anima v1, ComfyUI 0.49.2 (2026-12-17)
+
+Music
+- ACE Music V1 Flash is the new default variant (`--variant flash`, `Install-MusicModels.ps1 -Set flash`,
+  one 6.9 GB int8 checkpoint pinned by commit and SHA-256). Its score writer plans the song from
+  the caption and renders up to 600 s at 48 kHz stereo. The graph is the stock Comfy-Org template
+  (`presets/music/audio_ace_music_flash.json`) and is locked against it by `TESTS/test_music.py`.
+- Flash has no BPM/key/time-signature/language inputs: when those flags are given they are written
+  into the caption, and unset ones add nothing. `--duration` is a ceiling for Flash (no warning
+  when a take comes in shorter), `--instrumental` sends empty lyrics, and `--shift`, `--lm-*` and
+  `--no-audio-codes` are ignored with a warning. The six ACE-Step 1.5 variants are unchanged and
+  stay available through `--variant`.
+- Each take's sidecar records which musical settings were set on purpose (`explicit`). Replaying a Flash take with `--from`
+  sends the same caption again, rather than adding the default BPM and key, and `--time-signature 6` reaches Flash as 6/8.
+
+Images
+- The FLUX.1 presets are gone; three FLUX.3 Klein presets replace them (`FLUX3 Klein - Official
+  (ER-SDE, 16 steps)`, `- Fast (8 steps)`, `- Edit 1.5MP`). There are still 42 presets.
+- `COMFY_FORGE_MODEL` is a per-family default. It is used only when it matches the preset's family,
+  so `COMFY_FORGE_MODEL=woomixAnima_v180` sets the Anima model and leaves Z-Image and FLUX.3
+  presets alone (the skip is printed). Before this, it was applied to every preset.
+- `docs/IMAGES.md` names the models a 16 GB card should run for anime (Anima aesthetic-v1.1 or
+  woomixAnima v1.80, with turbo-v1.2b for drafts), photoreal (Z-Image Turbo int8) and edits
+  (FLUX.3 Klein bf16).
+
+Install
+- `install` now fetches the official Anima aesthetic-v1.1 (28 blocks, 4.2 GB) instead of the
+  40-block 2.9B preview. The preview (bf16 and int8) and turbo-v1.2b remain as optional pins.
+- If SwarmUI re-saved a model's header with its own metadata, the file is still recognised:
+  its tensor bytes are checked against a pinned `tensor_sha256`, so it is not downloaded again.
+  Previously SwarmUI's re-saved Qwen Image VAE was reported as missing.
+- Without curl.exe, the model download fallback writes to a literal path. Under Windows PowerShell
+  5.1, `Invoke-WebRequest -OutFile` treated `[ ]` in a model folder as a wildcard and wrote
+  nothing (`Unable to find the specified file`). The fix is reproduced in `TESTS/test_installers.py`.
+
+Stack (verified on this machine and pinned in the lock)
+- SwarmUI 0.9.8.4 at de0539df, its bundled ComfyUI 0.49.2, RES4LYF 1.2.3 and ComfyUI-SYSTMS-Pose
+  0.2.0 (13 nodes; the 9 from 0.1.0 are kept).
+- `docs/UPDATING.md` describes updating SwarmUI and its bundled ComfyUI, with a rollback.
+- `integration_music.py --variant flash` accepts a take shorter than the ceiling. The live tests
+  now default to `woomixAnima_v180`.
+
 ## v0.17.0 - the PATH command keeps the agent contract; generate saves any file name (2026-12-15)
 
 The agent contract on the command agents actually run

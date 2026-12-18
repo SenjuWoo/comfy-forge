@@ -116,6 +116,32 @@ directly is accepted without error and the node sees no images (FaceBank reporte
 `poses=0` and the morph came back frozen). Reproduced live, pinned by
 `TESTS/test_facevideo.py`.
 
+**The default song model is ACE Music V1 Flash; ACE-Step 1.5 stays as variants (0.18.0).**
+Flash is newer and scores highest of the open-weight song models on its vendor's WildSongBench. It renders
+up to 10 min at 48 kHz stereo and fits a 16 GB card as int8. The operator chose it as the default.
+Its BPM, key, time-signature and language flags are written into the caption, because Flash's
+score writer has no inputs for them and plans them itself. Nothing was deleted: the six ACE-Step
+templates and their weights stay valid, and `--variant aio` is one flag away.
+
+**`COMFY_FORGE_MODEL` is a per-family default (0.18.0).** It used to override every preset. With
+Z-Image and FLUX.3 presets beside the Anima ones, a single global model sent an Anima checkpoint
+into a Z-Image preset, which renders noise. Now it applies only when it matches the preset's
+family. `-Model` and a preset's own model still take precedence.
+
+**FLUX.1 removed; FLUX.3 Klein covers edits, Z-Image covers photoreal (0.18.0).** SwarmUI's model
+docs mark FLUX.1 as outdated. Deleting its weights freed about 48 GB on the maintainer PC. Klein runs
+at bf16 (11 GB) on a 16 GB card. BFL's Qwen3.5 9B prompt upsampler is not wired into SwarmUI and
+is larger than the card, so it is not used.
+
+**`install` fetches the official Anima v1, and a SwarmUI-resaved file counts as present (0.18.0).**
+The 40-block 2.9B preview was superseded by the official 28-block v1 line, which is the lineage of
+the current fine-tunes. SwarmUI rewrites a safetensors header when it stores its metadata, so
+the length and whole-file hash change while the tensors stay the same. The manifest pins
+`tensor_sha256` (the hash of the bytes after the header), proven for each file. For
+aesthetic-v1.1 and turbo-v1.2b, the proof was the original header fetched by range request plus
+the local tensor bytes, which reproduced the published SHA-256. A file whose tensors differ is
+still treated as different.
+
 ## Earlier
 
 Earlier decisions are recorded where they were made: the rules in
