@@ -246,7 +246,9 @@ def flash_caption_hints(s):
     if "key" in given:
         hints.append(s["key"])
     if "time_signature" in given:
-        hints.append(f"{s['time_signature']}/4")
+        # ACE-Step's beat counts: 6 is its swing (compound) feel, written 6/8.
+        ts = str(s["time_signature"])
+        hints.append({"6": "6/8"}.get(ts, f"{ts}/4"))
     if "language" in given and s["language"] not in ("en", "unknown"):
         hints.append(f"{LANGUAGE_NAMES.get(s['language'], s['language'])}-language vocals")
     return hints
@@ -712,9 +714,13 @@ def resolve_settings(args):
     if getattr(args, "no_audio_codes", False):
         s["audio_codes"] = False
     s["name"] = getattr(args, "name", "") or replay.get("name") or ""
-    # What was set on purpose (flag or replayed take), before the defaults fill in:
-    # Flash writes those into its caption and ignores the rest.
-    s["explicit"] = sorted(k for k in ("bpm", "key", "time_signature", "language") if s.get(k) is not None)
+    # What was set on purpose, before the defaults fill in: Flash writes those into
+    # its caption and ignores the rest. A sidecar records every value, so a replay
+    # takes only the ones its take marked as set (a sidecar without the mark, from
+    # before Flash, set none on purpose), plus any flag given now.
+    musical = ("bpm", "key", "time_signature", "language")
+    set_now = {k for k in musical if getattr(args, k, None) is not None}
+    s["explicit"] = sorted(set_now | {k for k in (replay.get("explicit") or ()) if k in musical})
     s.setdefault("variant", DEFAULT_VARIANT)
     s.setdefault("lyrics", "")
     s.setdefault("duration", 120.0)
@@ -894,6 +900,7 @@ def write_sidecar(dest, s, seed, args, stats, prompt_id, elapsed, lm, music_end=
         "format": os.path.splitext(dest)[1].lstrip(".").lower(),
         "overrides": {k: s[k] for k in OVERRIDE_KEYS if s.get(k) is not None},
         "generate_audio_codes": s.get("audio_codes", True), "lm_overrides": lm,
+        "explicit": list(s.get("explicit") or ()),
         "comfyui_version": stats.get("system", {}).get("comfyui_version"),
         "prompt_id": prompt_id, "render_seconds": round(elapsed, 2), "music_seconds": music_end,
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),

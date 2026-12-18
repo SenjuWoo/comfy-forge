@@ -381,6 +381,20 @@ def test_cli():
               and sent["11"]["inputs"]["caption"] == "ambient" and sent["14"]["inputs"]["sampler_name"] == "ab3",
               "flash (the default): --instrumental sends empty lyrics, an unset bpm/key adds no caption words")
         check("long; 40.0s was asked for" not in r.stdout, "flash: a take under the --duration ceiling is not a warning")
+        # A sidecar records every musical value; replay adds caption words only for the
+        # ones its take set on purpose, so --from sends the same caption again.
+        amb = json.loads(r.stdout.strip().splitlines()[-1])["files"][0]
+        r = run_cli(["generate", "--from", amb + ".json", "--out", out], url)
+        check(r.returncode == 0 and Stub.submitted[-1]["11"]["inputs"]["caption"] == "ambient",
+              "flash: --from replays the caption unchanged (no default bpm/key words)")
+        r = run_cli(["generate", "--tags", "waltz", "--instrumental", "--bpm", "90", "--time-signature", "6",
+                     "--out", out], url)
+        waltz = json.loads(r.stdout.strip().splitlines()[-1])["files"][0]
+        check(r.returncode == 0 and Stub.submitted[-1]["11"]["inputs"]["caption"] == "waltz. 90 BPM, 6/8",
+              "flash: --bpm and --time-signature 6 become '90 BPM, 6/8'")
+        r = run_cli(["generate", "--from", waltz + ".json", "--key", "D minor", "--out", out], url)
+        check(r.returncode == 0 and Stub.submitted[-1]["11"]["inputs"]["caption"] == "waltz. 90 BPM, D minor, 6/8",
+              "flash: --from keeps the take's own settings and adds a flag given now")
 
         # a non-ASCII folder on a console that cannot show it
         r = run_cli(["generate", "--tags", "pop", "--duration", "20", "--out", os.path.join(tmp, "東京 takes")], url,

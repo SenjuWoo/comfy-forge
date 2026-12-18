@@ -12,6 +12,8 @@ Music
   when a take comes in shorter), `--instrumental` sends empty lyrics, and `--shift`, `--lm-*` and
   `--no-audio-codes` are ignored with a warning. The six ACE-Step 1.5 variants are unchanged and
   stay available through `--variant`.
+- Each take's sidecar records which musical settings were set on purpose (`explicit`). Replaying a Flash take with `--from`
+  sends the same caption again, rather than adding the default BPM and key, and `--time-signature 6` reaches Flash as 6/8.
 
 Images
 - The FLUX.1 presets are gone; three FLUX.3 Klein presets replace them (`FLUX3 Klein - Official
