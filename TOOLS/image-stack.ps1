@@ -1320,7 +1320,7 @@ function Get-DependencyLock {
 function Get-McpPackage {
   # The pinned npm package, from the lock. The fallback is what the lock held when
   # this file was written; TESTS/test_repo_contract.py keeps the two the same.
-  $version = '0.52.206'
+  $version = '0.52.214'
   $lock = Get-DependencyLock
   if ($lock) { foreach ($p in @($lock.npm_packages)) { if ($p.name -eq 'comfyui-mcp' -and $p.version) { $version = "$($p.version)" } } }
   return "comfyui-mcp@$version"
@@ -1395,7 +1395,7 @@ function Show-Requirements {
   $rows += @{ Name = 'merge deps'; Ok = (Test-PythonDeps $py); Detail = 'torch, safetensors, numpy';
               Fix = 'image-stack.ps1 install' }
   $rows += @{ Name = 'node/npx'; Ok = ((Test-CommandExists 'node') -and (Test-CommandExists 'npx')); Detail = 'for the ComfyUI MCP server';
-              Fix = 'install Node.js 18+' }
+              Fix = 'install Node.js 22.14+' }
   foreach ($pack in @(Get-NodePacks)) {
     $rows += @{ Name = 'nodes'; Ok = (Test-NodePack $pack.Name); Detail = $pack.Why;
                 Fix = 'image-stack.ps1 install' }

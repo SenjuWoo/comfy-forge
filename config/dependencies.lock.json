@@ -94,8 +94,8 @@
   "npm_packages": [
     {
       "name": "comfyui-mcp",
-      "version": "0.52.206",
-      "notes": "Pinned npm package. Reads COMFYUI_URL / --comfyui-url; ignores COMFYUI_HOST and COMFYUI_PORT."
+      "version": "0.52.214",
+      "notes": "Pinned npm package. Reads COMFYUI_URL / --comfyui-url; ignores COMFYUI_HOST and COMFYUI_PORT. 0.52.207-0.52.214 (release notes read 2026-12-17): panel, Manager and remote-pod fixes; the one behaviour change, upload_image output to a loopback/LAN URL needing COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD=1, is not a path comfy-forge uses. Needs Node ^22.14 or >=24."
     }
   ],
   "models": {
