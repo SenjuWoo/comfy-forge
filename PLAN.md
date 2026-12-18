@@ -7,7 +7,10 @@ O04 and O06 `cmd:comfy-forge verify -Json @ 53ed92b exit=0` (backend up, 33 pass
 `cmd:integration_live.py @ 53ed92b exit=0`, `cmd:test_mcp_handshake.py --workflow @ 53ed92b exit=0`,
 `cmd:integration_music.py --variant flash @ 53ed92b exit=0` and a `[ ]` prompt name rendered live;
 O07 `cmd:Ensure-AnimaSwarmUI.ps1 -CheckOnly @ f32a351 exit=0` (the whole stack present, nothing to download);
-P01 `cmd:python TESTS/test_installers.py @ 53ed92b exit=0` (it fails on 0.17.0). Public commands, flags, file formats, presets, prompts, settings and model
+P01 `cmd:python TESTS/test_installers.py @ 53ed92b exit=0` (it fails on 0.17.0).
+0.18.1 (`comfyui-mcp` 0.52.214; the PR head 6e53f1b has the same tree as the merge commit 5beb385):
+`cmd:comfy-forge verify -Json @ 6e53f1b exit=0` (backend up, 33 pass, 0 fail, 0 unverified) and
+`cmd:test_mcp_handshake.py @ 6e53f1b exit=0` (live `get_system_stats`); no render. Public commands, flags, file formats, presets, prompts, settings and model
 choices stay; a contract change is additive (Asset Forge reads the `image-stack.ps1`
 parameter block as text, names only, and the closing JSON line of each tool).
 
