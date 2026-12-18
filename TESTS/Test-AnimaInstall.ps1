@@ -181,6 +181,38 @@ Check ($r.Code -eq 0 -and $r.Out -match 'already present, verified' -and $r.Out 
 $r = Invoke-Installer $packInstaller @('-CheckOnly', '-Refresh', '-NoKnownRoots', '-ComfyUIRoot', $comfy10, '-StateDir', $st10)
 Check ($r.Out -notmatch '\(missing\)' -and $r.Out -match 'differs') '-CheckOnly names a present file with the wrong hash as different, not missing'
 
+# 10b. A copy whose header SwarmUI rewrote (its metadata added, so the length and
+#      whole-file hash change) is accepted on its tensor hash; changed tensors are not.
+function New-TinySafetensors([string]$Path, [string]$HeaderJson, [byte[]]$Tensors) {
+  $h = [Text.Encoding]::UTF8.GetBytes($HeaderJson)
+  $ms = New-Object IO.MemoryStream
+  $ms.Write([BitConverter]::GetBytes([long]$h.Length), 0, 8); $ms.Write($h, 0, $h.Length); $ms.Write($Tensors, 0, $Tensors.Length)
+  [IO.File]::WriteAllBytes($Path, $ms.ToArray())
+}
+$tensors = [byte[]](1..96)
+$origSt = Join-Path $fx 'orig.safetensors'
+New-TinySafetensors $origSt '{"w":{"dtype":"U8","shape":[96],"data_offsets":[0,96]}}' $tensors
+$origSha = (Get-FileHash -LiteralPath $origSt -Algorithm SHA256).Hash.ToLowerInvariant()
+$sha = [Security.Cryptography.SHA256]::Create()
+$tensorSha = ([BitConverter]::ToString($sha.ComputeHash($tensors)) -replace '-', '').ToLowerInvariant(); $sha.Dispose()
+$rsManifest = [ordered]@{ schema = 1; files = @([ordered]@{
+  role = 'diffusion_model'; filename = 'resaved.safetensors'; optional = $false
+  url = 'http://127.0.0.1:9/resaved.safetensors'; bytes = (Get-Item -LiteralPath $origSt).Length
+  sha256 = $origSha; tensor_sha256 = $tensorSha }) }
+[IO.File]::WriteAllText((Join-Path $pack 'presets\anima-manifest.json'), ($rsManifest | ConvertTo-Json -Depth 5))
+$comfyRs = Join-Path $fx 'resaved\ComfyUI'
+New-FakeComfy $comfyRs
+$rsDest = Join-Path $comfyRs 'models\diffusion_models\Anima [v1]\resaved.safetensors'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $rsDest) | Out-Null
+New-TinySafetensors $rsDest '{"__metadata__":{"modelspec.title":"set by SwarmUI","modelspec.architecture":"anima"},"w":{"dtype":"U8","shape":[96],"data_offsets":[0,96]}}' $tensors
+$stRs = Join-Path $fx 'state-resaved'; New-Item -ItemType Directory -Force -Path $stRs | Out-Null
+$r = Invoke-Installer $packInstaller @('-CheckOnly', '-Refresh', '-NoKnownRoots', '-ComfyUIRoot', $comfyRs, '-StateDir', $stRs)
+Check ($r.Code -eq 0 -and $r.Out -match 'tensors verified' -and $r.Out -notmatch 'would download') ('a SwarmUI-resaved header is accepted on its tensor hash, in a folder with [ ] (' + $r.Code + ')')
+$tensors[5] = 0
+New-TinySafetensors $rsDest '{"__metadata__":{"modelspec.title":"set by SwarmUI"},"w":{"dtype":"U8","shape":[96],"data_offsets":[0,96]}}' $tensors
+$r = Invoke-Installer $packInstaller @('-CheckOnly', '-Refresh', '-NoKnownRoots', '-ComfyUIRoot', $comfyRs, '-StateDir', $stRs)
+Check ($r.Out -notmatch 'tensors verified' -and $r.Out -match 'would download') 'changed tensor bytes are not accepted'
+
 # 11. The state folder: one resolver, in a fixed order, that creates nothing.
 . (Join-Path $PackRoot 'TOOLS\comfy-root-lib.ps1')
 if (Get-Command Get-ComfyForgeStateRoot -ErrorAction SilentlyContinue) {
@@ -224,7 +256,9 @@ Check ($libText -match '-C -') 'curl keeps resumable downloads'
 Check ($libText -notmatch 'Write-UabsNote') 'the transaction does not depend on a helper the fallbacks lack'
 # PS 5.1 wraps redirected native stderr in error-record text; curl writes its own log.
 Check ($libText -match '--stderr' -and $libText -notmatch '2>\s*\$errLog') 'curl errors go through --stderr, not a PowerShell redirect'
-Check ($libText -match "ProgressPreference\s*=\s*'SilentlyContinue'") 'the Invoke-WebRequest fallback runs without the progress bar'
+# The no-curl fallback writes to the path as given (no progress bar, no 5.1 wildcard
+# reading of [ ]); test_installers.py downloads through it into a [x] folder.
+Check ($libText -match 'DownloadFile\(' -and -not ($libText -split "`n" | Where-Object { $_ -notmatch '^\s*#' -and $_ -match 'Invoke-WebRequest' })) 'the no-curl fallback downloads to a literal path'
 $manifest = [IO.File]::ReadAllText((Join-Path $PackRoot 'presets\anima-manifest.json')) | ConvertFrom-Json
 Check (@($manifest.files).Count -ge 3) 'manifest lists the stack'
 $bad = @($manifest.files | Where-Object { ([string]$_.sha256) -notmatch '^[0-9a-f]{64}$' -or $_.bytes -le 0 -or $_.url -notmatch '^https://' })

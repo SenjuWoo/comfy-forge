@@ -130,3 +130,23 @@ rerun the live test.
 Upgrading ComfyUI can change the node API. After an upgrade, rerun the fast layer
 and the live test. `.github/workflows/ci.yml` cannot cover this: it has no GPU and
 no models, so those checks report UNVERIFIED there by design.
+
+## Updating SwarmUI and its bundled ComfyUI
+
+comfy-forge drives SwarmUI's own ComfyUI (`<SwarmUI>\dlbackend\comfy`); no separate
+ComfyUI or Comfy Desktop install is used. With the backend stopped
+(`image-stack.ps1 stop`), note the current commits for a rollback, then:
+
+```powershell
+git -C "<SwarmUI>" rev-parse HEAD
+git -C "<SwarmUI>\dlbackend\comfy\ComfyUI" rev-parse HEAD
+git -C "<SwarmUI>" pull --ff-only                       # launch-windows.bat rebuilds on the next start
+cd "<SwarmUI>\dlbackend\comfy\update"
+..\python_embeded\python.exe .\update.py ..\ComfyUI\ --stable   # latest stable tag + its requirements
+python TESTS/test_nodepack_compat.py                     # removed-API calls in the node packs
+```
+
+Then `image-stack.ps1 start`, the full gate with the backend up
+(`image-stack.ps1 verify -Json`), `integration_live.py`, `integration_music.py`, and pin
+what passed in `config/dependencies.lock.json`. To roll back, check the noted commits out
+again (`update.py` also leaves a `backup_branch_<date>` in the ComfyUI checkout).

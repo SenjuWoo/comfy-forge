@@ -56,7 +56,7 @@ def main():
     ap.add_argument("--timeout", type=int, default=420)
     # The test contract names what must be exercised. Silently picking "the first
     # checkpoint" would report PASS for a different model than the one claimed.
-    ap.add_argument("--checkpoint", default="woomixAnima_v175")
+    ap.add_argument("--checkpoint", default="woomixAnima_v180")
     ap.add_argument("--scheduler", default="beta57")
     ap.add_argument("--allow-any", action="store_true",
                     help="permit a fallback model/scheduler (reported as such)")

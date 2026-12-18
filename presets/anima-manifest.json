@@ -1,13 +1,24 @@
 {
     "schema": 1,
     "name": "Anima max-generation stack for SwarmUI / ComfyUI",
-    "updated": "2026-11-05",
+    "updated": "2026-12-17",
     "note": "Every file is pinned by byte length and SHA-256 (Hugging Face LFS ids). The installer downloads only what is missing; a file already present with a matching SHA-256 is never re-downloaded when it sits in the role's model folder (or up to three subfolders below it) under the filename or one of its aliases. Aliases are alternative filenames for the same bytes; a copy under any other name is not recognised.",
     "files": [
         {
             "role": "diffusion_model",
-            "filename": "Anima-2.9B-preview-v1.safetensors",
+            "filename": "anima-aesthetic-v1.1.safetensors",
             "optional": false,
+            "url": "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/diffusion_models/anima-aesthetic-v1.1.safetensors",
+            "bytes": 4182230656,
+            "sha256": "3c1868387a3a1ff504bbb87c33678321965ead381fcf87afbd0264daa600c082",
+            "tensor_sha256": "a9194f1adced03d6f13da937816d4ad444f33b4512134839b33ea48847913124",
+            "swarmui": "Stable-Diffusion/Anima/anima-aesthetic-v1.1.safetensors",
+            "comfyui": "models/diffusion_models/anima-aesthetic-v1.1.safetensors"
+        },
+        {
+            "role": "diffusion_model",
+            "filename": "Anima-2.9B-preview-v1.safetensors",
+            "optional": true,
             "url": "https://huggingface.co/Gazingstars123/Anima-2.9B/resolve/9f9cb502dbae7a616c3cc5a530633427fe735665/Anima-2.9B-preview-v1.safetensors",
             "bytes": 5843204206,
             "sha256": "0b3020d1b906155f7eb30667622723e87160632c8c7a5f1c93bdce685f2a346d",
@@ -25,13 +36,27 @@
             "comfyui": "models/diffusion_models/Anima-2.9B-preview-v1_int8_convrot.safetensors"
         },
         {
+            "role": "diffusion_model",
+            "filename": "anima-turbo-v1.2b.safetensors",
+            "optional": true,
+            "url": "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/diffusion_models/anima-turbo-v1.2b.safetensors",
+            "bytes": 4182230656,
+            "sha256": "15e47432107d9786008f9f0e0825b84db65f5b1a83f9cb6bdae08bd612abc25e",
+            "tensor_sha256": "25f21bff8a7be86db6fca5364fe1da10e694861946ef4dae2f43dc04a718a6fe",
+            "swarmui": "Stable-Diffusion/Anima/anima-turbo-v1.2b.safetensors",
+            "comfyui": "models/diffusion_models/anima-turbo-v1.2b.safetensors"
+        },
+        {
             "role": "text_encoder",
             "filename": "qwen_3_06b_base.safetensors",
-            "aliases": ["qwen_3_600m.safetensors"],
+            "aliases": [
+                "qwen_3_600m.safetensors"
+            ],
             "optional": false,
             "url": "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/text_encoders/qwen_3_06b_base.safetensors",
             "bytes": 1192135096,
             "sha256": "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba",
+            "tensor_sha256": "6df43b8db8eda5a23651d4cb6183f26f868cbc5508b78854cda3f295cba0cef1",
             "swarmui": "text_encoders/qwen_3_06b_base.safetensors",
             "comfyui": "models/text_encoders/qwen_3_06b_base.safetensors"
         },
@@ -42,6 +67,7 @@
             "url": "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/vae/qwen_image_vae.safetensors",
             "bytes": 253806246,
             "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+            "tensor_sha256": "4f452011ea09c98e90d35a06d5eee5889c89baf8599587f486b52dc44453cf19",
             "swarmui": "VAE/qwen_image_vae.safetensors",
             "comfyui": "models/vae/qwen_image_vae.safetensors"
         }

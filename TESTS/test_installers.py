@@ -78,8 +78,8 @@ def static_pins():
     check("-Download" not in text3d, "Install-3DModels.ps1: the header names no -Download switch that does not exist")
     textm = open(os.path.join(REPO, "TOOLS", "Install-MusicModels.ps1"), encoding="utf-8").read()
     mrows = re.findall(r"Rel = '([^']+)';\s+Repo = '([^']+)';\s+Bytes = (\d+);\s+Sha256 = '([^']*)'", textm)
-    check(len(mrows) == 9 and all(re.fullmatch(r"[0-9a-f]{64}", s) for *_x, s in mrows),
-          "Install-MusicModels.ps1: all 9 files carry a SHA-256 (%d rows)" % len(mrows))
+    check(len(mrows) == 10 and all(re.fullmatch(r"[0-9a-f]{64}", s) for *_x, s in mrows),
+          "Install-MusicModels.ps1: all 10 files carry a SHA-256 (%d rows)" % len(mrows))
     check(re.search(r"BaseUrl = 'https://huggingface\.co/Comfy-Org/ACE-Step-1\.5/resolve/[0-9a-f]{40}'", textm) is not None,
           "Install-MusicModels.ps1: the default source is the current repo name, pinned to a commit")
     check("publishes\n# no checksums" not in textm and "no checksums" not in textm.lower(),
@@ -190,6 +190,40 @@ def stub_downloads_3d():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def bracket_root_without_curl():
+    """P01: with no curl.exe the transaction falls back to a .NET download. Under
+    Windows PowerShell 5.1 Invoke-WebRequest -OutFile read [ ] in the model folder
+    as a wildcard and wrote nothing; the fallback must take the path literally."""
+    body = os.urandom(300_000)
+    Stub3D.files = {"/w/model.bin": body}
+    Stub3D.mode = "ok"
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Stub3D)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/w/model.bin" % server.server_address[1]
+    tmp = tempfile.mkdtemp(prefix="installers bracket ")
+    try:
+        dest = os.path.join(tmp, "models [x]", "checkpoints", "model.bin")
+        os.makedirs(os.path.dirname(dest))
+        lib = os.path.join(REPO, "TOOLS", "model-install-lib.ps1").replace("'", "''")
+        script = ("$env:PATH = ''; . '%s'; "
+                  "if (Get-Command curl.exe -ErrorAction SilentlyContinue) { 'CURL-STILL-FOUND'; exit 9 }; "
+                  "$r = Install-ModelFile -Destination '%s' -Url '%s' -ExpectedBytes %d -ExpectedSha256 '%s'; "
+                  "'STATE=' + $r.State + ' ' + $r.Message") % (
+            lib, dest.replace("'", "''"), url, len(body), hashlib.sha256(body).hexdigest().upper())
+        r = subprocess.run([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell",
+                                         "v1.0", "powershell.exe"), "-NoProfile", "-ExecutionPolicy", "Bypass",
+                            "-Command", script], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=120)
+        out = r.stdout + r.stderr
+        ok = os.path.isfile(dest) and open(dest, "rb").read() == body
+        check("CURL-STILL-FOUND" not in out and "STATE=installed" in out and ok,
+              "P01: no curl, a model folder with [ ]: the file is downloaded, verified and published (%s)"
+              % out.strip()[-200:])
+    finally:
+        server.shutdown()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def tagger_and_anima_pins():
     """0.16.0 audit A10/A11: the Anima manifest and the tagger installer are pinned to
     commits with SHA-256, and a tagger download that does not verify is one error line,
@@ -295,6 +329,7 @@ def main():
 
     static_pins()
     stub_downloads_3d()
+    bracket_root_without_curl()
     tagger_and_anima_pins()
 
     print("INSTALLERS: %s" % ("PASS" if not fail else "%d FAILED" % fail))

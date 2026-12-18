@@ -279,7 +279,7 @@ def run(b):
     check(code == 1 and "woomix" in text, "an unknown -Model is refused and the installed ones are listed", text)
     code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "SDXL Illustrious - Quality")
     check(code == 1 and "preset" in text, "a preset whose own model is not installed is refused", text)
-    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "FLUX1 Dev - Quality")
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "FLUX3 Klein - Fast (8 steps)")
     check(code == 1 and "no installed model fits" in text, "a preset with no installed model of its family is refused", text)
     check(len(b.requests()) == before + 1, "none of the refused renders reached the backend")
     code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "SDXL Base - Realism Quality")
@@ -288,6 +288,9 @@ def run(b):
     code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, env=env)
     check(code == 0 and b.requests()[-1]["model"] == "Anima/Anime/3.8B/Deep.safetensors",
           "COMFY_FORGE_MODEL sets the default model", text)
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "SDXL Base - Realism Quality", env=env)
+    check(code == 0 and b.requests()[-1]["model"] == "SDXL/dup.safetensors" and "not of this preset's family" in text,
+          "COMFY_FORGE_MODEL is a per-family default: an SDXL preset still gets an SDXL model", text)
 
     # --- every option under SwarmUI's own parameter id --------------------------
     init = os.path.join(b.root, "init image.png")

@@ -56,7 +56,7 @@ def main(argv=None):
     want_workflow = "--workflow" in argv
     # The workflow proof renders with one named checkpoint; the default is the one
     # this test was first proven with. Another installed model: --checkpoint NAME.
-    want_ckpt = "woomixAnima_v175"
+    want_ckpt = "woomixAnima_v180"
     if "--checkpoint" in argv:
         i = argv.index("--checkpoint")
         if i + 1 >= len(argv):

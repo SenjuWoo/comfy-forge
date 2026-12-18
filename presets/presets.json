@@ -29,21 +29,6 @@
             "vae": "Flux/flux2-vae"
         }
     },
-    "FLUX1 Dev - Quality": {
-        "author": "local",
-        "title": "FLUX1 Dev - Quality",
-        "description": "Clean FLUX.1 Dev quality baseline using the native-style Euler + Simple path and guidance 3.5.",
-        "preview_image": "imgs/model_placeholder.jpg",
-        "is_starred": false,
-        "param_map": {
-            "steps": "28",
-            "cfgscale": "1",
-            "sampler": "euler",
-            "scheduler": "simple",
-            "fluxguidancescale": "3.5",
-            "vae": "Flux/ae"
-        }
-    },
     "Z-Image Turbo - Quality": {
         "author": "local",
         "title": "Z-Image Turbo - Quality",
@@ -56,6 +41,47 @@
             "sampler": "res_multistep",
             "scheduler": "simple",
             "sigmashift": "3",
+            "vae": "Automatic"
+        }
+    },
+    "FLUX3 Klein - Official (ER-SDE, 16 steps)": {
+        "author": "local",
+        "title": "FLUX3 Klein - Official (ER-SDE, 16 steps)",
+        "description": "FLUX 3 Image Klein distilled ('sd') per SwarmUI's model docs: 16 steps, CFG 1, ER-SDE, 1024. Text-to-image and edits with prompt images; write long, specific prompts.",
+        "preview_image": "imgs/model_placeholder.jpg",
+        "is_starred": false,
+        "param_map": {
+            "steps": "16",
+            "cfgscale": "1",
+            "sampler": "er_sde",
+            "vae": "Automatic"
+        }
+    },
+    "FLUX3 Klein - Fast (8 steps)": {
+        "author": "local",
+        "title": "FLUX3 Klein - Fast (8 steps)",
+        "description": "Distilled Klein at 8 steps: near-identical to 16 in BFL's own comparison at half the time. Drafts and iteration.",
+        "preview_image": "imgs/model_placeholder.jpg",
+        "is_starred": false,
+        "param_map": {
+            "steps": "8",
+            "cfgscale": "1",
+            "sampler": "er_sde",
+            "vae": "Automatic"
+        }
+    },
+    "FLUX3 Klein - Edit 1.5MP": {
+        "author": "local",
+        "title": "FLUX3 Klein - Edit 1.5MP",
+        "description": "Image edits and multi-reference composition at about 1.5 MP (1216x1216): larger edits slow down several-fold and faces drift. Add the source as a prompt image.",
+        "preview_image": "imgs/model_placeholder.jpg",
+        "is_starred": false,
+        "param_map": {
+            "steps": "16",
+            "cfgscale": "1",
+            "sampler": "er_sde",
+            "width": "1216",
+            "height": "1216",
             "vae": "Automatic"
         }
     },
@@ -167,36 +193,6 @@
             "maskblur": "64",
             "initimagerecompositemask": "false",
             "vae": "SDXL/purecolorVAE_v10"
-        }
-    },
-    "FLUX1 Dev - MAX Quality": {
-        "author": "local",
-        "title": "FLUX1 Dev - MAX Quality",
-        "description": "BFL reference-quality FLUX.1 Dev setup: 50 Euler steps with distilled guidance 3.5.",
-        "preview_image": "imgs/model_placeholder.jpg",
-        "is_starred": false,
-        "param_map": {
-            "steps": "50",
-            "cfgscale": "1",
-            "sampler": "euler",
-            "scheduler": "simple",
-            "fluxguidancescale": "3.5",
-            "vae": "Flux/ae"
-        }
-    },
-    "FLUX1 Dev - Balanced": {
-        "author": "local",
-        "title": "FLUX1 Dev - Balanced",
-        "description": "Practical FLUX.1 Dev daily preset: 28 Euler steps, guidance 3.5.",
-        "preview_image": "imgs/model_placeholder.jpg",
-        "is_starred": false,
-        "param_map": {
-            "steps": "28",
-            "cfgscale": "1",
-            "sampler": "euler",
-            "scheduler": "simple",
-            "fluxguidancescale": "3.5",
-            "vae": "Flux/ae"
         }
     },
     "Z-Image Turbo - Official Native": {

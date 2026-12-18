@@ -1,11 +1,11 @@
 {
   "//": "Tested revisions. install uses exactly these; status reports drift. Nothing here is auto-promoted from upstream - a new upstream commit is only pinned after it has been installed and exercised locally.",
-  "updated": "2026-12-07",
+  "updated": "2026-12-17",
   "verified_on": {
     "windows": "11",
     "gpu": "RTX 4080 SUPER",
-    "comfyui": "0.45.0",
-    "swarmui": "0.9.8.4"
+    "comfyui": "0.49.2",
+    "swarmui": "0.9.8.4 (de0539df, 2026-12-16)"
   },
   "node_packs": [
     {
@@ -28,8 +28,8 @@
     {
       "name": "RES4LYF",
       "url": "https://github.com/ClownsharkBatwing/RES4LYF.git",
-      "sha": "cb2c312d979b3ab4aaca97a3b70f892f4be554f4",
-      "version": "1.2.2",
+      "sha": "0dd475a83a2dfc9a5c40eb5fa0ccacdf62c74800",
+      "version": "1.2.3",
       "provides": [
         "beta57",
         "bong_tangent",
@@ -44,7 +44,7 @@
         "numpy>=1.26.4"
       ],
       "notes": "Adds 2 schedulers (9 -> 11) and 19 samplers (45 -> 64) to KSampler; SwarmUI merges those lists at backend connect. 1.2.2 is required on ComfyUI 0.45+: 1.2.1 called comfy.model_management.is_directml_enabled, which ComfyUI removed, so every KSampler (SwarmKSampler included) died with AttributeError at sample time.",
-      "verified": "2026-11-14: checked out at this SHA on ComfyUI 0.45.0; RES4LYF imports clean (no removed-API call sites, see TESTS/test_nodepack_compat.py); SwarmKSampler + beta57 rendered a real 512x512 image with woomixAnima_v180."
+      "verified": "2026-12-17: checked out at this SHA on ComfyUI 0.49.2; TESTS/test_nodepack_compat.py clean; the preset 'Anima - Official Best (ER-SDE + beta57)' rendered a real 1024x1024 image with woomixAnima_v180 through SwarmUI. 1.2.3 is bug fixes only (global-seed side effects, WCT/detail-boost crashes, HiDream patcher); no requirement change."
     },
     {
       "name": "ComfyUI-Sapiens2",
@@ -67,8 +67,8 @@
     {
       "name": "ComfyUI-SYSTMS-Pose",
       "url": "https://github.com/systms-ai/ComfyUI-SYSTMS-Pose.git",
-      "sha": "ccf6f4b5e4881a647bf7fd7e37ca87b110a3adb9",
-      "version": "0.1.0",
+      "sha": "f64d711c6e66c99f6f00d77d4e771ea041e39577",
+      "version": "0.2.0",
       "provides": [
         "SystmsPoseFaceBank",
         "SystmsPoseFaceMorph",
@@ -83,10 +83,12 @@
       "python_requirements": [
         "numpy",
         "pillow",
-        "opencv-python"
+        "opencv-python",
+        "onnxruntime",
+        "huggingface-hub"
       ],
       "notes": "Nine V3 nodes (comfy_entrypoint, auto-discovered nodes_*.py). MIT. FaceBank's expression_images autogrow takes flat dotted API keys (expression_images.image_0); a nested dict is silently dropped by the backend and the bank comes back with poses=0 - TOOLS/facevideo.py converts accordingly and TESTS/test_facevideo.py pins the conversion.",
-      "verified": "2026-12-07: cloned at this SHA; upstream engine tests 18/18 under this machine's ComfyUI python; all 9 nodes register on ComfyUI 0.45.0. Live runs (RTX 4080 SUPER): upstream workflows 03 (FaceFX) and 01 (keypose morph) track an Anima portrait's face cleanly with the 0.4B checkpoint, and 04 (Wan 2.2 VACE FP8, 512x704, 81 frames) renders in 106 s at 13,880 MiB peak VRAM. See docs/FACE-VIDEO.md."
+      "verified": "2026-12-17: checked out at this SHA on ComfyUI 0.49.2; 13 node classes register (0.1.0's 9 kept, adds voice lipsync, ambient face life, camera motion); facevideo.py pose rendered 81 frames in 7.1 s with the 0.4B Sapiens2 checkpoint and the landmarks track the portrait. New requirements onnxruntime and huggingface-hub were already present."
     }
   ],
   "npm_packages": [

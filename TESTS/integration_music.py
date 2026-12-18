@@ -12,7 +12,7 @@ Exit codes:
   3  UNVERIFIED  no backend, weights not installed, or no ffmpeg to decode with
 
 Usage:
-    python TESTS/integration_music.py [--url URL] [--variant aio] [--seconds 30]
+    python TESTS/integration_music.py [--url URL] [--variant aio|flash] [--seconds 30]
 
 Without --url the backend is found the way music.py finds it (COMFYUI_URL, then
 port 8188, then SwarmUI's 7820-7832).
@@ -87,8 +87,9 @@ def main():
         rms = math.sqrt(sum(s * s for s in samples) / max(1, len(samples))) / 32768
         peak = max((abs(s) for s in samples), default=0) / 32768
         print(f"ok   decoded     {seconds:.1f}s, rms {rms:.4f}, peak {peak:.3f}")
-        if abs(seconds - args.seconds) > 1.5:
-            print(f"FAIL length {seconds:.1f}s is not the {args.seconds}s asked for")
+        # Flash's score decides the length; --duration is only its ceiling.
+        if (not 5.0 <= seconds <= args.seconds + 1.5) if args.variant == "flash" else abs(seconds - args.seconds) > 1.5:
+            print(f"FAIL length {seconds:.1f}s does not fit the {args.seconds}s asked for")
             return 1
         if rms < 0.005 or peak < 0.05:
             print("FAIL the audio is silent or nearly so")
