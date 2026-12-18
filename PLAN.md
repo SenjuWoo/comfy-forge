@@ -21,6 +21,7 @@ machine or a decision).
 | O02 | The five split ACE-Step 1.5 music variants and the `trellis2` 3D variant on real weights (opt-in music downloads of about 45 GB here, `Install-MusicModels.ps1 -Set all -WhatIf` lists them); `flash` and `aio` are verified | owner | operator go-ahead for the downloads | `cmd:python TOOLS/music.py check --variant all` ; `cmd:python TOOLS/model3d.py check --variant all` | - |
 | O03 | Face video on a crowd or full-frame portrait and on the 1B Sapiens2 checkpoint | owner | the 1B download | `cmd:python TOOLS/facevideo.py pose --image <crowd.png> --out <dir>` | - |
 | O05 | Decide whether `Install-3DModels.ps1 -Set trellis2` should keep fetching the pixal3d multiview model (design question, not a defect) | owner | - | `cmd:TOOLS\Install-3DModels.ps1 -Set trellis2 -WhatIf` | - |
+| O08 | The maintainer PC's bundled ComfyUI left the 0.49.2 tag the lock was proven on: its checkout is on master at c6350a8 (reports 0.49.0, 26 commits after v0.49.0, including the switch from transformers to tokenizers), moved by a git pull outside comfy-forge. The 0.18.1 gate and the MCP check passed on it; no render was run. Either return it to the stable tag (`update.py ..\ComfyUI\ --stable`, `docs/UPDATING.md`) or run the live layer on it before pinning anything newer | owner | operator decision and a render pass | `cmd:comfy-forge verify -Json` with the backend up, then `integration_live.py` | - |
 
 Not fixed, recorded: `--dtype fp16` overflow on large merge weights (no evidence such
 weights exist).

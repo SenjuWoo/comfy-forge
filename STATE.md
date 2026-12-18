@@ -1,6 +1,6 @@
 # STATE
 
-**Version** - 0.18.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+**Version** - 0.18.1 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
 **Goal** - the generative lane for an agent that writes only text and code: prompt to
@@ -9,8 +9,15 @@ window or manual server start, and a clean hand-off to Asset Forge. It also keep
 that stack installed, merges checkpoints, and prepares LoRA datasets. No training,
 no upload.
 
-**NEXT ACTION** - after the v0.18.0 release: the open `PLAN.md` rows (O01-O03, O05), each of
-which needs the operator (a clean machine, downloads or a design decision).
+**NEXT ACTION** - after the v0.18.1 release: the open `PLAN.md` rows (O01-O03, O05, O08), each of
+which needs the operator (a clean machine, downloads, a render pass or a design decision).
+
+**0.18.1** - `comfyui-mcp` 0.52.214 (from 0.52.206) and `upstreams.json`, the declaration the
+update watch reads. Proven with the backend up: `test_mcp_handshake.py` (initialize, the compact
+meta-tools, a live `get_system_stats`) and the full gate. No render was run for this patch. The
+maintainer PC's ComfyUI checkout is no longer on the 0.49.2 tag: it was moved to master
+(c6350a8, which reports 0.49.0) outside comfy-forge; the 0.18.1 gate ran on that checkout
+(`PLAN.md` O08).
 
 **Last known-good** - v0.18.0 (2026-12-17, merge commit 86b3bfb). `test`, CI and CodeQL are green on
 the PR head and on the merge commit. release-verify published the zip with `SHA256SUMS`, `MANIFEST.json` and

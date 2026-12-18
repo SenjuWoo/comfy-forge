@@ -66,7 +66,7 @@ Where render time goes, and what speeds it up (including GPU-Forge), is in [docs
 | GPU | ~10 GB free VRAM for 1024×1024; less works, slower |
 | Disk | ~7.3 GB for the Anima stack; 3D, music and face-video weights are separate, opt-in downloads |
 | Python 3 on PATH | for the 3D, music and dataset tools (CI uses 3.13; the dataset tool needs Pillow) |
-| Node.js 18+ | only for the MCP server |
+| Node.js 22.14+ | only for the MCP server |
 
 ## A short tour
 
@@ -307,7 +307,7 @@ flowchart TD
 | **Anima installer** | official Anima aesthetic-v1.1 + Qwen3 0.6B encoder + Qwen Image VAE, pinned by hash; turbo-v1.2b and the older 40-block 2.9B preview (bf16, int8) as optional pins. A copy whose header SwarmUI rewrote with its metadata is recognised by its tensor hash, not downloaded again |
 | **Merge tool** | Task arithmetic over up to four checkpoints, streamed write, provenance in metadata |
 | **ComfyUI graphs** | `workflows/anima-4way-merge.json` and `workflows/anima-generate.json` for the node editor |
-| **MCP config** | `comfyui-mcp@0.52.206` pinned, compact tool mode, pointed at the port that is actually listening |
+| **MCP config** | `comfyui-mcp@0.52.214` pinned, compact tool mode, pointed at the port that is actually listening |
 
 ## Verified, and not
 
@@ -328,7 +328,7 @@ on anything unverified.
 | 3D variants | Pixal3D single (58 s), Pixal3D multi-view (64 s), Idol splat + mesh + orbit video (50 s) |
 | Music | `flash` and `aio`: 30 s takes decoded, same seed gives identical samples; `--from` replay bit-identical |
 | Current image models | Anima aesthetic-v1.1 and turbo-v1.2b, woomixAnima v1.80, Z-Image Turbo int8 and FLUX.3 Klein bf16 each rendered at 1024×1024 through `generate` on ComfyUI 0.49.2 |
-| MCP | `comfyui-mcp@0.52.206` handshake, `list_tools` / `describe_tool` / `call_tool`, and a workflow rendered through it |
+| MCP | `comfyui-mcp@0.52.214` handshake, `list_tools` / `describe_tool` / `call_tool` with a live `get_system_stats`; a workflow was rendered through it on the previous pin, 0.52.206 |
 | AssetForge `comfy-generate` | run end to end through this repo |
 
 Not verified: hosts other than Windows, standalone ComfyUI installs on a clean machine (the

@@ -1,0 +1,174 @@
+{
+  "schema": 1,
+  "owner": "comfy-forge",
+  "upstreams": [
+    {
+      "id": "hades-anima-suite",
+      "kind": "github-commit",
+      "source": "Devildonia/HaDeS-Anima-Suite",
+      "tested": "3c0a60363fab44828270128f6180e9066342c904",
+      "adopt": "config/dependencies.lock.json",
+      "note": "ComfyUI node pack cloned at the pinned commit; docs/UPDATING.md says how to re-pin."
+    },
+    {
+      "id": "res4lyf",
+      "kind": "github-commit",
+      "source": "ClownsharkBatwing/RES4LYF",
+      "tested": "0dd475a83a2dfc9a5c40eb5fa0ccacdf62c74800",
+      "adopt": "config/dependencies.lock.json",
+      "note": "Node pack (samplers and schedulers); 1.2.3 at this commit."
+    },
+    {
+      "id": "comfyui-sapiens2",
+      "kind": "github-commit",
+      "source": "kijai/ComfyUI-Sapiens2",
+      "tested": "5090003002b66cab52565cdac765d0a9e1ef69c2",
+      "adopt": "config/dependencies.lock.json",
+      "note": "Node pack for the pose lane; 1.0.1 at this commit."
+    },
+    {
+      "id": "comfyui-systms-pose",
+      "kind": "github-commit",
+      "source": "systms-ai/ComfyUI-SYSTMS-Pose",
+      "tested": "f64d711c6e66c99f6f00d77d4e771ea041e39577",
+      "adopt": "config/dependencies.lock.json",
+      "note": "Node pack for the face-video lane; 0.2.0 at this commit."
+    },
+    {
+      "id": "comfyui-mcp",
+      "kind": "npm",
+      "source": "comfyui-mcp",
+      "tested": "0.52.214",
+      "adopt": "config/dependencies.lock.json",
+      "note": "Launched through npx by the opt-in MCP command."
+    },
+    {
+      "id": "comfyui",
+      "kind": "manual",
+      "source": "https://github.com/Comfy-Org/ComfyUI",
+      "tested": "0.49.2",
+      "adopt": "docs/UPDATING.md",
+      "note": "Bundled with SwarmUI; version in config/dependencies.lock.json verified_on.comfyui; the pin is a tag newer than the latest GitHub release. The installed one shows as comfyui_version in /system_stats (a master checkout reports the last minor tag, e.g. 0.49.0); docs/UPDATING.md installs the stable tag with update.py --stable."
+    },
+    {
+      "id": "swarmui",
+      "kind": "github-commit",
+      "source": "mcmonkeyprojects/SwarmUI",
+      "tested": "de0539df005ace4d6a2e2ade3b4602e290b4aa44",
+      "adopt": "docs/UPDATING.md",
+      "note": "0.9.8.4 at this commit; version also in config/dependencies.lock.json verified_on.swarmui."
+    },
+    {
+      "id": "model-wd-eva02-large-tagger-v3",
+      "kind": "manual",
+      "source": "https://huggingface.co/SmilingWolf/wd-eva02-large-tagger-v3",
+      "tested": "b25b82a03f7282e41aa2f257a52c7583b710bd1c",
+      "adopt": "TOOLS/Install-Tagger.ps1",
+      "note": "Hugging Face commit the download is pinned to."
+    },
+    {
+      "id": "model-wd-swinv2-tagger-v3",
+      "kind": "manual",
+      "source": "https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3",
+      "tested": "627aef95638667ddcaa3ac8ae625e88ea5b02f51",
+      "adopt": "TOOLS/Install-Tagger.ps1",
+      "note": "Hugging Face commit the download is pinned to."
+    },
+    {
+      "id": "model-anima-aesthetic",
+      "kind": "manual",
+      "source": "https://huggingface.co/circlestone-labs/Anima",
+      "tested": "1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101",
+      "adopt": "presets/anima-manifest.json",
+      "note": "Hugging Face commit the download is pinned to; SHA-256 checked on install."
+    },
+    {
+      "id": "model-anima-2.9b",
+      "kind": "manual",
+      "source": "https://huggingface.co/Gazingstars123/Anima-2.9B",
+      "tested": "9f9cb502dbae7a616c3cc5a530633427fe735665",
+      "adopt": "presets/anima-manifest.json",
+      "note": "Hugging Face commit the download is pinned to."
+    },
+    {
+      "id": "model-ace-music-flash",
+      "kind": "manual",
+      "source": "https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash",
+      "tested": "2af5ac7828712fb1cffb6aece3b57726e5cb9e3d",
+      "adopt": "TOOLS/Install-MusicModels.ps1",
+      "note": "Hugging Face commit the download is pinned to."
+    },
+    {
+      "id": "model-ace-step-1.5",
+      "kind": "manual",
+      "source": "https://huggingface.co/Comfy-Org/ACE-Step-1.5",
+      "tested": "371bb1680f8c88d8c1083f6ffb6330d3d55bff76",
+      "adopt": "TOOLS/Install-MusicModels.ps1",
+      "note": "Hugging Face commit the download is pinned to."
+    },
+    {
+      "id": "model-idol",
+      "kind": "manual",
+      "source": "https://huggingface.co/Comfy-Org/Idol",
+      "tested": "e907d8dca6c465735eaf4ce9b3a3c2c6401d5705",
+      "adopt": "TOOLS/Install-3DModels.ps1",
+      "note": "Hugging Face commit the download is pinned to."
+    },
+    {
+      "id": "model-pixal3d",
+      "kind": "manual",
+      "source": "https://huggingface.co/Comfy-Org/Pixal3D",
+      "tested": "18e1dedea2294d98e81a74897e6e760fb268ac07",
+      "adopt": "TOOLS/Install-3DModels.ps1",
+      "note": "Hugging Face commit the download is pinned to."
+    },
+    {
+      "id": "model-trellis2",
+      "kind": "manual",
+      "source": "https://huggingface.co/Comfy-Org/TRELLIS.2",
+      "tested": "430a9d09b2416687018c8fe8edced2ad4858a439",
+      "adopt": "TOOLS/Install-3DModels.ps1",
+      "note": "Hugging Face commit the download is pinned to."
+    },
+    {
+      "id": "model-moge",
+      "kind": "manual",
+      "source": "https://huggingface.co/Comfy-Org/MoGe",
+      "tested": "1484985258ba7ef45c314144fcf0e90924ffbf44",
+      "adopt": "TOOLS/Install-3DModels.ps1",
+      "note": "Hugging Face commit the download is pinned to."
+    },
+    {
+      "id": "model-birefnet",
+      "kind": "manual",
+      "source": "https://huggingface.co/Comfy-Org/BiRefNet",
+      "tested": "884af709e9b795d89dafbf97f29c8d6a2386f5c6",
+      "adopt": "TOOLS/Install-3DModels.ps1",
+      "note": "Hugging Face commit the download is pinned to."
+    },
+    {
+      "id": "model-sapiens2-pose",
+      "kind": "manual",
+      "source": "https://huggingface.co/facebook/sapiens2-pose-0.4b",
+      "tested": "73572e121602e8a6eb40eb841732e88f386d250b",
+      "adopt": "TOOLS/Install-FaceVideoModels.ps1",
+      "note": "Hugging Face commit the download is pinned to."
+    },
+    {
+      "id": "model-wan22-repackaged",
+      "kind": "manual",
+      "source": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+      "tested": "5df3a4a3ed0628002308022198249dbbbd045d09",
+      "adopt": "TOOLS/Install-FaceVideoModels.ps1",
+      "note": "Hugging Face commit the download is pinned to."
+    },
+    {
+      "id": "model-wan21-repackaged",
+      "kind": "manual",
+      "source": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "tested": "d6258323e18f14c60d37899da97ca555f3118259",
+      "adopt": "TOOLS/Install-FaceVideoModels.ps1",
+      "note": "Hugging Face commit the download is pinned to."
+    }
+  ]
+}

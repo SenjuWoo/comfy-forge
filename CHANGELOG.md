@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.18.1 - comfyui-mcp 0.52.214, upstream declaration (2026-12-17)
+
+- The opt-in ComfyUI MCP config pins `comfyui-mcp@0.52.214` (was 0.52.206). The releases
+  in between fix the panel, ComfyUI-Manager installs and remote pods; the one behaviour
+  change (an `upload_image` output sent to a loopback or LAN URL needs
+  `COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD=1`) is not a path comfy-forge uses. The package now
+  needs Node.js 22.14 or newer, which README and the missing-Node hint now say.
+- `upstreams.json` declares the external dependencies (node packs, SwarmUI, ComfyUI,
+  `comfyui-mcp`, pinned model repositories) for an update watch to compare.
+- No command, flag, preset or workflow change.
+
 ## v0.18.0 - current models and stack: ACE Music V1 Flash, FLUX.3 Klein, official Anima v1, ComfyUI 0.49.2 (2026-12-17)
 
 Music
