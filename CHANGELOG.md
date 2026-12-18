@@ -10,6 +10,9 @@
   fixed, anything else that holds is applied, the rest rejected with a reason), and anything
   learned about another owner's tool goes to that owner through the bundle's `lesson.py drop`,
   not only defects.
+- The opt-in ComfyUI MCP config pins `comfyui-mcp@1.0.0` (was 0.52.214): a version-line
+  release with nothing changed in tools, skills or configuration; handshake and a workflow
+  render through it proven with the backend up.
 - No command, flag, preset or workflow change.
 
 ## v0.18.2 - Node.js minimum in the doctor and MCP hints (2026-12-17)
