@@ -16,7 +16,7 @@ import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(REPO, "TOOLS", "mcp_config.py")
-SERVER = {"command": "npx", "args": ["-y", "comfyui-mcp@0.52.214", "--comfyui-url", "http://127.0.0.1:8188"],
+SERVER = {"command": "npx", "args": ["-y", "comfyui-mcp@1.0.0", "--comfyui-url", "http://127.0.0.1:8188"],
           "env": {"COMFYUI_MCP_TOOL_MODE": "compact"}}
 fail = 0
 

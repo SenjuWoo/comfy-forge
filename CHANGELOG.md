@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.18.3 - SwarmUI 76a1f293, ComfyUI 0.49.3, learning loop (2026-12-18)
+
+- Verified against SwarmUI 0.9.8.4 at 76a1f293 (one upstream fix to the video-cleanup
+  workflow step) and its bundled ComfyUI on the 0.49.3 stable tag (from 0.49.2), adopted by
+  `docs/UPDATING.md`: node-pack compatibility clean, the full gate with the backend up (33 of
+  33), a real render (`integration_live.py`) and a real song (`integration_music.py`, `aio`).
+- Agent rules: lessons in `lesson-inbox/` are taken on their merits (a defect is reproduced and
+  fixed, anything else that holds is applied, the rest rejected with a reason), and anything
+  learned about another owner's tool goes to that owner through the bundle's `lesson.py drop`,
+  not only defects.
+- The opt-in ComfyUI MCP config pins `comfyui-mcp@1.0.0` (was 0.52.214): a version-line
+  release with nothing changed in tools, skills or configuration; handshake and a workflow
+  render through it proven with the backend up.
+- No command, flag, preset or workflow change.
+
 ## v0.18.2 - Node.js minimum in the doctor and MCP hints (2026-12-17)
 
 - `comfy-forge doctor` and the MCP lane's fix text now say "install Node.js 22.14 or newer"

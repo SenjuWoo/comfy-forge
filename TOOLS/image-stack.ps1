@@ -1320,7 +1320,7 @@ function Get-DependencyLock {
 function Get-McpPackage {
   # The pinned npm package, from the lock. The fallback is what the lock held when
   # this file was written; TESTS/test_repo_contract.py keeps the two the same.
-  $version = '0.52.214'
+  $version = '1.0.0'
   $lock = Get-DependencyLock
   if ($lock) { foreach ($p in @($lock.npm_packages)) { if ($p.name -eq 'comfyui-mcp' -and $p.version) { $version = "$($p.version)" } } }
   return "comfyui-mcp@$version"

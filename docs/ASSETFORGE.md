@@ -11,7 +11,7 @@ comfy-forge renders. AssetForge orchestrates. Neither forks, wraps or replaces t
 
 - Asset Forge calls `image-stack.ps1 generate` (`comfy-generate`) and `music.py generate` (`audio-music`). Keep `-Prompt -Preset -Model -Width -Height -Seed -Count -Steps -Cfg -Out -Port` and the closing JSON lines compatible.
 - `-Port` names a SwarmUI the caller runs; `generate` then never starts one of its own.
-- comfy-forge calls Asset Forge only through `TOOLS\game-ready.ps1` (`mesh-gameready`). Do not edit Asset Forge from here: record a defect with the bundle's `field_report.py asset-forge`.
+- comfy-forge calls Asset Forge only through `TOOLS\game-ready.ps1` (`mesh-gameready`). Do not edit Asset Forge from here: anything learned about it that the next agent should not have to rediscover goes to its owner with the bundle's `lesson.py drop asset-forge`.
 - Details and what is verified: `docs/ASSETFORGE.md`.
 
 ## What AssetForge does with comfy-forge

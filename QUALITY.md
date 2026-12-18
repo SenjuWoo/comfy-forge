@@ -4,10 +4,10 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 0.18.2
-Commit: 90c891e
-Date: 2026-12-17
-Assessor: 0.18.2 patch session on the maintainer PC (the two Node.js hints, doctor and the MCP lane fix text, now name 22.14 as the README does; the repository contract checks it). Text-only change to two hint strings; the evidence below is unchanged. 0.18.1 patch session on the maintainer PC (comfyui-mcp 0.52.206 to 0.52.214, upstreams.json). Backend up (SwarmUI de0539df, ComfyUI master c6350a8 reporting 0.49.0, see PLAN O08): full gate and test_mcp_handshake.py (live get_system_stats) run; no render this pass. The scores below carry the 0.18.0 evidence (renders and the live layer on ComfyUI 0.49.2), which this patch does not touch beyond the MCP pin
+Version: 0.18.3
+Commit: 76133b37469a
+Date: 2026-12-18
+Assessor: 0.18.3 update session on the maintainer PC (SwarmUI 76a1f293, ComfyUI 0.49.3 stable tag, comfyui-mcp 1.0.0; with the backend up: node-pack compat clean, `verify -Json` 33 of 33, `integration_live.py` render looked at, `integration_music.py` aio identical on a repeat, `test_mcp_handshake.py --workflow` rendered through comfyui-mcp 1.0.0 in 10.8 s). 0.18.2 patch session on the maintainer PC (the two Node.js hints, doctor and the MCP lane fix text, now name 22.14 as the README does; the repository contract checks it). Text-only change to two hint strings; the evidence below is unchanged. 0.18.1 patch session on the maintainer PC (comfyui-mcp 0.52.206 to 0.52.214, upstreams.json). Backend up (SwarmUI de0539df, ComfyUI master c6350a8 reporting 0.49.0, see PLAN O08): full gate and test_mcp_handshake.py (live get_system_stats) run; no render this pass. The scores below carry the 0.18.0 evidence (renders and the live layer on ComfyUI 0.49.2), which this patch does not touch beyond the MCP pin
 Verdict: usable-with-gaps
 Bar: ComfyUI's own API scripts and SwarmUI's API as a driver for an agent: one call, a file and a JSON line back, no window
 

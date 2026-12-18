@@ -38,7 +38,7 @@
       "id": "comfyui-mcp",
       "kind": "npm",
       "source": "comfyui-mcp",
-      "tested": "0.52.214",
+      "tested": "1.0.0",
       "adopt": "config/dependencies.lock.json",
       "note": "Launched through npx by the opt-in MCP command."
     },
@@ -46,7 +46,7 @@
       "id": "comfyui",
       "kind": "manual",
       "source": "https://github.com/Comfy-Org/ComfyUI",
-      "tested": "0.49.2",
+      "tested": "0.49.3",
       "adopt": "docs/UPDATING.md",
       "note": "Bundled with SwarmUI; version in config/dependencies.lock.json verified_on.comfyui; the pin is a tag newer than the latest GitHub release. The installed one shows as comfyui_version in /system_stats (a master checkout reports the last minor tag, e.g. 0.49.0); docs/UPDATING.md installs the stable tag with update.py --stable."
     },
@@ -54,7 +54,7 @@
       "id": "swarmui",
       "kind": "github-commit",
       "source": "mcmonkeyprojects/SwarmUI",
-      "tested": "de0539df005ace4d6a2e2ade3b4602e290b4aa44",
+      "tested": "76a1f293640df4ace1e694fea70226e2f9df3919",
       "adopt": "docs/UPDATING.md",
       "note": "0.9.8.4 at this commit; version also in config/dependencies.lock.json verified_on.swarmui."
     },
