@@ -1025,7 +1025,7 @@ function Get-CapabilitiesReport {
         ready   = [bool]$node
         command = "$cli mcp -Write -Agent claude"
         does    = @('ComfyUI MCP server config pointed at the backend port that is answering')
-        fix     = $(if ($node) { $null } else { 'install Node.js 18 or newer' })
+        fix     = $(if ($node) { $null } else { 'install Node.js 22.14 or newer' })
       }
     }
     gpu         = (Get-GpuForgeState)
@@ -1073,7 +1073,7 @@ function Get-Health($Report, [string]$Python) {
   if (-not $Python) { $problems += & $add 'toolchain' 'python' 'no Python interpreter was found (the frontend has none and python is not on PATH)' 'install SwarmUI or ComfyUI (their own Python is used), or put python on PATH' }
   elseif (-not (Test-PythonDeps $Python)) { $problems += & $add 'toolchain' 'merge modules' "torch, safetensors or numpy is missing from $Python" "$($Report.backend.start -replace ' start$', ' install')" 'warning' }
   if (-not (Test-CommandExists 'git')) { $problems += & $add 'toolchain' 'git' 'git is not on PATH; node packs cannot be installed or checked' 'install Git for Windows' 'warning' }
-  if (-not $Report.lanes.mcp.ready) { $problems += & $add 'toolchain' 'node' 'node or npx is not on PATH; the MCP server cannot start' 'install Node.js 18 or newer' 'warning' }
+  if (-not $Report.lanes.mcp.ready) { $problems += & $add 'toolchain' 'node' 'node or npx is not on PATH; the MCP server cannot start' 'install Node.js 22.14 or newer' 'warning' }
 
   $checked.discovery = @('install record', 'frontend', 'checkpoints', 'node packs', 'orphaned backend')
   foreach ($o in @($Report.backend.orphaned)) {

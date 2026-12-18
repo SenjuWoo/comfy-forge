@@ -46,6 +46,11 @@ def main():
         check(f"{rel} names comfyui-mcp {version} only", found <= {version}, str(sorted(found)))
     fallback = re.search(r"function Get-McpPackage \{.*?\$version = '([^']+)'", cli, re.S)
     check("the CLI's fallback MCP version is the lock's", bool(fallback) and fallback.group(1) == version)
+    # One Node.js minimum for that package, in every hint and in the README.
+    node_min = set()
+    for rel in ("TOOLS/image-stack.ps1", "README.md"):
+        node_min |= set(re.findall(r"Node\.js (\d+(?:\.\d+)*)", read(rel)))
+    check("README and every CLI hint name one Node.js minimum", len(node_min) == 1, str(sorted(node_min)))
 
     # The gate's check table names real files, and CI runs the gate, not a second list.
     gate = read("TOOLS/preflight.ps1")

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.18.2 - Node.js minimum in the doctor and MCP hints (2026-12-17)
+
+- `comfy-forge doctor` and the MCP lane's fix text now say "install Node.js 22.14 or newer"
+  when node or npx is missing. 0.18.1 changed only the README row and the requirements
+  list, so these two hints still named Node.js 18, which `comfyui-mcp` 0.52.214 no longer
+  supports.
+- The repository contract checks that the README and every CLI hint name one Node.js minimum.
+- No command, flag, preset or workflow change.
+
 ## v0.18.1 - comfyui-mcp 0.52.214, upstream declaration (2026-12-17)
 
 - The opt-in ComfyUI MCP config pins `comfyui-mcp@0.52.214` (was 0.52.206). The releases

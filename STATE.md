@@ -1,6 +1,6 @@
 # STATE
 
-**Version** - 0.18.1 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+**Version** - 0.18.2 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
 **Goal** - the generative lane for an agent that writes only text and code: prompt to
@@ -9,8 +9,11 @@ window or manual server start, and a clean hand-off to Asset Forge. It also keep
 that stack installed, merges checkpoints, and prepares LoRA datasets. No training,
 no upload.
 
-**NEXT ACTION** - after the v0.18.1 release: the open `PLAN.md` rows (O01-O03, O05, O08), each of
+**NEXT ACTION** - after the v0.18.2 release: the open `PLAN.md` rows (O01-O03, O05, O08), each of
 which needs the operator (a clean machine, downloads, a render pass or a design decision).
+
+**0.18.2** - the two Node.js hints 0.18.1 missed (`doctor` and the MCP lane's fix text) now say
+22.14 or newer, as the README does; `TESTS/test_repo_contract.py` holds them to one minimum.
 
 **0.18.1** - `comfyui-mcp` 0.52.214 (from 0.52.206) and `upstreams.json`, the declaration the
 update watch reads. Proven with the backend up: `test_mcp_handshake.py` (initialize, the compact
