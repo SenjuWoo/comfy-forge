@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.18.0
-Commit: (release commit, see PLAN.md header)
+Commit: 86b3bfb
 Date: 2026-12-17
 Assessor: 0.18.0 build session on the maintainer PC. Backend up (SwarmUI de0539df, ComfyUI 0.49.2), full gate and live layer run on the release tree. Renders and the pose overlay were opened and looked at. The songs were measured, not listened to
 Verdict: usable-with-gaps
