@@ -4,8 +4,8 @@
   "verified_on": {
     "windows": "11",
     "gpu": "RTX 4080 SUPER",
-    "comfyui": "0.49.2",
-    "swarmui": "0.9.8.4 (de0539df, 2026-12-16)"
+    "comfyui": "0.49.3",
+    "swarmui": "0.9.8.4 (76a1f293, 2026-12-18)"
   },
   "node_packs": [
     {

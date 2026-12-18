@@ -311,7 +311,7 @@ flowchart TD
 
 ## Verified, and not
 
-Tested on Windows 11 with SwarmUI 0.9.8.4 at de0539df (its bundled ComfyUI 0.49.2 and embedded
+Tested on Windows 11 with SwarmUI 0.9.8.4 at 76a1f293 (its bundled ComfyUI 0.49.3 and embedded
 Python 3.13, torch 2.14.1+cu130), an RTX 4080 SUPER. `TOOLS/preflight.ps1` runs every local check and blocks a release
 on anything unverified.
 

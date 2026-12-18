@@ -12,6 +12,12 @@ no upload.
 **NEXT ACTION** - after the v0.18.2 release: the open `PLAN.md` rows (O01-O03, O05, O08), each of
 which needs the operator (a clean machine, downloads, a render pass or a design decision).
 
+**0.18.3** - SwarmUI 0.9.8.4 at 76a1f293 and its ComfyUI on the 0.49.3 stable tag (the
+checkout is back on a tag: `update.py --stable` left `backup_branch_2026-12-18_19_11_29`).
+Proven with the backend up: `test_nodepack_compat.py`, `image-stack.ps1 verify -Json` 33 of 33,
+`integration_live.py` (woomixAnima v1.80, 512x512, looked at) and `integration_music.py`
+(`aio`, same seed identical). AGENTS.md carries the learning-loop rule.
+
 **0.18.2** - the two Node.js hints 0.18.1 missed (`doctor` and the MCP lane's fix text) now say
 22.14 or newer, as the README does; `TESTS/test_repo_contract.py` holds them to one minimum.
 
@@ -20,7 +26,7 @@ update watch reads. Proven with the backend up: `test_mcp_handshake.py` (initial
 meta-tools, a live `get_system_stats`) and the full gate. No render was run for this patch. The
 maintainer PC's ComfyUI checkout is no longer on the 0.49.2 tag: it was moved to master
 (c6350a8, which reports 0.49.0) outside comfy-forge; the 0.18.1 gate ran on that checkout
-(`PLAN.md` O08).
+(`PLAN.md` O08). 0.18.3 put it back on a stable tag (0.49.3).
 
 **Last known-good** - v0.18.2 (2026-12-18, merge commit 90c891e). `test`, CI and CodeQL are green on
 the PR head and on the merge commit. release-verify published the zip with `SHA256SUMS`, `MANIFEST.json` and
