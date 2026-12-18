@@ -12,7 +12,11 @@ no upload.
 **NEXT ACTION** - after the v0.18.0 release: the open `PLAN.md` rows (O01-O03, O05), each of
 which needs the operator (a clean machine, downloads or a design decision).
 
-**Last known-good** - v0.18.0 (2026-12-17). The stack on the maintainer PC is SwarmUI 0.9.8.4
+**Last known-good** - v0.18.0 (2026-12-17, merge commit 86b3bfb). `test`, CI and CodeQL are green on
+the PR head and on the merge commit. release-verify published the zip with `SHA256SUMS`, `MANIFEST.json` and
+`RECEIPT.json`, and the local `build_release.py v0.18.0` hash matches the published one (c1e7bb04...). `gh
+attestation verify` passes. Dependabot, code-scanning and secret-scanning alerts are 0. `comfy-forge
+--version` reports 0.18.0 and `doctor` reports `health.ok`. The stack on the maintainer PC is SwarmUI 0.9.8.4
 at de0539df with its bundled ComfyUI 0.49.2 (torch 2.14.1+cu130). The release evidence is
 recorded in `PLAN.md`'s header and `QUALITY.md`: the full gate was run with the backend up, the
 live layer ran (`integration_live.py`, `test_mcp_handshake.py --workflow`,
