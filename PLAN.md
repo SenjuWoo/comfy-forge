@@ -10,7 +10,11 @@ O07 `cmd:Ensure-AnimaSwarmUI.ps1 -CheckOnly @ f32a351 exit=0` (the whole stack p
 P01 `cmd:python TESTS/test_installers.py @ 53ed92b exit=0` (it fails on 0.17.0).
 0.18.1 (`comfyui-mcp` 0.52.214; the PR head 6e53f1b has the same tree as the merge commit 5beb385):
 `cmd:comfy-forge verify -Json @ 6e53f1b exit=0` (backend up, 33 pass, 0 fail, 0 unverified) and
-`cmd:test_mcp_handshake.py @ 6e53f1b exit=0` (live `get_system_stats`); no render. Public commands, flags, file formats, presets, prompts, settings and model
+`cmd:test_mcp_handshake.py @ 6e53f1b exit=0` (live `get_system_stats`); no render.
+0.18.2 (Node.js 22.14 in the doctor and MCP lane hints; the PR head 04d1da6 has the same tree as the merge commit 90c891e):
+`cmd:comfy-forge verify -Json @ 04d1da6 exit=0` (backend up, 33 pass, 0 fail, 0 unverified),
+`cmd:test_mcp_handshake.py @ 04d1da6 exit=0` and `cmd:python TESTS/test_repo_contract.py @ 04d1da6 exit=0`
+(the new Node.js check fails on 0.18.1's CLI text); no render. Public commands, flags, file formats, presets, prompts, settings and model
 choices stay; a contract change is additive (Asset Forge reads the `image-stack.ps1`
 parameter block as text, names only, and the closing JSON line of each tool).
 

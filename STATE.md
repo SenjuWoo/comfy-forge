@@ -22,11 +22,12 @@ maintainer PC's ComfyUI checkout is no longer on the 0.49.2 tag: it was moved to
 (c6350a8, which reports 0.49.0) outside comfy-forge; the 0.18.1 gate ran on that checkout
 (`PLAN.md` O08).
 
-**Last known-good** - v0.18.1 (2026-12-17, merge commit 5beb385). `test`, CI and CodeQL are green on
+**Last known-good** - v0.18.2 (2026-12-18, merge commit 90c891e). `test`, CI and CodeQL are green on
 the PR head and on the merge commit. release-verify published the zip with `SHA256SUMS`, `MANIFEST.json` and
-`RECEIPT.json`; the downloaded assets match `SHA256SUMS`, the local `build_release.py v0.18.1` hash matches
-the published one (8bb4a3f8...), and `gh attestation verify` passes. Dependabot, code-scanning and
-secret-scanning alerts are 0. `comfy-forge --version` reports 0.18.1 and `doctor` reports `health.ok`.
+`RECEIPT.json`; the downloaded assets match `SHA256SUMS`, the local `build_release.py v0.18.2` hash matches
+the published one (9a9909b8...), and `gh attestation verify` passes (ref refs/tags/v0.18.2). Dependabot,
+code-scanning and secret-scanning alerts are 0. `comfy-forge --version` reports 0.18.2 and `doctor` reports
+`health.ok`; with node and npx off PATH, `doctor` and the MCP lane say "install Node.js 22.14 or newer".
 The renders and the live layer below are the v0.18.0 evidence (merge commit 86b3bfb), on SwarmUI 0.9.8.4
 at de0539df with its bundled ComfyUI 0.49.2 (torch 2.14.1+cu130). That evidence is
 recorded in `PLAN.md`'s header and `QUALITY.md`: the full gate was run with the backend up, the
