@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.18.4 - SwarmUI 786a93a5 (2026-12-18)
+
+- Verified against SwarmUI 0.9.8.4 at 786a93a5 (from 76a1f293; upstream added alpha handling to
+  init images on alpha-capable models and to the masked recomposite step), ComfyUI still on the
+  0.49.3 stable tag, adopted by `docs/UPDATING.md`: node-pack compatibility clean, the full gate
+  with the backend up (33 of 33), a real render (`integration_live.py`), a real song
+  (`integration_music.py`, `aio`, same seed identical) and an inpaint through
+  `generate -InitImage -Mask` (pixels outside the mask unchanged, the masked area repainted).
+- No command, flag, preset or workflow change.
+
 ## v0.18.3 - SwarmUI 76a1f293, ComfyUI 0.49.3, learning loop (2026-12-18)
 
 - Verified against SwarmUI 0.9.8.4 at 76a1f293 (one upstream fix to the video-cleanup
