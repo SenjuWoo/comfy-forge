@@ -1,6 +1,6 @@
 # STATE
 
-**Version** - 0.18.3 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+**Version** - 0.18.4 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
 **Goal** - the generative lane for an agent that writes only text and code: prompt to
@@ -9,8 +9,14 @@ window or manual server start, and a clean hand-off to Asset Forge. It also keep
 that stack installed, merges checkpoints, and prepares LoRA datasets. No training,
 no upload.
 
-**NEXT ACTION** - after the v0.18.2 release: the open `PLAN.md` rows (O01-O03, O05, O08), each of
+**NEXT ACTION** - after the v0.18.4 release: the open `PLAN.md` rows (O01-O03, O05, O08), each of
 which needs the operator (a clean machine, downloads, a render pass or a design decision).
+
+**0.18.4** - SwarmUI 0.9.8.4 at 786a93a5 (from 76a1f293: alpha on init images for alpha-capable
+models, alpha in the masked recomposite step); ComfyUI stays on the 0.49.3 stable tag (still the newest).
+Proven with the backend up: `test_nodepack_compat.py`, `image-stack.ps1 verify -Json` 33 of 33,
+`integration_live.py` (woomixAnima v1.80, 512x512, looked at), `integration_music.py` (`aio`, same
+seed identical) and `generate -InitImage -Mask` (looked at; mean pixel difference 0 outside the mask).
 
 **0.18.3** - SwarmUI 0.9.8.4 at 76a1f293 and its ComfyUI on the 0.49.3 stable tag (the
 checkout is back on a tag: `update.py --stable` left `backup_branch_2026-12-18_19_11_29`).
@@ -70,7 +76,7 @@ folder (last 10 kept) and is recorded in `backend.json` there. The state folder 
 - The five split ACE-Step 1.5 music variants, and the `trellis2` 3D variant (weights not installed).
 - FLUX.3 Klein image edits with prompt images (text-to-image was run).
 - The four-way merge graph end to end in CI (needs the donor set and a GPU).
-- ComfyUI newer than the version in the lock (0.49.2).
+- ComfyUI newer than the version in the lock (0.49.3).
 - Face video beyond the tested paths: the 1B Sapiens2 checkpoint, crowd or
   strongly tilted full-frame inputs, and the upstream LTX 2.5 / MiniMax H3 workflows
   (`docs/FACE-VIDEO.md`, "Verified and not verified").
