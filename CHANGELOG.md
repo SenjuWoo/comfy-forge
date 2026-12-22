@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.19.0 - plans that match the request, budgets from Asset Forge (2026-12-22)
+
+- `comfy-forge plan` and `route` write the command for what was asked, not one fixed line per
+  lane: a song with vocals gets `--lyrics-file` and its length, an edit gets `-InitImage`, and
+  `-Transparent`, `-Upscale`, `-Tileable`, a wide or tall frame, a turnaround sheet, a text-only
+  3D request and a character budget are filled in. "Restyle my character portrait" goes to the
+  image lane instead of face video. `plan` also answers in about two thirds of the time.
+- `generate -Set aspectratio=16:9` gives a wide image. SwarmUI ignores the ratio when it comes
+  without a side length, so the picture came back square; the closing JSON line and the sidecar
+  now report the size that was requested.
+- `--game-ready` and `TOOLS\game-ready.ps1` accept every budget of the installed Asset Forge,
+  `character` (up to 100,000 triangles) included, plus `--tris` and `--texture`. A budget Asset
+  Forge refuses stops `model3d.py` before the render instead of after it, a missing Asset Forge
+  is said at the start, and a texture size the budget cuts down is a warning.
+  `game-ready.ps1 -Check` tests a budget without a model.
+- `docs/GAME-READY.md` separates the real engine limits (Roblox: 20,000 triangles per mesh, 4,000
+  per accessory) from Asset Forge's own budgets. The defaults did not change.
+- The opt-in ComfyUI MCP config pins `comfyui-mcp@1.1.0` (was 1.0.0).
+- `presets/ANIMA-HANDOFF.md` and the README name the model `install` really fetches
+  (Anima aesthetic-v1.1, about 5.6 GB in all), not the older 2.9B preview.
+
 ## v0.18.4 - SwarmUI 786a93a5 (2026-12-18)
 
 - Verified against SwarmUI 0.9.8.4 at 786a93a5 (from 76a1f293; upstream added alpha handling to

@@ -301,14 +301,19 @@ def run(b):
         fh.write(backend_stub.png(640, 480))
     code, text = b.cli("generate", "-Prompt", "edit", "-Out", b.out, "-Negative", "blurry, text", "-InitImage", init,
                        "-Creativity", "0.4", "-Mask", mask, "-Lora", "ink:0.8,big", "-Transparent",
-                       "-Upscale", "1.5", "-Steps", "12", "-Cfg", "3", "-Set", "aspectratio=16:9,colordepth=16bit")
+                       "-Upscale", "1.5", "-Steps", "12", "-Cfg", "3", "-Set", "colordepth=16bit,imageformat=PNG")
     body = b.requests()[-1] if code == 0 else {}
     check(code == 0, "a render with every option runs", text)
     check(body.get("negativeprompt") == "blurry, text", "-Negative -> negativeprompt (a comma stays inside the value)")
     # -NegativeAppend keeps the preset's negative and adds to it; with -Negative it adds to that.
     with open(os.path.join(REPO, "presets", "presets.json"), encoding="utf-8") as fh:
         preset_neg = json.load(fh)["Anima - Author Daily (Euler + SGM)"]["param_map"].get("negativeprompt", "").strip().rstrip(",")
-    code, text = b.cli("generate", "-Prompt", "beach", "-Out", b.out, "-NegativeAppend", "people, hands")
+    code, text = b.cli("generate", "-Prompt", "beach", "-Out", b.out, "-NegativeAppend", "people, hands",
+                       "-Set", "aspectratio=16:9", "-Json")
+    # SwarmUI ignores aspectratio without sidelength: the wide frame came back square.
+    wide = {k: b.requests()[-1].get(k) for k in ("width", "height")} if code == 0 else {}
+    check(wide == {"width": 1344, "height": 768} and {k: (last_json(text) or {}).get(k) for k in wide} == wide,
+          "-Set aspectratio=16:9 renders a wide frame, and the result line says its size", f"{wide}\n{text}")
     sent_neg = b.requests()[-1].get("negativeprompt") if code == 0 else None
     check(code == 0 and sent_neg == (f"{preset_neg}, people, hands" if preset_neg else "people, hands"),
           "-NegativeAppend keeps the preset's negative and adds to it", repr(sent_neg))
@@ -336,7 +341,7 @@ def run(b):
                        "-Preset", "SDXL Base - Realism Quality")
     check(code == 0 and b.requests()[-1].get("seamlesstileable") == "true", "-Tileable with an SDXL model -> seamlesstileable", text)
     check(str(body.get("steps")) == "12" and float(body.get("cfgscale")) == 3.0, "-Steps and -Cfg override the preset")
-    check(body.get("aspectratio") == "16:9" and body.get("colordepth") == "16bit", "-Set passes any other parameter through")
+    check(body.get("imageformat") == "PNG" and body.get("colordepth") == "16bit", "-Set passes any other parameter through")
     code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Lora", "nolora")
     check(code == 1 and "LoRA" in text, "an unknown LoRA is refused", text)
 

@@ -11,6 +11,7 @@ What this proves:
   - subgraphs (Idol) are expanded with their widget values and wiring intact
   - generate uploads the picture, queues, saves the model with a sidecar, skips previews
   - a mesh with zero-length normals leaves this tool as valid glTF
+  - --game-ready hands the mesh to the Asset Forge beside it with its own budgets
 """
 import array
 import json
@@ -250,10 +251,90 @@ def free_port():
         return s.getsockname()[1]
 
 
-def tool(args, env, timeout=120):
-    run = subprocess.run([sys.executable, TOOL] + args, capture_output=True, text=True, encoding="utf-8",
+def tool(args, env, timeout=120, script=TOOL):
+    run = subprocess.run([sys.executable, script] + args, capture_output=True, text=True, encoding="utf-8",
                          errors="replace", env=env, timeout=timeout)
     return run.returncode, run.stdout, run.stderr
+
+
+# An Asset Forge as far as TOOLS/game-ready.ps1 sees one: its budget table, `init`, and a
+# `run mesh-gameready` that records the call and writes a mesh where its report says.
+ASSET_FORGE = {
+    "data/recipes/mesh-gameready.json": "{}",
+    "__init__.py": "",
+    "gameready.py": """
+BUDGETS = {"game": (20000, 1024), "titan": (250000, 4096)}
+def resolve_budget(name, tris, texture):
+    if name not in BUDGETS:
+        raise ValueError("budget must be one of " + ", ".join(BUDGETS))
+    cap, size = BUDGETS[name]
+    if tris > cap:
+        raise ValueError(f"{tris} triangles is over the {name} cap of {cap}")
+    return tris or cap * 85 // 100, min(texture or size, size), cap
+""",
+    "__main__.py": """
+import json, pathlib, shutil, sys
+if sys.argv[1] == "init":
+    pathlib.Path(sys.argv[2], "assetforge.json").write_text("{}")
+    sys.exit(0)
+pathlib.Path("call.json").write_text(json.dumps(sys.argv[1:]))
+source = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("mesh="))
+out = pathlib.Path("assets/one/outputs")
+out.mkdir(parents=True, exist_ok=True)
+(out / "m-gameready.glb").write_bytes(pathlib.Path(source).read_bytes() + b"ready")
+print(json.dumps({"asset": {"primary": {"mesh": "assets/one/outputs/m-gameready.glb"}},
+                  "job": {"steps": [{"status": "PASS", "name": "collapse", "detail": "ok"}]}}))
+""",
+}
+
+
+def hand_off(root, picture, env, record):
+    """--game-ready end to end, from a copy of the tool so out/gameready lands in the test folder."""
+    if not shutil.which("powershell"):
+        print("skip the Asset Forge hand-off needs Windows PowerShell")
+        return
+    home = os.path.join(root, "two words", "comfy")
+    for part in ("TOOLS", "presets"):
+        shutil.copytree(os.path.join(REPO, part), os.path.join(home, part), ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(os.path.join(REPO, "VERSION"), home)
+    script = os.path.join(home, "TOOLS", "model3d.py")
+    env = {k: v for k, v in env.items() if k != "ASSETFORGE_ROOT"}
+    dest = os.path.join(root, "ready")
+    base = ["generate", "--image", picture, "--name", "axe", "--out", dest, "--game-ready"]
+
+    code, out, err = tool(base, env, script=script)
+    result = json.loads(out.strip().splitlines()[-1])
+    check(code == 1 and os.path.isfile(result.get("model") or "") and "Asset Forge" in str(result.get("game_ready_error"))
+          and any("Asset Forge" in w for w in result.get("warnings") or []),
+          "without Asset Forge the model is still made and kept, and the run says what failed", out + err)
+
+    forge = os.path.join(root, "two words", "Asset-Forge", "src", "assetforge")
+    for rel, text in ASSET_FORGE.items():
+        path = os.path.join(forge, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def queued():
+        with open(os.path.join(record, "requests.jsonl"), encoding="utf-8") as fh:
+            return sum(json.loads(line)["route"] == "prompt" for line in fh)
+    before = queued()
+    for extra, said in ((["--budget", "nope"], "game, titan"), (["--tris", "50000"], "20000")):
+        code, out, err = tool(base + extra, env, script=script)
+        check(code == 2 and said in out + err and queued() == before,
+              f"{' '.join(extra)}: Asset Forge's refusal is exit 2 before anything is rendered", out + err)
+
+    code, out, err = tool(base + ["--budget", "titan", "--tris", "90000", "--texture", "8192"], env, script=script)
+    result = json.loads(out.strip().splitlines()[-1])
+    call = json.load(open(os.path.join(home, "out", "gameready", "call.json"), encoding="utf-8"))
+    ready = result.get("game_ready") or ""
+    check(code == 0 and os.path.isfile(ready) and os.path.dirname(ready) == os.path.abspath(dest)
+          and open(ready, "rb").read() == open(result["model"], "rb").read() + b"ready",
+          "--game-ready returns the mesh Asset Forge made, beside the untouched sculpt", out + err)
+    check({"budget=titan", "tris=90000", "texture=8192", "mesh=" + result["model"]} <= set(call),
+          "a budget only the installed Asset Forge knows, --tris and --texture all reach it", str(call))
+    check(any("8192" in w and "4096" in w for w in result.get("warnings") or []),
+          "a texture size the budget cuts down is a warning, not silence", str(result.get("warnings")))
 
 
 def cli(root, picture):
@@ -327,6 +408,7 @@ def cli(root, picture):
         check(code == 0 and "front" in cond and "left" in cond and "back" not in cond, "--views sends the views that were given", out + err)
         code, out, err = tool(["generate", "--variant", "trellis2", "--image", picture, "--out", dest], env)
         check(code == 1 and "trellis_2_int8_convrot.safetensors" in out, "a variant whose model is missing fails before queueing", out + err)
+        hand_off(root, picture, env, record)
         code, out, err = tool(["generate", "--image", picture, "--out", dest, "--url", "http://127.0.0.1:9"], env)
         check(code == 3, "an explicit --url that does not answer is exit 3, never another server", out + err)
     finally:

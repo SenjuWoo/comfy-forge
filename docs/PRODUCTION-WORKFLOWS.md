@@ -34,17 +34,16 @@ asset). comfy-forge owns generation; AssetForge packages and validates it.
 **One concept image → a game asset (hero rock, statue, sword, axe)** → **comfy-forge**, one command:
 `python TOOLS/model3d.py generate --image concept.png --name sword --game-ready`
 (Pixal3D — see [3D-MODELS.md](3D-MODELS.md)). It makes the raw mesh, about 700,000 triangles,
-which **fails** the game-ready gate on its own, then calls Asset Forge `mesh-gameready`, which
-ships 20,000 triangles or fewer. See [GAME-READY.md](GAME-READY.md).
+then calls Asset Forge `mesh-gameready`, which brings it under the budget you pick (default:
+Roblox's 20,000 triangles). See [GAME-READY.md](GAME-READY.md).
 
 **No concept image yet, only a description** → the same command with `--prompt "..."` instead
 of `--image`: comfy-forge renders the picture first.
 
 **Character with a turnaround sheet** → **comfy-forge**
 (`model3d.py generate --variant pixal3d-multi --image sheet.png`, or `--views` with separate
-pictures) then the same game-ready step. That cap is for one prop mesh. A full character is a different
-budget, and this command does not guess one. The route is still the one in either tool
-for a consistent character mesh.
+pictures) with `--game-ready --budget character` (up to 100,000 triangles, `--tris` for less).
+It is the route in either tool for a consistent character mesh.
 
 **Sprites / icon atlases / UI textures for a 2D game** → **AssetForge**
 (`sprite-atlas`, `image-prep`) — deterministic, hashed, capped, no AI at all.
@@ -69,7 +68,7 @@ numbers, provenance and (optionally) `GLB-014` validation alongside the asset.
 Need an asset?
   ├── can a preset produce it?          → ASSETFORGE (blender-pipeline)
   ├── is it a texture/material look?     → comfy-forge generate → ASSETFORGE texture-pack → comfy-forge/AssetForge export
-  ├── is it a mesh from a concept image? → comfy-forge model3d.py generate --game-ready (Pixal3D → Asset Forge mesh-gameready, 20000 triangles) → export
+  ├── is it a mesh from a concept image? → comfy-forge model3d.py generate --game-ready (Pixal3D → Asset Forge mesh-gameready) → export
   ├── is it a mesh from a description?   → comfy-forge model3d.py generate --prompt "..." --game-ready → export
   └── is it sprites/UI/2D?               → ASSETFORGE sprite-atlas / image-prep
 ```

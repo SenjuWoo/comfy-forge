@@ -725,7 +725,36 @@ def render_concept(args, out_dir, log):
                   "preset": result.get("preset")}
 
 
-def game_ready(glb, budget, log):
+def budget_args(args):
+    return ["-Budget", args.budget, "-Tris", str(args.tris), "-Texture", str(args.texture)]
+
+
+def check_game_ready(args, log):
+    """Ask Asset Forge about the budget before minutes of GPU work.
+
+    A budget it refuses is a usage error. A missing Asset Forge is only said early: the
+    model is still made and kept, and the last step reports it."""
+    shell = powershell()
+    if not shell:
+        warn("PowerShell was not found: the model is made, but the game-ready step cannot run")
+        return
+    run = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                          os.path.join(REPO, "TOOLS", "game-ready.ps1"), "-Check"] + budget_args(args),
+                         capture_output=True, text=True, errors="replace", timeout=300, stdin=subprocess.DEVNULL)
+    lines = [line.strip() for line in (run.stdout + run.stderr).splitlines() if line.strip()]
+    said = lines[0].removeprefix("error").strip() if lines else f"exit {run.returncode}"
+    if run.returncode == 2:
+        raise UsageError(f"--budget {args.budget}: {said}")
+    if run.returncode != 0:
+        warn(f"the model is made, but the game-ready step will fail: {said}")
+        return
+    log(f"ok   budget      {args.budget}: {said}")
+    for line in lines[1:]:
+        if line.startswith("WARN "):
+            warn(line[5:])
+
+
+def game_ready(glb, args, log):
     """Asset Forge mesh-gameready through TOOLS/game-ready.ps1; returns the written path."""
     shell = powershell()
     if not shell:
@@ -733,8 +762,8 @@ def game_ready(glb, budget, log):
     # A game-ready mesh from an earlier run is never overwritten (same rule as the model itself).
     dest = unique_path(os.path.dirname(glb), os.path.splitext(os.path.basename(glb))[0] + "-gameready.glb")
     cmd = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(REPO, "TOOLS", "game-ready.ps1"),
-           "-Input", glb, "-Budget", budget, "-Out", dest]
-    log(f"..   game-ready  Asset Forge mesh-gameready, budget {budget}")
+           "-Input", glb, "-Out", dest] + budget_args(args)
+    log(f"..   game-ready  Asset Forge mesh-gameready, budget {args.budget}")
     run = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=3600)
     lines = [line for line in (run.stdout + run.stderr).splitlines() if line.strip()]
     if run.returncode != 0 or not os.path.isfile(dest):
@@ -782,6 +811,8 @@ def run_generate(args, out_stream=sys.stdout):
     build_graph(variant, image="placeholder.png" if spec["input"] == "image" or not views else None,
                 views={v: "placeholder.png" for v in views} if views else None, sheet_size=sheet or (1024, 1024),
                 name=name, seed=args.seed)
+    if args.game_ready:
+        check_game_ready(args, log)
 
     concept = None
     try:
@@ -848,7 +879,7 @@ def run_generate(args, out_stream=sys.stdout):
                 ready_error = "--game-ready needs a .glb; this run wrote only a splat"
             else:
                 try:
-                    ready = game_ready(models[0], args.budget, log)
+                    ready = game_ready(models[0], args, log)
                     log(f"ok   game-ready  {ready} {glb_summary(ready)}")
                 except BackendError as e:
                     # The model itself exists and is kept; only the last step failed.
@@ -989,8 +1020,11 @@ def make_parser():
     g.add_argument("--image-seed", type=int, default=None, help="--prompt: seed of the picture")
     g.add_argument("--game-ready", action="store_true",
                    help="then run Asset Forge mesh-gameready on the .glb (TOOLS/game-ready.ps1)")
-    g.add_argument("--budget", default="game", choices=("game", "hero", "accessory"),
-                   help="--game-ready: triangle budget (default game, 20,000)")
+    g.add_argument("--budget", default="game",
+                   help="--game-ready: a budget of the installed Asset Forge: game (default, Roblox's 20,000 mesh limit), "
+                        "hero, accessory, character; docs/GAME-READY.md")
+    g.add_argument("--tris", type=int, default=0, help="--game-ready: triangles to aim for, within the budget (0: the budget's own)")
+    g.add_argument("--texture", type=int, default=0, help="--game-ready: longest texture side, within the budget (0: the budget's own)")
     g.add_argument("--url", default=os.environ.get("COMFYUI_URL"), help=url_help)
     g.add_argument("--no-start", action="store_true", help="do not start a backend when none answers")
     g.add_argument("--out", default=os.path.join("out", "3d"), help="folder for the files (default out/3d)")

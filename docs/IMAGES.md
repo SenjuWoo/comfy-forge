@@ -12,7 +12,7 @@ Nothing has to be running first. When SwarmUI does not answer, `generate` starts
 
 1. `generate` picks the model: `-Model` (a full name or a bare file name), else the preset's own, else `COMFY_FORGE_MODEL` when it is of the preset's family, else the first model SwarmUI lists for that family. It prints the choice. A name that fits two files is refused.
 2. A preset is sampler settings, not a model: an Anima preset with an SDXL model is noise. Keep the family the same.
-3. `-Set key=value` sends any SwarmUI parameter by its id (`aspectratio=16:9`); list the ids with SwarmUI's `ListT2IParams` API.
+3. `-Set key=value` sends any SwarmUI parameter by its id; list the ids with SwarmUI's `ListT2IParams` API. `aspectratio=16:9` (any `W:H`) becomes the matching width and height at the area of `-Width` x `-Height`; the closing line says the size.
 4. Call `image-stack.ps1` itself for images. Do not route image arguments through `music.ps1`, `model3d.ps1` or `dataset.ps1`.
 
 ## Options
@@ -95,7 +95,7 @@ image-stack.ps1 generate -Prompt "..." -Lora "mychar:0.8,inkstyle"
 # a larger final image from the same composition
 image-stack.ps1 generate -Prompt "..." -Upscale 1.5
 
-# a wide frame, 16-bit output: any SwarmUI parameter
+# a wide frame (1344 x 768), 16-bit output: any SwarmUI parameter
 image-stack.ps1 generate -Prompt "..." -Set "aspectratio=16:9,colordepth=16bit"
 ```
 

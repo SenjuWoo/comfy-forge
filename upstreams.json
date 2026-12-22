@@ -38,7 +38,7 @@
       "id": "comfyui-mcp",
       "kind": "npm",
       "source": "comfyui-mcp",
-      "tested": "1.0.0",
+      "tested": "1.1.0",
       "adopt": "config/dependencies.lock.json",
       "note": "Launched through npx by the opt-in MCP command."
     },
@@ -56,7 +56,9 @@
       "source": "mcmonkeyprojects/SwarmUI",
       "tested": "786a93a50e8f6ded1c3d958e7b953c94bcc87d1b",
       "adopt": "docs/UPDATING.md",
-      "note": "0.9.8.4 at this commit; version also in config/dependencies.lock.json verified_on.swarmui."
+      "note": "0.9.8.4 at this commit; version also in config/dependencies.lock.json verified_on.swarmui.",
+      "hold": "8cc46249 only adds two try/catch blocks around error handling (T2IEngine.cs, T2IPromptHandling.cs); adopting needs a SwarmUI rebuild and a real render, so it goes with the next session that has the backend up",
+      "hold_at": "8cc4624991cc9b3d0d5f5d272f2ec62b74538693"
     },
     {
       "id": "model-wd-eva02-large-tagger-v3",

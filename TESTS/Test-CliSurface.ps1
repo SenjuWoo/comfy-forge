@@ -155,8 +155,11 @@ foreach ($tool in 'music.py', 'model3d.py', 'anima_dataset.py') {
 $r = Invoke-Cli @('doctor')
 $doc = $null
 try { $doc = $r.Text | ConvertFrom-Json } catch { }
-if ($r.Exit -eq 0 -and $doc -and $doc.lanes -and $doc.version) {
-  Pass 'doctor exits 0 with the capabilities JSON (health-check alias)'
+$badArea = @()
+if ($doc -and $doc.health) { $badArea = @($doc.health.problems | Where-Object { @('toolchain', 'discovery', 'payload') -notcontains $_.area -or -not $_.fix -or -not $_.problem }) }
+if ($r.Exit -eq 0 -and $doc -and $doc.lanes -and $doc.version -and $null -ne $doc.health.ok -and @($doc.health.checked.PSObject.Properties).Count -eq 3 -and
+    -not $badArea.Count -and ($doc.health.ok -eq (-not @($doc.health.problems | Where-Object { $_.severity -eq 'error' }).Count))) {
+  Pass 'doctor exits 0 with the capabilities JSON and a health verdict: problems split by cause, each with its fix'
 } else {
   Fail "doctor exit=$($r.Exit) is not a clean health report: $($r.Text.Trim())"
 }
@@ -206,8 +209,10 @@ try {
   $r = Invoke-Cli @('doctor')
   $doc = $null
   try { $doc = $r.Text | ConvertFrom-Json } catch { }
-  if ($r.Exit -eq 0 -and $doc -and $doc.lanes -and $doc.install_record.readable -eq $false -and $doc.install_record.error) {
-    Pass 'doctor exits 0 and reports an unreadable install record in the JSON'
+  $hit = @()
+  if ($doc -and $doc.health) { $hit = @($doc.health.problems | Where-Object { $_.area -eq 'discovery' -and $_.check -eq 'install record' -and $_.fix }) }
+  if ($r.Exit -eq 0 -and $doc -and $doc.lanes -and $doc.install_record.readable -eq $false -and $doc.install_record.error -and $hit.Count) {
+    Pass 'doctor exits 0 and reports an unreadable install record in the JSON, as a discovery problem with its fix'
   } else {
     Fail "doctor with an unreadable install record: exit=$($r.Exit) $($r.Text.Trim())"
   }
@@ -402,7 +407,8 @@ if ($r.Exit -eq 2 -and $r.Text -match 'stray-word' -and $r.Text -match 'example:
 # stderr empty, exit 2, with error, fix and the next command (naming a verb).
 $errFile = [IO.Path]::GetTempFileName()
 try {
-  foreach ($case in @(@('bogusverb', '--json'), @('plan', '-Json'), @('route', '-Json'), @('status', 'stray', '--json'))) {
+  # An unknown verb and `plan` without a request: TESTS/test_agent_contract.py, on both entries.
+  foreach ($case in @(@('route', '-Json'), @('status', 'stray', '--json'))) {
     $ErrorActionPreference = 'Continue'
     $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $cli @case 2>$errFile | Out-String
     $code = $LASTEXITCODE
@@ -416,8 +422,8 @@ try {
   }
 } finally { Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue }
 
-# plan: the request as plain words (how `comfy-forge plan "make a sprite"` arrives) or -Prompt.
-foreach ($planArgs in @(@('plan', 'make', 'a', 'sprite', '--json'), @('plan', '-Prompt', 'make a sprite'))) {
+# plan: the request as several plain words (one quoted request: test_agent_contract.py; -Prompt: route below).
+foreach ($planArgs in @(, @('plan', 'make', 'a', 'sprite', '--json'))) {
   $r = Invoke-Cli $planArgs
   $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
   if ($r.Exit -eq 0 -and $j -and $j.ok -eq $true -and $j.request -eq 'make a sprite' -and $j.routes[0].lane -eq 'image' -and $j.next) {
@@ -454,57 +460,34 @@ $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
 if ($r.Exit -eq 0 -and $j -and $j.mcpServers.comfyui.command -eq 'npx') { Pass 'mcp -Json is JSON only' }
 else { Fail "mcp -Json: exit=$($r.Exit) $($r.Text.Trim())" }
 
+# The lane, and a command that does what was asked: `next` used to be one fixed line per
+# lane, so a song with vocals came back --instrumental and an edit without -InitImage.
 foreach ($case in @(
-    @{ Ask = 'a seamless stone wall texture'; Lane = 'image' },
-    @{ Ask = 'turn this picture into a 3D model'; Lane = 'model3d' },
-    @{ Ask = 'a lofi song with vocals'; Lane = 'music' },
-    @{ Ask = 'prepare a tagged folder for LoRA training'; Lane = 'dataset' })) {
+    @{ Ask = 'restyle my character portrait and remove the background'; Lane = 'image'; Has = '-InitImage <file> -Transparent '; Not = '-Upscale' },
+    @{ Ask = 'a mesh from this concept picture'; Lane = 'model3d'; Has = '--image <file>'; Not = '--prompt|--budget' },
+    @{ Ask = 'a 3D model of a dragon creature'; Lane = 'model3d'; Has = '--prompt "<object>"|--budget character'; Not = '--image' },
+    @{ Ask = 'a lofi song with vocals, 2.5 minutes'; Lane = 'music'; Has = '--lyrics-file|--duration 150 '; Not = '--instrumental' },
+    @{ Ask = 'boss theme, no vocals, 90 seconds of music'; Lane = 'music'; Has = '--instrumental|--duration 90 '; Not = '--lyrics' },
+    @{ Ask = 'prepare a tagged folder for LoRA training'; Lane = 'dataset'; Has = 'inspect'; Not = 'generate' })) {
   $r = Invoke-Cli @('route', '-Prompt', $case.Ask)
   $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
-  if ($r.Exit -eq 0 -and $j -and @($j.routes).Count -ge 1 -and $j.routes[0].lane -eq $case.Lane -and $j.routes[0].command -and $j.routes[0].guide) {
-    Pass "route sends '$($case.Ask)' to $($case.Lane) with its command and guide"
+  # The command itself, not `next`: on a machine without the lane's models next is its fix.
+  $has = $j -and -not @($case.Has -split '\|' | Where-Object { -not "$($j.routes[0].command)".Contains($_) }).Count
+  if ($r.Exit -eq 0 -and $has -and @($j.routes).Count -ge 1 -and $j.routes[0].lane -eq $case.Lane -and $j.routes[0].guide -and
+      ($j.next -eq $j.routes[0].command -or $j.next -eq $j.routes[0].fix) -and $j.routes[0].command -notmatch $case.Not) {
+    Pass "route sends '$($case.Ask)' to $($case.Lane) with the options it asks for"
   } else { Fail "route '$($case.Ask)': exit=$($r.Exit) first=$(if ($j) { $j.routes[0].lane }) $($r.Text.Substring(0, [Math]::Min(200, $r.Text.Length)))" }
 }
 $r = Invoke-Cli @('route')
 if ($r.Exit -eq 2 -and $r.Text -match 'example:') { Pass 'route without -Prompt is a usage error that says how to call it' }
 else { Fail "route without -Prompt: exit=$($r.Exit) $($r.Text.Trim())" }
 
-$r = Invoke-Cli @('doctor')
-$j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
-$areas = @('toolchain', 'discovery', 'payload')
-$badArea = @()
-if ($j -and $j.health) { $badArea = @($j.health.problems | Where-Object { $areas -notcontains $_.area -or -not $_.fix -or -not $_.problem }) }
-if ($r.Exit -eq 0 -and $j -and $null -ne $j.health.ok -and @($j.health.checked.PSObject.Properties).Count -eq 3 -and -not $badArea.Count -and
-    ($j.health.ok -eq (-not @($j.health.problems | Where-Object { $_.severity -eq 'error' }).Count))) {
-  Pass 'doctor carries a health verdict: problems split by cause, each with its fix'
-} else { Fail "doctor health: exit=$($r.Exit) $($r.Text.Substring(0, [Math]::Min(300, $r.Text.Length)))" }
-foreach ($lane in @('image', 'model3d', 'music', 'dataset')) {
-  if (-not ($j -and $j.lanes.$lane.guide)) { Fail "doctor lane $lane has no guide" }
-}
 $r = Invoke-Cli @('doctor', '-Full')
 $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
 foreach ($lane in @('image', 'model3d', 'music', 'dataset')) {
   if (-not ($r.Exit -eq 0 -and $j -and (Test-Path -LiteralPath $j.lanes.$lane.guide) -and @($j.lanes.$lane.keywords).Count)) {
     Fail "doctor -Full lane $lane has no guide file or no keywords"
   }
-}
-
-# A broken state folder is a discovery problem with a fix, and doctor still exits 0.
-$probe = Join-Path ([IO.Path]::GetTempPath()) ('cf-health-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-New-Item -ItemType Directory -Path $probe -Force | Out-Null
-$saved = @{ State = $env:COMFY_FORGE_STATE_DIR; Swarm = $env:SWARMUI_ROOT; Comfy = $env:COMFYUI_ROOT }
-try {
-  $env:COMFY_FORGE_STATE_DIR = $probe
-  Set-Content -LiteralPath (Join-Path $probe 'anima-swarmui.json') -Value '{ not json' -Encoding ascii
-  $r = Invoke-Cli @('doctor')
-  $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
-  $hit = @()
-  if ($j -and $j.health) { $hit = @($j.health.problems | Where-Object { $_.area -eq 'discovery' -and $_.fix }) }
-  if ($r.Exit -eq 0 -and $hit.Count) { Pass 'an unreadable install record is a discovery problem with a fix; doctor exits 0' }
-  else { Fail "doctor with a broken record: exit=$($r.Exit) problems=$(if ($j) { $j.health.problems | ConvertTo-Json -Compress })" }
-} finally {
-  $env:COMFY_FORGE_STATE_DIR = $saved.State
-  Remove-Item -LiteralPath $probe -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 $r = Invoke-Cli @('verify', '-Json', '-Only', 'Test-Version')
