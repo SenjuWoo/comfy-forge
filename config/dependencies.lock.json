@@ -94,8 +94,8 @@
   "npm_packages": [
     {
       "name": "comfyui-mcp",
-      "version": "1.0.0",
-      "notes": "Pinned npm package. Reads COMFYUI_URL / --comfyui-url; ignores COMFYUI_HOST and COMFYUI_PORT. 1.0.0 (release notes read 2026-12-18): version line only, nothing breaks from 0.52.214 (tools, skills, packs and configuration unchanged). 0.52.207-0.52.214 (release notes read 2026-12-17): panel, Manager and remote-pod fixes; the one behaviour change, upload_image output to a loopback/LAN URL needing COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD=1, is not a path comfy-forge uses. Needs Node ^22.14 or >=24."
+      "version": "1.1.0",
+      "notes": "Pinned npm package. Reads COMFYUI_URL / --comfyui-url; ignores COMFYUI_HOST and COMFYUI_PORT. 1.1.0 (release notes of 1.0.1 and 1.1.0 read 2026-12-22): clearer certificate errors, a new optional provider, Civitai sign-in, panel fixes and stricter host/origin checks; the stdio tools comfy-forge uses answer the same (test_mcp_handshake.py against the stand-in backend). upload_image output to a loopback/LAN URL needs COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD=1 since 0.52.214; comfy-forge does not use it. Needs Node ^22.14 or >=24."
     }
   ],
   "models": {

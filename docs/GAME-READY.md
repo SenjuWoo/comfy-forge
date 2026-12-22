@@ -1,66 +1,66 @@
 # Game-ready meshes
 
-Engines count **triangles**. A quad is 2 triangles. A generated axe at about 700,000 triangles is a sculpt. It is not a game asset, and it **fails** this gate.
-
-The one command below ships a handheld prop (an axe, a sword, a tool) at **20,000 triangles or fewer**, with textures at **1024**. You do not pick a number. A result over the cap fails. There is no slack past the cap.
-
-## One command
-
-From this repo:
+The 3D templates write a sculpt of about 700,000 triangles. `--game-ready` hands it to
+Asset Forge, which collapses it in Blender to a triangle budget, fits the textures,
+validates the glTF and keeps the sculpt untouched beside the result. This repo ships no
+optimizer of its own.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Input model.glb
-```
-
-That writes `model-gameready.glb` next to the input. Asset Forge runs Blender. This repo does not decimate.
-
-Straight from a picture or a prompt, in one step:
-
-```powershell
+# from a picture or a prompt, in one step
 python TOOLS/model3d.py generate --image sword.png --name sword --game-ready
-```
+python TOOLS/model3d.py generate --image knight.png --name knight --game-ready --budget character
 
-When the game-ready step fails, the generated `.glb` is kept, the closing JSON line carries `game_ready_error`, and the command exits 1.
+# your own numbers instead of a budget's, or everything kept
+python TOOLS/model3d.py generate --image statue.png --name statue --game-ready --tris 250000 --texture 4096
+python TOOLS/model3d.py generate --image statue.png --name statue --game-ready --budget full
 
-The same cap, from Asset Forge:
-
-```bat
-assetforge.cmd run mesh-gameready --input mesh=model.glb
-```
-
-A `.spz` is a preview. Pass the `.glb`.
-
-## The three budgets
-
-| Budget | Triangles | Texture | When |
-| --- | ---: | ---: | --- |
-| `game` (default) | 20,000 | 1024 | Use this. It is the Roblox MeshPart ceiling, and the ceiling this pipeline uses for a handheld prop in Unity, Godot, and Unreal. |
-| `hero` | 30,000 | 2048 | Close-up only. You have to ask for it. It does **not** pass a Roblox mesh import. |
-| `accessory` | 4,000 | 1024 | A Roblox accessory worn on an avatar. Marketplace accessories cannot exceed 4,000 triangles. |
-
-```powershell
+# a .glb you already have (writes model-gameready.glb beside it)
 powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Input model.glb -Budget hero
-powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Input model.glb -Budget accessory
+
+# which budgets does the installed Asset Forge have, and is this one usable? no model needed
+powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Check -Budget character -Tris 60000
 ```
 
-Leave `-Tris` and `-Texture` alone. `0` means "use the budget". A triangle count above the budget is rejected before Blender starts. `50000` and `700000` are not budgets.
+## Pick the budget for the target
 
-Blender is asked for 85% of the cap so a little overshoot still lands at or under it. The written file is what gets checked. 20,000 passes. 20,001 fails.
+The budgets are Asset Forge's table, read from the installed copy at run time. These are the
+budgets and rules of Asset Forge 0.30.0; `-Check` prints what yours does:
 
-## What you do not change
+| Budget | Triangles | Texture | Where the number comes from |
+| --- | ---: | ---: | --- |
+| `game` (default) | 20,000 | 2048 | Roblox's hard limit for one mesh. The safe default when the engine is unknown |
+| `hero` | 30,000 | 2048 | a close-up prop in Unity, Godot or Unreal. Over Roblox's mesh limit |
+| `accessory` | 4,000 | 1024 | Roblox's hard limit for a worn accessory |
+| `character` | 100,000 | 4096 | a full character in Unity, Godot or Unreal. Asset Forge's number, not an engine limit |
+| `full` | all | all | nothing is collapsed or resized: Nanite, offline rendering, or a mesh that is already right |
 
-The generator's 700,000 decimate widget is the sculpt, so the texture bake stays sharp. Sampler, CFG, flow shift, and the 4096 bake stay on the stock values locked in `presets/3d/generation.json`. Shrinking that widget to chase a smaller file changes the look. Run this command after the GLB exists.
+Only the Roblox numbers are engine limits. Unity, Godot and Unreal publish no triangle
+limit for a prop, so for those choose by how large the asset gets on screen and pass that
+number as `--tris`. For baking, leave `--game-ready` out and use the sculpt.
 
-This gate is one prop mesh. It does not guess a full-character budget.
+- `--tris N` / `-Tris N` (50 or more) is your own count and is used as given. `0`, the
+  default, asks for 85% of the budget, so a small overshoot still fits.
+- A count over the budget replaces it: there is no cap left to fail, and textures keep their
+  size unless you pass `--texture` too. For Roblox stay at 20,000 or under per mesh.
+- `--texture N` / `-Texture N` (64 to 16384) is your own longest side, over the budget's too.
+  Smaller textures are never enlarged.
+- With a budget in force the written file is what is checked: over the cap fails, equal to
+  it passes.
+- Asset Forge 0.29.1 and older has no `full`, refuses a count over the budget (exit 2) and
+  cuts a larger texture down to the budget's size, which the run reports in `warnings`.
+- The numbers are checked before anything is rendered: an unknown budget, a count under 50 or
+  a texture size out of range is exit 2. Without
+  Asset Forge the model is still made and kept, `game_ready_error` says why the last step
+  did not run, and the exit code is 1.
+- A `.spz` is a splat preview, not a mesh. Pass the `.glb`.
 
-## Why these numbers
+Do not shrink the generator's 700,000-triangle decimate widget instead: the 4096 textures
+are baked from that sculpt, and `presets/3d/generation.json` locks it for that reason.
 
-Checked 2026-11-12:
+## Sources
 
-- Roblox, [general mesh specifications](https://create.roblox.com/docs/art/modeling/specifications) (updated 2026-11-11): an individual mesh cannot exceed **20,000** triangles.
-- Roblox, [rigid accessory specifications](https://create.roblox.com/docs/art/accessories/specifications) (updated 2026-06-16): a worn accessory cannot exceed **4,000** triangles. Marketplace accessory textures cannot exceed 2048. This pipeline uses 1024 on that budget.
-- Unity's modeling-performance and mesh-LOD docs do not publish one prop triangle count. Fewer polygons run faster, and automatic LOD roughly halves each level.
-- Godot's 3D performance docs do not publish a prop triangle cap. Avoid triangles that are smaller than a pixel.
-- Unreal LOD groups step down by about half. Nanite is for dense environment meshes. It is not a reason to ship a 700,000-triangle weapon.
-
-20,000 is the default because it is the strict official cap that also fits a handheld weapon everywhere else. 30,000 exists only when you say `hero`.
+Checked 2026-12-22: Roblox [general mesh specifications](https://create.roblox.com/docs/art/modeling/specifications)
+(20,000 triangles per mesh), [rigid accessory specifications](https://create.roblox.com/docs/avatar/rigid-accessories/specifications)
+(4,000 triangles, Marketplace textures up to 2048) and [texture specifications](https://create.roblox.com/docs/art/modeling/texture-specifications)
+(textures up to 4096). Checked 2026-11-12: Unity's modeling and mesh-LOD pages, Godot's 3D
+performance pages and Unreal's LOD pages give no per-prop triangle number.

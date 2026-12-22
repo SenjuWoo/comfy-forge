@@ -24,7 +24,7 @@ with one JSON line and a sidecar beside each file.
 
 - **A render with no setup dance.** `generate` starts SwarmUI headless when nothing answers, picks a model that fits the preset's family, and saves each image with a `.json` sidecar holding its seed and settings, so any render can be repeated.
 - **Image options in one verb.** Image to image, inpaint, LoRA, transparent background, tileable texture (UNet models), upscale, and any other SwarmUI parameter through `-Set key=value`.
-- **3D from a picture or a sentence.** Shipped Pixal3D, TRELLIS.2 and Idol templates run without the node editor. `--game-ready` hands the 700,000-triangle sculpt to [AssetForge](https://github.com/SenjuWoo/AssetForge), which writes a mesh at or under 20,000 triangles.
+- **3D from a picture or a sentence.** Shipped Pixal3D, TRELLIS.2 and Idol templates run without the node editor. `--game-ready` hands the 700,000-triangle sculpt to [AssetForge](https://github.com/SenjuWoo/AssetForge), which brings it under the triangle budget you pick (default: Roblox's 20,000).
 - **Songs that can be replayed.** ACE Music V1 Flash (default, up to 10 min) and ACE-Step 1.5 through ComfyUI's own nodes. Every take has a sidecar, `--from` renders it again sample for sample, and a take that goes silent before the end is flagged.
 - **A portrait that moves.** Sapiens2 finds 308 landmarks on a face; SYSTMS-Pose turns them into a wink, a morph between expressions or a brow wave (pose video), and Wan 2.2 VACE renders the portrait performing it. The overlay preview shows the dots before you spend a video render.
 - **Training data you can trust.** A folder of booru-tagged images becomes an Anima-style dataset and a verified upload archive. Existing tags are kept, duplicates and post-bookkeeping tags are dropped with a named reason, and the source folder is never written to.
@@ -64,7 +64,7 @@ Where render time goes, and what speeds it up (including GPU-Forge), is in [docs
 | Windows PowerShell | 5.1 (built in); PowerShell 7 runs in CI |
 | SwarmUI | [mcmonkeyprojects/SwarmUI](https://github.com/mcmonkeyprojects/SwarmUI), opened once with `launch-windows.bat` |
 | GPU | ~10 GB free VRAM for 1024×1024; less works, slower |
-| Disk | ~7.3 GB for the Anima stack; 3D, music and face-video weights are separate, opt-in downloads |
+| Disk | ~5.6 GB for the Anima stack; 3D, music and face-video weights are separate, opt-in downloads |
 | Python 3 on PATH | for the 3D, music and dataset tools (CI uses 3.13; the dataset tool needs Pillow) |
 | Node.js 22.14+ | only for the MCP server |
 
@@ -307,7 +307,7 @@ flowchart TD
 | **Anima installer** | official Anima aesthetic-v1.1 + Qwen3 0.6B encoder + Qwen Image VAE, pinned by hash; turbo-v1.2b and the older 40-block 2.9B preview (bf16, int8) as optional pins. A copy whose header SwarmUI rewrote with its metadata is recognised by its tensor hash, not downloaded again |
 | **Merge tool** | Task arithmetic over up to four checkpoints, streamed write, provenance in metadata |
 | **ComfyUI graphs** | `workflows/anima-4way-merge.json` and `workflows/anima-generate.json` for the node editor |
-| **MCP config** | `comfyui-mcp@1.0.0` pinned, compact tool mode, pointed at the port that is actually listening |
+| **MCP config** | `comfyui-mcp@1.1.0` pinned, compact tool mode, pointed at the port that is actually listening |
 
 ## Verified, and not
 
@@ -328,7 +328,7 @@ on anything unverified.
 | 3D variants | Pixal3D single (58 s), Pixal3D multi-view (64 s), Idol splat + mesh + orbit video (50 s) |
 | Music | `flash` and `aio`: 30 s takes decoded, same seed gives identical samples; `--from` replay bit-identical |
 | Current image models | Anima aesthetic-v1.1 and turbo-v1.2b, woomixAnima v1.80, Z-Image Turbo int8 and FLUX.3 Klein bf16 each rendered at 1024×1024 through `generate` on ComfyUI 0.49.2 |
-| MCP | `comfyui-mcp@1.0.0` handshake, `list_tools` / `describe_tool` / `call_tool` with a live `get_system_stats` and a workflow rendered through it (`test_mcp_handshake.py --workflow`) |
+| MCP | `comfyui-mcp@1.1.0`: handshake, `list_tools` and a `get_system_stats` call against a stand-in backend. A workflow rendered through 1.0.0 (`test_mcp_handshake.py --workflow`); that render was not repeated on 1.1.0 |
 | AssetForge `comfy-generate` | run end to end through this repo |
 
 Not verified: hosts other than Windows, standalone ComfyUI installs on a clean machine (the
@@ -368,7 +368,7 @@ More in [docs/TESTING.md](docs/TESTING.md).
 TOOLS/image-stack.ps1            the CLI: doctor, plan, route, status, capabilities, start, stop, install, presets, generate, merge, mcp, verify
 TOOLS/model3d.py, model3d.ps1    image or text to a 3D model through the shipped templates
 TOOLS/game-ready.ps1             a generated .glb to a game-ready mesh (AssetForge does the work)
-TOOLS/music.py, music.ps1        ACE-Step 1.5 song generation through ComfyUI
+TOOLS/music.py, music.ps1        song generation (ACE Music V1 Flash, ACE-Step 1.5) through ComfyUI
 TOOLS/anima_dataset.py           dataset inspect, build and validate (dataset.ps1 from PowerShell)
 TOOLS/merge_anima.py             the merge engine
 TOOLS/Ensure-AnimaSwarmUI.ps1    model download and verification

@@ -37,16 +37,18 @@ A machine with no SwarmUI or ComfyUI is a **no-op** (prints one line, exits 0).
 
 ## What gets installed
 
-Default (about 7.3 GB, only the missing parts):
+Default (about 5.6 GB, only the missing parts):
 
-- `Anima-2.9B-preview-v1.safetensors` — the 2.9B layer-expanded Anima, bf16. **5.84 GB**
+- `anima-aesthetic-v1.1.safetensors` — the official Anima, 28 blocks. **4.18 GB**
 - `qwen_3_06b_base.safetensors` — Qwen3 0.6B text encoder. **1.19 GB**
   (alias `qwen_3_600m.safetensors` is accepted as the same bytes)
 - `qwen_image_vae.safetensors` — Qwen Image VAE. **0.25 GB**
 
-Optional, only with `-IncludeOptional` (~3.1 GB extra):
+Optional, only with `-IncludeOptional` (about 13.1 GB extra):
 
-- `Anima-2.9B-preview-v1_int8_convrot.safetensors` — int8 quantized, for small VRAM.
+- `anima-turbo-v1.2b.safetensors` — distilled, for fast drafts. **4.18 GB**
+- `Anima-2.9B-preview-v1.safetensors` — the older 40-block, layer-expanded preview, bf16. **5.84 GB**
+- `Anima-2.9B-preview-v1_int8_convrot.safetensors` — the same preview, int8. **3.08 GB**
 
 ## Running it by hand
 
@@ -57,7 +59,7 @@ Optional, only with `-IncludeOptional` (~3.1 GB extra):
 # Install (idempotent; already-verified files are skipped)
 .\TOOLS\Ensure-AnimaSwarmUI.ps1
 
-# Also install the int8 variant, or force re-download of everything
+# Also install the optional checkpoints, or force re-download of everything
 .\TOOLS\Ensure-AnimaSwarmUI.ps1 -IncludeOptional
 .\TOOLS\Ensure-AnimaSwarmUI.ps1 -Force
 
@@ -105,12 +107,12 @@ and SHA-256 match the manifest; a different file already there is kept as
 
 1. Import the presets in SwarmUI: **Presets tab → Import → `presets-uabs-anima.json`**
    (it is copied next to the install for convenience).
-2. First generation: pick `Anima-2.9B-preview-v1` as the model, the
+2. First generation: pick `anima-aesthetic-v1.1` as the model, the
    `Anima - Author Daily` or `Anima - Official Best` preset, and confirm the
    text encoder and VAE resolve.
-3. `woomixAnima_v15` is a **different lineage** (28 blocks against the base's
-   40), so it is not a valid merge donor for the 2.9B base and the merger will
-   refuse it. Use a fine-tune of the same base.
+3. Merging: a checkpoint only blends with one of the same block count. The official
+   v1 files and woomixAnima have 28 blocks, the 2.9B preview 40; the merger refuses
+   a mix. `docs/MERGE.md` has the rules.
 
 ## Updating
 

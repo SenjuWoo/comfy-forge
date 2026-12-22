@@ -1,23 +1,27 @@
 # Turn a comfy-forge 3D GLB into a game-ready mesh.
 # Asset Forge owns the Blender decimate and the texture cap. This script only
 # finds that repo and copies the primary GLB back. A .spz splat is not a mesh.
-# Default budget game fails above 20000 triangles. A 700000 sculpt does not ship.
+# The budgets are Asset Forge's own table, read from the installed copy: this script
+# keeps no list. The default, game, is Roblox's 20,000-triangle mesh limit. With Asset
+# Forge 0.30.0 or newer a -Tris or -Texture over the budget is your own number and is used
+# as given, and -Budget full keeps everything; an older one refuses or cuts it.
 #
 #   powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Input model.glb
-#   powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Input model.glb -Budget hero
-#   powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Input model.glb -Budget accessory
+#   powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Input model.glb -Budget character -Tris 60000
+#   powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Check -Budget hero     # is this budget usable? no model needed
+#
+# Exit 0 done, 1 failed (or no Asset Forge), 2 a budget, -Tris or -Texture Asset Forge refuses.
 
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true)]
   [Alias('Input')]
   [string]$InputPath,
-  [ValidateSet('game', 'hero', 'accessory')]
   [string]$Budget = 'game',
   [int]$Tris = 0,
   [int]$Texture = 0,
   [string]$Out,
-  [switch]$DryRun
+  [switch]$DryRun,
+  [switch]$Check
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,29 +35,57 @@ function Fail([string]$Message, [string]$Example = 'TOOLS\game-ready.ps1 -Input 
   exit 1
 }
 
-if (-not (Test-Path -LiteralPath $InputPath)) { Fail "input not found: $InputPath" }
-$item = Get-Item -LiteralPath $InputPath
-if ($item.Extension -notmatch '^\.glb$') {
-  Fail "mesh-gameready takes a .glb. A .spz stays a preview; pass the Idol .glb. Got $($item.Extension)"
-}
-$full = $item.FullName
-if (-not $Out) {
-  $Out = Join-Path $item.DirectoryName ($item.BaseName + '-gameready.glb')
+if (-not $Check) {
+  if (-not $InputPath) { Fail '-Input names the .glb to work on' }
+  if (-not (Test-Path -LiteralPath $InputPath)) { Fail "input not found: $InputPath" }
+  $item = Get-Item -LiteralPath $InputPath
+  if ($item.Extension -notmatch '^\.glb$') {
+    Fail "mesh-gameready takes a .glb. A .spz stays a preview; pass the Idol .glb. Got $($item.Extension)"
+  }
+  $full = $item.FullName
+  if (-not $Out) {
+    $Out = Join-Path $item.DirectoryName ($item.BaseName + '-gameready.glb')
+  }
 }
 
 $forge = Resolve-AssetForgeRoot (Split-Path -Parent $PSScriptRoot)
 if (-not $forge) { Fail 'Asset Forge with mesh-gameready was not found beside this folder. Install it there, or set ASSETFORGE_ROOT to its folder (the one that holds src\assetforge).' }
-$repo = Split-Path -Parent $PSScriptRoot
-$project = Join-Path $repo 'out\gameready'
-New-Item -ItemType Directory -Force -Path $project | Out-Null
-
 $py = Join-Path $forge '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $py)) { $py = 'python' }
 $env:PYTHONPATH = (Join-Path $forge 'src') + [IO.Path]::PathSeparator + $env:PYTHONPATH
 
-$capLine = & $py -c "from assetforge.gameready import resolve_budget; t, tex, cap = resolve_budget('$Budget', $Tris, $Texture); print('cap %d triangles; Blender is asked for %d; texture %d. A result over the cap fails.' % (cap, t, tex))"
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-Write-Host $capLine
+# Asset Forge answers for the budget: its table, its refusals, its texture limit.
+$probe = @'
+import sys
+from assetforge.gameready import resolve_budget
+name, tris, texture = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+try:
+    target, size, cap = resolve_budget(name, tris, texture)
+except ValueError as e:
+    print(e)
+    sys.exit(2)
+size_text = 'textures up to %d' % size if size else 'textures keep their size'
+if cap:
+    print('cap %d triangles; Blender is asked for %d; %s. A result over the cap fails.' % (cap, target, size_text))
+elif target:
+    print('cap none: your %d triangles replace budget %s; %s.' % (target, name, size_text))
+else:
+    print('cap none: every triangle is kept; %s.' % size_text)
+if texture and size < texture:
+    print('WARN -Texture %d is over what budget %s allows in this Asset Forge; it uses %d (0.30.0 or newer takes your number)' % (texture, name, size))
+'@
+$capLines = @(($probe | & $py - $Budget $Tris $Texture) | ForEach-Object { "$_" })
+if ($LASTEXITCODE -eq 2) {
+  Write-Host "error  $($capLines -join ' ')"
+  Write-Host '       example: TOOLS\game-ready.ps1 -Input out\3d\model.glb -Budget game'
+  exit 2
+}
+if ($LASTEXITCODE -ne 0) { Fail "Asset Forge at $forge could not be asked for its budgets" }
+$capLines | ForEach-Object { Write-Host $_ }
+if ($Check) { exit 0 }
+
+$project = Join-Path (Split-Path -Parent $PSScriptRoot) 'out\gameready'
+New-Item -ItemType Directory -Force -Path $project | Out-Null
 
 $forgeArgs = @(
   '-m', 'assetforge', 'run', 'mesh-gameready',

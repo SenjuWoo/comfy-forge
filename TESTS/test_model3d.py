@@ -11,6 +11,8 @@ What this proves:
   - subgraphs (Idol) are expanded with their widget values and wiring intact
   - generate uploads the picture, queues, saves the model with a sidecar, skips previews
   - a mesh with zero-length normals leaves this tool as valid glTF
+  - --game-ready hands the mesh to the Asset Forge beside it with its own budgets
+  - docs/GAME-READY.md and the generation lock state the budgets of the installed Asset Forge
 """
 import array
 import json
@@ -250,10 +252,154 @@ def free_port():
         return s.getsockname()[1]
 
 
-def tool(args, env, timeout=120):
-    run = subprocess.run([sys.executable, TOOL] + args, capture_output=True, text=True, encoding="utf-8",
+def tool(args, env, timeout=120, script=TOOL):
+    run = subprocess.run([sys.executable, script] + args, capture_output=True, text=True, encoding="utf-8",
                          errors="replace", env=env, timeout=timeout)
     return run.returncode, run.stdout, run.stderr
+
+
+# An Asset Forge as far as TOOLS/game-ready.ps1 sees one: its budget table, `init`, and a
+# `run mesh-gameready` that records the call and writes a mesh where its report says.
+ASSET_FORGE = {
+    "data/recipes/mesh-gameready.json": "{}",
+    "__init__.py": "",
+    "gameready.py": """
+BUDGETS = {"game": (20000, 2048), "titan": (250000, 4096)}
+def resolve_budget(name, tris, texture):
+    if name not in BUDGETS:
+        raise ValueError("budget must be one of " + ", ".join(BUDGETS))
+    if tris and tris < 50:
+        raise ValueError("tris must be at least 50, or 0 to use the budget")
+    cap, size = BUDGETS[name]
+    if tris > cap:
+        return tris, texture, 0
+    return tris or cap * 85 // 100, texture or size, cap
+""",
+    "__main__.py": """
+import json, pathlib, shutil, sys
+if sys.argv[1] == "init":
+    pathlib.Path(sys.argv[2], "assetforge.json").write_text("{}")
+    sys.exit(0)
+pathlib.Path("call.json").write_text(json.dumps(sys.argv[1:]))
+source = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("mesh="))
+out = pathlib.Path("assets/one/outputs")
+out.mkdir(parents=True, exist_ok=True)
+(out / "m-gameready.glb").write_bytes(pathlib.Path(source).read_bytes() + b"ready")
+print(json.dumps({"asset": {"primary": {"mesh": "assets/one/outputs/m-gameready.glb"}},
+                  "job": {"steps": [{"status": "PASS", "name": "collapse", "detail": "ok"}]}}))
+""",
+}
+
+
+# The older rule (0.29.1 and before): a texture request is cut down to the budget's size.
+OLD_BUDGETS = "def resolve_budget(name, tris, texture):\n    return tris or 17000, min(texture or 1024, 1024), 20000\n"
+
+
+def documented_budgets():
+    """The hand-off stand-in above cannot notice a new Asset Forge, so ask the real one."""
+    text = open(os.path.join(REPO, "docs", "GAME-READY.md"), encoding="utf-8").read()
+    seen = re.search(r"rules of Asset Forge (\d+\.\d+\.\d+)", text).group(1)
+    table = {name: tuple(0 if n == "all" else int(n.replace(",", "")) for n in (tris, texture))
+             for name, tris, texture in re.findall(r"^\| `(\w+)`[^|]*\| ([\d,]+|all) \| ([\d,]+|all) \|", text, re.M)}
+    lock = json.load(open(os.path.join(REPO, "presets", "3d", "generation.json"), encoding="utf-8"))["game_ready"]
+    check(table.get(lock["default_budget"]) == (lock["triangle_cap"], lock["texture_cap"]),
+          "the generation lock and docs/GAME-READY.md state the same default budget", str(table))
+
+    forge = os.environ.get("ASSETFORGE_ROOT") or os.path.join(os.path.dirname(REPO), "Asset-Forge")
+    if not os.path.isfile(os.path.join(forge, "src", "assetforge", "gameready.py")):
+        print("skip the documented budgets against a real Asset Forge: none beside this folder")
+        return
+    probe = """
+import json, sys
+sys.path.insert(0, sys.argv[1])   # not PYTHONPATH: ComfyUI's embedded Python ignores it
+import assetforge
+from assetforge.gameready import BUDGETS, resolve_budget
+def ask(*request):
+    try:
+        return resolve_budget(*request)
+    except ValueError as e:
+        return str(e)
+print(json.dumps([assetforge.__version__, {k: [v["tris"], v["texture"]] for k, v in BUDGETS.items()},
+                  ask("game", 50000, 0), ask("game", 0, 8192)]))
+"""
+    run = subprocess.run([sys.executable, "-B", "-c", probe, os.path.join(forge, "src")],
+                         capture_output=True, text=True, timeout=60)
+    if run.returncode != 0:
+        check(False, "the Asset Forge beside this folder answers for its budgets", run.stderr[-400:])
+        return
+    version, budgets, over, texture = json.loads(run.stdout)
+    if [int(n) for n in re.findall(r"\d+", version)[:3]] < [int(n) for n in seen.split(".")]:
+        print(f"skip the documented budgets need Asset Forge {seen}; the one beside this folder is {version}")
+        return
+    check({k: tuple(v) for k, v in budgets.items()} == table,
+          f"docs/GAME-READY.md lists the budgets of the installed Asset Forge ({version})", f"{budgets} != {table}")
+    check(over == [50000, 0, 0] and texture == [17000, 8192, 20000],
+          "your own count replaces the budget and your own texture size is used, as documented", f"{over} {texture}")
+
+
+def hand_off(root, picture, env, record):
+    """--game-ready end to end, from a copy of the tool so out/gameready lands in the test folder."""
+    if not shutil.which("powershell"):
+        print("skip the Asset Forge hand-off needs Windows PowerShell")
+        return
+    home = os.path.join(root, "two words", "comfy")
+    for part in ("TOOLS", "presets"):
+        shutil.copytree(os.path.join(REPO, part), os.path.join(home, part), ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(os.path.join(REPO, "VERSION"), home)
+    script = os.path.join(home, "TOOLS", "model3d.py")
+    env = {k: v for k, v in env.items() if k != "ASSETFORGE_ROOT"}
+    dest = os.path.join(root, "ready")
+    base = ["generate", "--image", picture, "--name", "axe", "--out", dest, "--game-ready"]
+
+    code, out, err = tool(base, env, script=script)
+    result = json.loads(out.strip().splitlines()[-1])
+    check(code == 1 and os.path.isfile(result.get("model") or "") and "Asset Forge" in str(result.get("game_ready_error"))
+          and any("Asset Forge" in w for w in result.get("warnings") or []),
+          "without Asset Forge the model is still made and kept, and the run says what failed", out + err)
+
+    forge = os.path.join(root, "two words", "Asset-Forge", "src", "assetforge")
+    for rel, text in ASSET_FORGE.items():
+        path = os.path.join(forge, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def queued():
+        with open(os.path.join(record, "requests.jsonl"), encoding="utf-8") as fh:
+            return sum(json.loads(line)["route"] == "prompt" for line in fh)
+    before = queued()
+    for extra, said in ((["--budget", "nope"], "game, titan"), (["--tris", "10"], "at least 50")):
+        code, out, err = tool(base + extra, env, script=script)
+        check(code == 2 and said in out + err and queued() == before,
+              f"{' '.join(extra)}: Asset Forge's refusal is exit 2 before anything is rendered", out + err)
+
+    code, out, err = tool(base + ["--budget", "titan", "--tris", "90000", "--texture", "8192"], env, script=script)
+    result = json.loads(out.strip().splitlines()[-1])
+    call = json.load(open(os.path.join(home, "out", "gameready", "call.json"), encoding="utf-8"))
+    ready = result.get("game_ready") or ""
+    check(code == 0 and os.path.isfile(ready) and os.path.dirname(ready) == os.path.abspath(dest)
+          and open(ready, "rb").read() == open(result["model"], "rb").read() + b"ready",
+          "--game-ready returns the mesh Asset Forge made, beside the untouched sculpt", out + err)
+    meshes = [a[5:] for a in call if a.startswith("mesh=")]
+    check({"budget=titan", "tris=90000", "texture=8192"} <= set(call) and len(meshes) == 1
+          and os.path.samefile(meshes[0], result["model"]),
+          "a budget only the installed Asset Forge knows, --tris and --texture all reach it", str(call))
+    check("cap 250000 triangles" in out and "textures up to 8192" in out and not result.get("warnings"),
+          "a texture size over the budget is used as given", out + err)
+
+    def ask(*args):
+        run = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                              os.path.join(home, "TOOLS", "game-ready.ps1"), "-Check", *args],
+                             capture_output=True, text=True, errors="replace", env=env, timeout=120)
+        return run.returncode, run.stdout + run.stderr
+    code, said = ask("-Tris", "50000")
+    check(code == 0 and "cap none: your 50000 triangles replace budget game" in said and "keep their size" in said
+          and "over the cap" not in said, "a count over the budget is said to replace it, with no cap left to fail", said)
+    with open(os.path.join(forge, "gameready.py"), "w", encoding="utf-8") as fh:
+        fh.write(OLD_BUDGETS)
+    code, said = ask("-Texture", "8192")
+    check(code == 0 and "WARN" in said and "8192" in said and "1024" in said,
+          "an older Asset Forge that cuts a texture size down is a warning, not silence", said)
 
 
 def cli(root, picture):
@@ -327,6 +473,7 @@ def cli(root, picture):
         check(code == 0 and "front" in cond and "left" in cond and "back" not in cond, "--views sends the views that were given", out + err)
         code, out, err = tool(["generate", "--variant", "trellis2", "--image", picture, "--out", dest], env)
         check(code == 1 and "trellis_2_int8_convrot.safetensors" in out, "a variant whose model is missing fails before queueing", out + err)
+        hand_off(root, picture, env, record)
         code, out, err = tool(["generate", "--image", picture, "--out", dest, "--url", "http://127.0.0.1:9"], env)
         check(code == 3, "an explicit --url that does not answer is exit 3, never another server", out + err)
     finally:
@@ -340,6 +487,7 @@ def main():
         conversion()
         picture = image_sizes(root)
         glb_repair(root)
+        documented_budgets()
         cli(root, picture)
     finally:
         shutil.rmtree(root, ignore_errors=True)

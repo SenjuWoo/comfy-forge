@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces its running jobs; a run on main always finishes,
+# because a release waits for the merge commit's own result.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Every job runs the one gate, TOOLS/preflight.ps1: the list of checks lives there
 # and nowhere else. A runner has no backend and no models, so checks that need one
 # report UNVERIFIED and -AllowUnverified lets that through; a failure never passes.
@@ -25,6 +31,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+          cache: pip
+          cache-dependency-path: .github/workflows/ci.yml
 
       # CPU torch only: the merge tests run on tiny tensors.
       - name: Install test dependencies
@@ -46,7 +54,8 @@ jobs:
           COMFY_PYTHON: python
         run: ./TOOLS/preflight.ps1 -Only 'Test-Release|Test-Mirror|Test-ModelInstall|Test-NodePackState|Test-Version'
 
-  # The newest release (3.13, pinned by the required job, is security-only). Same gate.
+  # The newest Python; the required job above is the oldest one the suite holds. What is
+  # between them is run by the maintainer's own gate before a release.
   test-python-315:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -56,29 +65,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
-
-      - name: Install test dependencies
-        run: |
-          python -m pip install --quiet --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu torch
-          python -m pip install --quiet --disable-pip-version-check safetensors numpy pillow
-
-      - name: Gate (Windows PowerShell 5.1)
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMFY_PYTHON: python
-        run: ./TOOLS/preflight.ps1 -AllowUnverified
-
-  # The interpreter most people run today. Same gate.
-  test-python-314:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: .github/workflows/ci.yml
 
       - name: Install test dependencies
         run: |

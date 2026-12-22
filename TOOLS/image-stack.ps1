@@ -891,7 +891,7 @@ function ConvertTo-BriefReport($Report) {
   # lane's guide is relative to `root`.
   foreach ($lane in @($Report.lanes.Keys)) {
     $entry = $Report.lanes[$lane]
-    if ($entry.Contains('keywords')) { $entry.Remove('keywords') }
+    foreach ($key in @('keywords', 'hint_words')) { if ($entry.Contains($key)) { $entry.Remove($key) } }
     # Guides relative to `root` (printed once at the top) instead of seven absolute paths.
     $guide = [string]$entry['guide']
     if ($guide.StartsWith($Root + '\')) { $entry['guide'] = $guide.Substring($Root.Length + 1) -replace '\\', '/' }
@@ -911,7 +911,8 @@ function ConvertTo-BriefReport($Report) {
   return $Report
 }
 
-function Get-CapabilitiesReport {
+function Get-CapabilitiesReport([switch]$LanesOnly) {
+  # -LanesOnly: what `route` and `plan` print, without the GPU query and the health checks.
   Use-PortSnapshot
   $swarm = Get-SwarmRoot
   $comfy = Get-ComfyRoot
@@ -984,7 +985,7 @@ function Get-CapabilitiesReport {
         command    = (& $pyTool 'model3d.py') + ' generate --image <file> --name <name> --out <folder> --game-ready'
         from_text  = (& $pyTool 'model3d.py') + ' generate --prompt "<object>" --name <name> --out <folder> --game-ready'
         does       = @('one image to a textured PBR .glb (pixal3d)', 'turnaround sheet or 1-4 views to a .glb (pixal3d-multi)',
-          'text to image to .glb (--prompt)', 'game-ready mesh at or under 20,000 triangles (--game-ready, Asset Forge)',
+          'text to image to .glb (--prompt)', 'mesh under an engine triangle budget (--game-ready --budget NAME, Asset Forge)',
           'Gaussian splat preview (idol)')
         variants_ready   = $model3dReady
         variants_missing = $(if ($model3d) { $model3d.Missing } else { $null })
@@ -1028,34 +1029,44 @@ function Get-CapabilitiesReport {
         fix     = $(if ($node) { $null } else { 'install Node.js 22.14 or newer' })
       }
     }
-    gpu         = (Get-GpuForgeState)
+    gpu         = $(if (-not $LanesOnly) { Get-GpuForgeState })
     not_covered = @('training', 'uploads', 'sound effects and voice (Asset Forge: audio-sfx, audio-voice)', 'rigging and animation',
       'general text-to-video (the facevideo lane covers portrait pose-directed video)')
   }
-  # Where each lane's guide is, what a request for it sounds like (`route` matches
-  # these words) and the mistake to avoid. One table, read by `route` and by agents.
+  # Where each lane's guide is, the words that name the lane, the mistake to avoid and
+  # the words that only hint at it. A naming word outweighs a hint: "a mesh from this
+  # concept picture" is 3D, "restyle my character portrait" is an image. One table, read
+  # by `route` and by agents.
   $routes = [ordered]@{
-    image   = @('docs/IMAGES.md', 'image picture render draw art illustration texture sprite icon portrait wallpaper concept inpaint outpaint edit upscale lora transparent tileable background',
-      'a preset is sampler settings, not a model: keep the preset and the model in the same family')
-    model3d = @('docs/3D-MODELS.md', '3d model mesh glb gltf prop object character turnaround sculpt game-ready triangles splat',
-      'the raw .glb is a 700,000-triangle sculpt: add --game-ready, do not retune the template to shrink it')
-    music   = @('docs/MUSIC.md', 'music song track instrumental lyrics vocals soundtrack theme bgm melody ace-step ace-music flash',
-      'sound effects and voice are Asset Forge (audio-sfx, audio-voice), not this lane')
-    facevideo = @('docs/FACE-VIDEO.md', 'face video portrait animate wink expression pose dots sapiens wan vace facefx lip-sync talking head clip',
-      'a run starts from a portrait: feed one frontal face (crop it first), not a crowd shot; pose runs need no video weights')
-    dataset = @('docs/DATASET.md', 'dataset lora training captions tags tagger archive booru folder',
-      'run inspect first; comfy-forge prepares the archive and does not train or upload')
-    merge   = @('docs/MERGE.md', 'merge checkpoint blend donors weights task-arithmetic',
-      'donors must share the base lineage; -AcceptFallbackAnchor is opt-in')
-    mcp     = @('README.md', 'mcp agent server config comfyui-mcp tools workflow',
-      'the MCP server is opt-in; every lane works without it')
+    image   = @('docs/IMAGES.md', 'render draw art artwork illustration texture sprite icon logo poster portrait wallpaper inpaint outpaint edit restyle retouch upscale transparent tileable',
+      'a preset is sampler settings, not a model: keep the preset and the model in the same family',
+      'image picture photo drawing concept background lora anime')
+    model3d = @('docs/3D-MODELS.md', '3d mesh glb gltf turnaround sculpt game-ready triangles splat',
+      'the raw .glb is a 700,000-triangle sculpt: add --game-ready, do not retune the template to shrink it',
+      'model prop object character')
+    music   = @('docs/MUSIC.md', 'music song instrumental lyrics vocals soundtrack bgm melody ace-step ace-music flash',
+      'sound effects and voice are Asset Forge (audio-sfx, audio-voice), not this lane',
+      'track theme')
+    facevideo = @('docs/FACE-VIDEO.md', 'video animate wink dots sapiens wan vace facefx lip-sync talking clip',
+      'a run starts from a portrait: feed one frontal face (crop it first), not a crowd shot; pose runs need no video weights',
+      'face portrait expression pose head')
+    dataset = @('docs/DATASET.md', 'dataset training captions tagger archive booru',
+      'run inspect first; comfy-forge prepares the archive and does not train or upload',
+      'lora tags tagged folder')
+    merge   = @('docs/MERGE.md', 'merge checkpoint blend donors task-arithmetic',
+      'donors must share the base lineage; -AcceptFallbackAnchor is opt-in',
+      'weights')
+    mcp     = @('README.md', 'mcp comfyui-mcp',
+      'the MCP server is opt-in; every lane works without it',
+      'agent server config tools workflow')
   }
   foreach ($lane in $routes.Keys) {
     $report.lanes[$lane]['guide'] = (Join-Path $Root ($routes[$lane][0] -replace '/', '\'))
     $report.lanes[$lane]['keywords'] = @($routes[$lane][1] -split ' ')
+    $report.lanes[$lane]['hint_words'] = @($routes[$lane][3] -split ' ')
     $report.lanes[$lane]['avoid'] = $routes[$lane][2]
   }
-  $report['health'] = Get-Health $report $py
+  if (-not $LanesOnly) { $report['health'] = Get-Health $report $py }
   return $report
 }
 
@@ -1120,26 +1131,84 @@ function Get-Health($Report, [string]$Python) {
   }
 }
 
+function Get-RouteCommand([string]$Lane, $Entry, [string]$Request) {
+  # The lane's command with the options this request asks for, so `next` does the job
+  # instead of a generic one (a song with vocals used to come back as --instrumental).
+  # What only the caller knows stays a <placeholder>. Returns @{ command; note }.
+  $t = $Request.ToLowerInvariant()
+  $command = [string]$Entry.command
+  $note = $null
+  switch ($Lane) {
+    'image' {
+      $flags = @()
+      if ($t -match '\b(edit|restyle|retouch|inpaint|outpaint|repaint|recolou?r|upscale|enlarge|img2img)\b' -or
+        $t -match '\b(my|this|existing|attached)\s+([\w-]+\s+){0,3}(photo|picture|image|portrait|drawing|sketch|screenshot|render|sprite|texture)\b') { $flags += '-InitImage <file>' }
+      if ($t -match '\b(inpaint|repaint|mask)\b') { $flags += '-Mask <white-where-repainted.png>' }
+      if ($t -match '\b(transparent|transparency|cut-?out|sprites?)\b|\b(no|without( an?| the)?|remov\w*( an?| the| its)?) background\b') { $flags += '-Transparent' }
+      if ($t -match '\b(upscale|enlarge)\b') { $flags += '-Upscale 1.5' }
+      if ($t -match '\b(phone wallpaper|9:16|vertical)\b') { $flags += '-Set aspectratio=9:16' }
+      elseif ($t -match '\b(wallpaper|widescreen|16:9)\b') { $flags += '-Set aspectratio=16:9' }
+      if ($flags.Count) { $command = $command.Replace(' -Out ', ' ' + ($flags -join ' ') + ' -Out ') }
+      if ($t -match '\b(seamless|tile?able|tiling|repeating)\b') {
+        $note = 'to make it repeat without a seam, run Asset Forge texture-tileable on the PNG (-Tileable here needs an SDXL or SD 1.5 model)'
+      }
+    }
+    'model3d' {
+      if ($t -match '\b(turnaround|views|(character|model|reference) sheet)\b') {
+        $command = $command.Replace(' --image <file>', ' --variant pixal3d-multi --image <sheet: front, left, back, right>')
+      }
+      elseif ($t -notmatch '\b(images?|pictures?|photos?|drawing|sketch|concept|render|screenshot|png|jpe?g|webp)\b') { $command = [string]$Entry.from_text }
+      if ($t -match '\b(character|creature|npc|monster|body)\b') { $command += ' --budget character' }
+      $note = 'pick --budget for the target engine (docs/GAME-READY.md); without --game-ready the full sculpt is kept'
+    }
+    'music' {
+      $sung = $t -match '\b(songs?|lyrics?|vocals?|vocalist|sing|sings|singing|singer|sung|choir|chorus|verse|rap|duet)\b' -and
+        $t -notmatch '\b(instrumental|bgm|(no|without) (vocals?|lyrics|singing|voice))\b'
+      $seconds = if ($sung) { 150 } else { 60 }   # two verses and two choruses need 120-150 s (docs/MUSIC.md)
+      if ($t -match '\b(\d{1,3}(?:\.\d+)?)[\s-]*(seconds?|secs?|s|minutes?|mins?|m)\b') {
+        $seconds = [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture)
+        if ($Matches[2][0] -eq 'm') { $seconds *= 60 }
+        $seconds = [int][Math]::Max(1, [Math]::Min(600, $seconds))
+      }
+      $command = $command.Replace('--duration 60', "--duration $seconds")
+      if ($sung) {
+        $command = $command.Replace('--instrumental', '--lyrics-file <lyrics.txt>')
+        $note = 'write the lyrics first, with [Verse] / [Chorus] tags on their own lines (docs/MUSIC.md, "Writing a prompt")'
+      }
+    }
+  }
+  return @{ command = $command; note = $note }
+}
+
 function Show-Route([string]$Request) {
   # The lane that fits a request, best first: its command, its guide and what to avoid.
   # `route` and `plan` both land here; the request was checked before anything ran.
-  $report = Get-CapabilitiesReport
+  $report = Get-CapabilitiesReport -LanesOnly
   $words = @($Request.ToLowerInvariant() -split '[^a-z0-9\-]+' | Where-Object { $_ })
   $ranked = @()
   foreach ($lane in $report.lanes.Keys) {
     $entry = $report.lanes[$lane]
-    $hits = @($entry.keywords | Where-Object { $k = $_; @($words | Where-Object { $_ -eq $k -or $_ -eq ($k + 's') }).Count })
+    $heard = { param($k) $words -contains $k -or $words -contains ($k + 's') }
+    $named = @($entry.keywords | Where-Object { & $heard $_ })
+    $hinted = @($entry.hint_words | Where-Object { & $heard $_ })
+    $hits = @($named) + @($hinted)
     if ($hits.Count) {
-      $ranked += [ordered]@{ lane = $lane; score = $hits.Count; matched = $hits; ready = $entry.ready; command = $entry.command
-        fix = $entry.fix; guide = $entry.guide; avoid = $entry.avoid; does = $entry.does }
+      $fit = Get-RouteCommand $lane $entry $Request
+      $row = [ordered]@{ lane = $lane; score = 3 * $named.Count + $hinted.Count; matched = $hits; ready = $entry.ready; command = $fit.command }
+      if ($fit.note) { $row['note'] = $fit.note }
+      $row['fix'] = $entry.fix; $row['guide'] = $entry.guide; $row['avoid'] = $entry.avoid; $row['does'] = $entry.does
+      $row['order'] = $ranked.Count
+      $ranked += $row
     }
   }
-  $ranked = @($ranked | Sort-Object { - $_.score })
+  # Sort-Object is not stable in Windows PowerShell 5.1: equal scores keep the lane order.
+  $ranked = @($ranked | Sort-Object { - $_.score }, { $_.order })
+  foreach ($row in $ranked) { $row.Remove('order') }
   Write-Output (ConvertTo-AsciiJson ([ordered]@{
         ok = $true; verb = $Verb; request = $Request; routes = $ranked
         # The best lane's command, or its fix when that lane is not ready yet.
         next = $(if (-not $ranked.Count) { 'comfy-forge capabilities' } elseif ($ranked[0].ready -or -not $ranked[0].fix) { $ranked[0].command } else { $ranked[0].fix })
-        note = $(if ($ranked.Count) { 'best match first; read the guide before the first run of a lane' }
+        note = $(if ($ranked.Count) { 'best match first; fill in each <placeholder>; read the guide before the first run of a lane' }
           else { 'no lane matched; `capabilities` lists every lane and `not_covered` what belongs elsewhere' })
         not_covered = $report.not_covered }))
 }
@@ -1320,7 +1389,7 @@ function Get-DependencyLock {
 function Get-McpPackage {
   # The pinned npm package, from the lock. The fallback is what the lock held when
   # this file was written; TESTS/test_repo_contract.py keeps the two the same.
-  $version = '1.0.0'
+  $version = '1.1.0'
   $lock = Get-DependencyLock
   if ($lock) { foreach ($p in @($lock.npm_packages)) { if ($p.name -eq 'comfyui-mcp' -and $p.version) { $version = "$($p.version)" } } }
   return "comfyui-mcp@$version"
@@ -1338,7 +1407,7 @@ function Get-CachedPackState([string]$Dir, $Pin) {
   # The read-only verbs ask about the same packs several times in one run (the drift
   # table, then each lane); one evaluation is three git processes. A verb that can
   # change a pack (install) always asks again.
-  if (@('status', 'capabilities', 'doctor', 'route') -notcontains $Verb) { return Get-NodePackState $Dir $Pin }
+  if (@('status', 'capabilities', 'doctor', 'route', 'plan') -notcontains $Verb) { return Get-NodePackState $Dir $Pin }
   if ($null -eq $script:PackStateCache) { $script:PackStateCache = @{} }
   $key = "$Dir|$($Pin.name)|$($Pin.url)|$($Pin.sha)"
   if (-not $script:PackStateCache.ContainsKey($key)) { $script:PackStateCache[$key] = Get-NodePackState $Dir $Pin }
@@ -1702,6 +1771,22 @@ function Save-HttpFile([string]$Url, [string]$Path, [int]$TimeoutSec = 300) {
   finally { $resp.Close() }
 }
 
+function Get-AspectSize([string]$Aspect, [double]$Side) {
+  # Width and height for 'W:H' at the area of a Side x Side square, in steps of 16. The
+  # listed ratios are SwarmUI's own (T2IParamTypes.AspectRatioToSizeReference, 512 base);
+  # any other ratio is computed. $null for 'Custom' or text that is not a ratio.
+  $known = @{ '1:1' = @(512, 512); '4:3' = @(576, 448); '3:2' = @(608, 416); '8:5' = @(608, 384); '16:9' = @(672, 384); '21:9' = @(768, 320)
+    '3:4' = @(448, 576); '2:3' = @(416, 608); '5:8' = @(384, 608); '9:16' = @(384, 672); '9:21' = @(320, 768) }
+  $key = $Aspect.Trim()
+  if ($known.ContainsKey($key)) { $w = $known[$key][0]; $h = $known[$key][1] }
+  elseif ($key -match '^([1-9]\d{0,3}):([1-9]\d{0,3})$') {
+    $ratio = [Math]::Sqrt([double]$Matches[1] / [double]$Matches[2])
+    $w = 512 * $ratio; $h = 512 / $ratio
+  }
+  else { return $null }
+  return @($w, $h | ForEach-Object { [Math]::Max(64, [int]([Math]::Round($_ * $Side / 512 / 16) * 16)) })
+}
+
 function Invoke-Generate {
   $swarm = Get-SwarmRoot
   if (-not $swarm) { Fail 'no SwarmUI install found; see: image-stack.ps1 install' }
@@ -1792,6 +1877,13 @@ function Invoke-Generate {
   $body['model'] = $useModel
   $body['width'] = $Width
   $body['height'] = $Height
+  if ($extra['aspectratio'] -and -not $extra.Contains('width') -and -not $extra.Contains('height')) {
+    # SwarmUI's API reads `aspectratio` only together with `sidelength`; alone it was
+    # ignored and a 16:9 request came back square. Turn it into the size SwarmUI's own
+    # table gives, at the same pixel area, so the request and the result line agree.
+    $size = Get-AspectSize $extra['aspectratio'] $(if ($extra['sidelength']) { [double]$extra['sidelength'] } else { [Math]::Sqrt([double]$Width * $Height) })
+    if ($size) { $body['width'] = $size[0]; $body['height'] = $size[1] }
+  }
   $body['seed'] = $useSeed
   if ($Steps -gt 0) { $body['steps'] = $Steps }
   if ($Cfg -gt 0) { $body['cfgscale'] = $Cfg }
