@@ -42,7 +42,7 @@ of `--image`: comfy-forge renders the picture first.
 
 **Character with a turnaround sheet** → **comfy-forge**
 (`model3d.py generate --variant pixal3d-multi --image sheet.png`, or `--views` with separate
-pictures) with `--game-ready --budget character` (up to 100,000 triangles, `--tris` for less).
+pictures) with `--game-ready --budget character` (100,000 triangles; `--tris` for any other count).
 It is the route in either tool for a consistent character mesh.
 
 **Sprites / icon atlases / UI textures for a 2D game** → **AssetForge**

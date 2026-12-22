@@ -4,19 +4,24 @@
 
 - `comfy-forge plan` and `route` write the command for what was asked, not one fixed line per
   lane: a song with vocals gets `--lyrics-file` and its length, an edit gets `-InitImage`, and
-  `-Transparent`, `-Upscale`, `-Tileable`, a wide or tall frame, a turnaround sheet, a text-only
-  3D request and a character budget are filled in. "Restyle my character portrait" goes to the
-  image lane instead of face video. `plan` also answers in about two thirds of the time.
+  `-Transparent`, `-Upscale`, a wide or tall frame, a turnaround sheet, a text-only 3D request
+  and a character budget are filled in. A seamless texture request gets a note on how to make it
+  repeat. "Restyle my character portrait" goes to the image lane instead of face video. `plan`
+  also answers in about two thirds of the time.
 - `generate -Set aspectratio=16:9` gives a wide image. SwarmUI ignores the ratio when it comes
   without a side length, so the picture came back square; the closing JSON line and the sidecar
   now report the size that was requested.
 - `--game-ready` and `TOOLS\game-ready.ps1` accept every budget of the installed Asset Forge,
-  `character` (up to 100,000 triangles) included, plus `--tris` and `--texture`. A budget Asset
-  Forge refuses stops `model3d.py` before the render instead of after it, a missing Asset Forge
-  is said at the start, and a texture size the budget cuts down is a warning.
-  `game-ready.ps1 -Check` tests a budget without a model.
+  `character` (100,000 triangles) and `full` (keeps everything) included, plus `--tris` and
+  `--texture`. With Asset Forge 0.30.0 or newer your own number is used as given, over the budget
+  too; an older one refuses the count and cuts the texture down, and the run says so. An unknown
+  budget or an impossible number stops `model3d.py` before the render instead of after it, and a
+  missing Asset Forge is said at the start. `game-ready.ps1 -Check` tests a budget without a model.
+- The default budget is still `game`, 20,000 triangles. Asset Forge 0.30.0 keeps its textures up
+  to 2048 (was 1024): the file can be larger, and `--texture 1024` gives the old size.
 - `docs/GAME-READY.md` separates the real engine limits (Roblox: 20,000 triangles per mesh, 4,000
-  per accessory) from Asset Forge's own budgets. The defaults did not change.
+  per accessory) from Asset Forge's own budgets. When Asset Forge is installed beside this folder,
+  the gate compares that table with it.
 - The opt-in ComfyUI MCP config pins `comfyui-mcp@1.1.0` (was 1.0.0).
 - `presets/ANIMA-HANDOFF.md` and the README name the model `install` really fetches
   (Anima aesthetic-v1.1, about 5.6 GB in all), not the older 2.9B preview.

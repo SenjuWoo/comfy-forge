@@ -2,7 +2,9 @@
 # Asset Forge owns the Blender decimate and the texture cap. This script only
 # finds that repo and copies the primary GLB back. A .spz splat is not a mesh.
 # The budgets are Asset Forge's own table, read from the installed copy: this script
-# keeps no list. The default, game, is Roblox's 20,000-triangle mesh limit.
+# keeps no list. The default, game, is Roblox's 20,000-triangle mesh limit. With Asset
+# Forge 0.30.0 or newer a -Tris or -Texture over the budget is your own number and is used
+# as given, and -Budget full keeps everything; an older one refuses or cuts it.
 #
 #   powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Input model.glb
 #   powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Input model.glb -Budget character -Tris 60000
@@ -62,9 +64,15 @@ try:
 except ValueError as e:
     print(e)
     sys.exit(2)
-print('cap %d triangles; Blender is asked for %d; texture %d. A result over the cap fails.' % (cap, target, size))
+size_text = 'textures up to %d' % size if size else 'textures keep their size'
+if cap:
+    print('cap %d triangles; Blender is asked for %d; %s. A result over the cap fails.' % (cap, target, size_text))
+elif target:
+    print('cap none: your %d triangles replace budget %s; %s.' % (target, name, size_text))
+else:
+    print('cap none: every triangle is kept; %s.' % size_text)
 if texture and size < texture:
-    print('WARN -Texture %d is over what budget %s allows; Asset Forge uses %d' % (texture, name, size))
+    print('WARN -Texture %d is over what budget %s allows in this Asset Forge; it uses %d (0.30.0 or newer takes your number)' % (texture, name, size))
 '@
 $capLines = @(($probe | & $py - $Budget $Tris $Texture) | ForEach-Object { "$_" })
 if ($LASTEXITCODE -eq 2) {

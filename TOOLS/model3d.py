@@ -13,7 +13,7 @@ ComfyUI's API format here. Nothing is rebuilt by hand, so the generation lock
 
 The mesh a template writes is a sculpt of about 700,000 triangles. --game-ready
 hands it to Asset Forge's mesh-gameready recipe (TOOLS/game-ready.ps1), which
-writes a mesh at or under the budget; this tool never decimates.
+collapses it to the budget or count you pick; this tool never decimates.
 
 The backend is found on its own (--url, COMFYUI_URL, port 8188, 7820-7832) and is
 started headless when none answers (--no-start refuses instead).
@@ -1022,9 +1022,9 @@ def make_parser():
                    help="then run Asset Forge mesh-gameready on the .glb (TOOLS/game-ready.ps1)")
     g.add_argument("--budget", default="game",
                    help="--game-ready: a budget of the installed Asset Forge: game (default, Roblox's 20,000 mesh limit), "
-                        "hero, accessory, character; docs/GAME-READY.md")
-    g.add_argument("--tris", type=int, default=0, help="--game-ready: triangles to aim for, within the budget (0: the budget's own)")
-    g.add_argument("--texture", type=int, default=0, help="--game-ready: longest texture side, within the budget (0: the budget's own)")
+                        "hero, accessory, character, full (keeps all); docs/GAME-READY.md")
+    g.add_argument("--tris", type=int, default=0, help="--game-ready: your own triangle count, over the budget too (0: the budget's)")
+    g.add_argument("--texture", type=int, default=0, help="--game-ready: your own longest texture side, over the budget too (0: the budget's)")
     g.add_argument("--url", default=os.environ.get("COMFYUI_URL"), help=url_help)
     g.add_argument("--no-start", action="store_true", help="do not start a backend when none answers")
     g.add_argument("--out", default=os.path.join("out", "3d"), help="folder for the files (default out/3d)")

@@ -7,7 +7,7 @@ every release or any change that touches what is scored here.
 Version: 0.19.0
 Commit: f5bf0ec7255a
 Date: 2026-12-22
-Assessor: 0.19.0 session on the maintainer PC, no backend and no GPU used: the full gate, 16 plain-language requests read through `plan`, a 203,320-triangle test mesh through `game-ready.ps1 -Budget character -Tris 60000` and the installed Asset Forge (60,000 triangles, glTF valid), and the comfyui-mcp 1.1.0 handshake against the stand-in backend. Rows about renders and songs carry the 0.18.0 to 0.18.4 evidence; no render path but the wide-frame size changed
+Assessor: 0.19.0 session on the maintainer PC, no backend and no GPU used: the full gate, 16 plain-language requests read through `plan`, a 203,320-triangle test mesh through `game-ready.ps1 -Budget character -Tris 60000` and the installed Asset Forge (60,000 triangles, glTF valid), a 21,856-triangle sword through `game-ready.ps1` and Asset Forge 0.30.0 (default budget 16,916, `-Tris 21000` 20,914, `-Budget full` all 21,856; each glTF valid), and the comfyui-mcp 1.1.0 handshake against the stand-in backend. Rows about renders and songs carry the 0.18.0 to 0.18.4 evidence; no render path but the wide-frame size changed
 Verdict: usable-with-gaps
 Bar: ComfyUI's own API scripts and SwarmUI's API as a driver for an agent: one call, a file and a JSON line back, no window
 

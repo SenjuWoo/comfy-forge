@@ -12,6 +12,7 @@ What this proves:
   - generate uploads the picture, queues, saves the model with a sidecar, skips previews
   - a mesh with zero-length normals leaves this tool as valid glTF
   - --game-ready hands the mesh to the Asset Forge beside it with its own budgets
+  - docs/GAME-READY.md and the generation lock state the budgets of the installed Asset Forge
 """
 import array
 import json
@@ -263,14 +264,16 @@ ASSET_FORGE = {
     "data/recipes/mesh-gameready.json": "{}",
     "__init__.py": "",
     "gameready.py": """
-BUDGETS = {"game": (20000, 1024), "titan": (250000, 4096)}
+BUDGETS = {"game": (20000, 2048), "titan": (250000, 4096)}
 def resolve_budget(name, tris, texture):
     if name not in BUDGETS:
         raise ValueError("budget must be one of " + ", ".join(BUDGETS))
+    if tris and tris < 50:
+        raise ValueError("tris must be at least 50, or 0 to use the budget")
     cap, size = BUDGETS[name]
     if tris > cap:
-        raise ValueError(f"{tris} triangles is over the {name} cap of {cap}")
-    return tris or cap * 85 // 100, min(texture or size, size), cap
+        return tris, texture, 0
+    return tris or cap * 85 // 100, texture or size, cap
 """,
     "__main__.py": """
 import json, pathlib, shutil, sys
@@ -286,6 +289,52 @@ print(json.dumps({"asset": {"primary": {"mesh": "assets/one/outputs/m-gameready.
                   "job": {"steps": [{"status": "PASS", "name": "collapse", "detail": "ok"}]}}))
 """,
 }
+
+
+# The older rule (0.29.1 and before): a texture request is cut down to the budget's size.
+OLD_BUDGETS = "def resolve_budget(name, tris, texture):\n    return tris or 17000, min(texture or 1024, 1024), 20000\n"
+
+
+def documented_budgets():
+    """The hand-off stand-in above cannot notice a new Asset Forge, so ask the real one."""
+    text = open(os.path.join(REPO, "docs", "GAME-READY.md"), encoding="utf-8").read()
+    seen = re.search(r"rules of Asset Forge (\d+\.\d+\.\d+)", text).group(1)
+    table = {name: tuple(0 if n == "all" else int(n.replace(",", "")) for n in (tris, texture))
+             for name, tris, texture in re.findall(r"^\| `(\w+)`[^|]*\| ([\d,]+|all) \| ([\d,]+|all) \|", text, re.M)}
+    lock = json.load(open(os.path.join(REPO, "presets", "3d", "generation.json"), encoding="utf-8"))["game_ready"]
+    check(table.get(lock["default_budget"]) == (lock["triangle_cap"], lock["texture_cap"]),
+          "the generation lock and docs/GAME-READY.md state the same default budget", str(table))
+
+    forge = os.environ.get("ASSETFORGE_ROOT") or os.path.join(os.path.dirname(REPO), "Asset-Forge")
+    if not os.path.isfile(os.path.join(forge, "src", "assetforge", "gameready.py")):
+        print("skip the documented budgets against a real Asset Forge: none beside this folder")
+        return
+    probe = """
+import json, sys
+sys.path.insert(0, sys.argv[1])   # not PYTHONPATH: ComfyUI's embedded Python ignores it
+import assetforge
+from assetforge.gameready import BUDGETS, resolve_budget
+def ask(*request):
+    try:
+        return resolve_budget(*request)
+    except ValueError as e:
+        return str(e)
+print(json.dumps([assetforge.__version__, {k: [v["tris"], v["texture"]] for k, v in BUDGETS.items()},
+                  ask("game", 50000, 0), ask("game", 0, 8192)]))
+"""
+    run = subprocess.run([sys.executable, "-B", "-c", probe, os.path.join(forge, "src")],
+                         capture_output=True, text=True, timeout=60)
+    if run.returncode != 0:
+        check(False, "the Asset Forge beside this folder answers for its budgets", run.stderr[-400:])
+        return
+    version, budgets, over, texture = json.loads(run.stdout)
+    if [int(n) for n in re.findall(r"\d+", version)[:3]] < [int(n) for n in seen.split(".")]:
+        print(f"skip the documented budgets need Asset Forge {seen}; the one beside this folder is {version}")
+        return
+    check({k: tuple(v) for k, v in budgets.items()} == table,
+          f"docs/GAME-READY.md lists the budgets of the installed Asset Forge ({version})", f"{budgets} != {table}")
+    check(over == [50000, 0, 0] and texture == [17000, 8192, 20000],
+          "your own count replaces the budget and your own texture size is used, as documented", f"{over} {texture}")
 
 
 def hand_off(root, picture, env, record):
@@ -319,7 +368,7 @@ def hand_off(root, picture, env, record):
         with open(os.path.join(record, "requests.jsonl"), encoding="utf-8") as fh:
             return sum(json.loads(line)["route"] == "prompt" for line in fh)
     before = queued()
-    for extra, said in ((["--budget", "nope"], "game, titan"), (["--tris", "50000"], "20000")):
+    for extra, said in ((["--budget", "nope"], "game, titan"), (["--tris", "10"], "at least 50")):
         code, out, err = tool(base + extra, env, script=script)
         check(code == 2 and said in out + err and queued() == before,
               f"{' '.join(extra)}: Asset Forge's refusal is exit 2 before anything is rendered", out + err)
@@ -333,8 +382,22 @@ def hand_off(root, picture, env, record):
           "--game-ready returns the mesh Asset Forge made, beside the untouched sculpt", out + err)
     check({"budget=titan", "tris=90000", "texture=8192", "mesh=" + result["model"]} <= set(call),
           "a budget only the installed Asset Forge knows, --tris and --texture all reach it", str(call))
-    check(any("8192" in w and "4096" in w for w in result.get("warnings") or []),
-          "a texture size the budget cuts down is a warning, not silence", str(result.get("warnings")))
+    check("cap 250000 triangles" in out and "textures up to 8192" in out and not result.get("warnings"),
+          "a texture size over the budget is used as given", out + err)
+
+    def ask(*args):
+        run = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                              os.path.join(home, "TOOLS", "game-ready.ps1"), "-Check", *args],
+                             capture_output=True, text=True, errors="replace", env=env, timeout=120)
+        return run.returncode, run.stdout + run.stderr
+    code, said = ask("-Tris", "50000")
+    check(code == 0 and "cap none: your 50000 triangles replace budget game" in said and "keep their size" in said
+          and "over the cap" not in said, "a count over the budget is said to replace it, with no cap left to fail", said)
+    with open(os.path.join(forge, "gameready.py"), "w", encoding="utf-8") as fh:
+        fh.write(OLD_BUDGETS)
+    code, said = ask("-Texture", "8192")
+    check(code == 0 and "WARN" in said and "8192" in said and "1024" in said,
+          "an older Asset Forge that cuts a texture size down is a warning, not silence", said)
 
 
 def cli(root, picture):
@@ -422,6 +485,7 @@ def main():
         conversion()
         picture = image_sizes(root)
         glb_repair(root)
+        documented_budgets()
         cli(root, picture)
     finally:
         shutil.rmtree(root, ignore_errors=True)

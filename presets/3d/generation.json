@@ -29,9 +29,9 @@
     "recipe": "mesh-gameready",
     "default_budget": "game",
     "triangle_cap": 20000,
-    "texture_cap": 1024,
+    "texture_cap": 2048,
     "hero_triangle_cap": 30000,
     "accessory_triangle_cap": 4000,
-    "note": "700000 is the sculpt inside the generator. A file over the budget cap fails. hero is a close-up override and is not a Roblox mesh. accessory is a worn Roblox accessory."
+    "note": "700000 is the sculpt inside the generator. A file over a named budget fails; an explicit tris or texture replaces it (Asset Forge 0.30.0). hero is a close-up override and is not a Roblox mesh. accessory is a worn Roblox accessory."
   }
 }
