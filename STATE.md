@@ -10,6 +10,7 @@ that stack installed, merges checkpoints, and prepares LoRA datasets. No trainin
 no upload.
 
 **NEXT ACTION** - release 0.19.0 (committed, not pushed): `docs/MAINTAINERS.md` ("Releasing").
+Release Asset Forge 0.30.0 first: `docs/GAME-READY.md` states its budgets (0.29.1 still works, with its older rules).
 Then, with the backend up, one wide render (`generate -Set aspectratio=16:9`) and
 `TESTS/test_mcp_handshake.py --workflow`. After that the open `PLAN.md` rows, which need the operator.
 
