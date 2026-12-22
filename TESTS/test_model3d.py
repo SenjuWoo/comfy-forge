@@ -380,7 +380,9 @@ def hand_off(root, picture, env, record):
     check(code == 0 and os.path.isfile(ready) and os.path.dirname(ready) == os.path.abspath(dest)
           and open(ready, "rb").read() == open(result["model"], "rb").read() + b"ready",
           "--game-ready returns the mesh Asset Forge made, beside the untouched sculpt", out + err)
-    check({"budget=titan", "tris=90000", "texture=8192", "mesh=" + result["model"]} <= set(call),
+    meshes = [a[5:] for a in call if a.startswith("mesh=")]
+    check({"budget=titan", "tris=90000", "texture=8192"} <= set(call) and len(meshes) == 1
+          and os.path.samefile(meshes[0], result["model"]),
           "a budget only the installed Asset Forge knows, --tris and --texture all reach it", str(call))
     check("cap 250000 triangles" in out and "textures up to 8192" in out and not result.get("warnings"),
           "a texture size over the budget is used as given", out + err)
