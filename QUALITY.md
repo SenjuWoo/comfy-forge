@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.19.0
-Commit: 2c241abc950f
+Commit: 83b4d13e0d44
 Date: 2026-12-22
 Assessor: 0.19.0 session on the maintainer PC, no backend and no GPU used: the full gate, 16 plain-language requests read through `plan`, a 203,320-triangle test mesh through `game-ready.ps1 -Budget character -Tris 60000` and the installed Asset Forge (60,000 triangles, glTF valid), and the comfyui-mcp 1.1.0 handshake against the stand-in backend. Rows about renders and songs carry the 0.18.0 to 0.18.4 evidence; no render path but the wide-frame size changed
 Verdict: usable-with-gaps
