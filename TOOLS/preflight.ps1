@@ -7,7 +7,7 @@
 #   ... TOOLS\preflight.ps1 -Only music        only checks whose name or file matches the pattern
 #   ... TOOLS\preflight.ps1 -Json              one JSON object on stdout, ending in a `failures` list
 #   ... TOOLS\preflight.ps1 -AllowUnverified   exit 0 when the only gaps are UNVERIFIED (CI: no backend, no models)
-#   ... TOOLS\preflight.ps1 -Parallel 1        one check at a time (default 3)
+#   ... TOOLS\preflight.ps1 -Parallel 1        one check at a time (default: by CPU threads, 3 to 8)
 #
 # Also reachable as `image-stack.ps1 verify [-Quick] [-Json]`.
 # Exit 0 = every check that ran passed (full mode: and none was unverified, and the
@@ -18,8 +18,10 @@ param(
   [switch]$Json,
   [switch]$AllowUnverified,
   [string]$Only = '',
-  [int]$Parallel = 3
+  [int]$Parallel = [Math]::Max(3, [Math]::Min(8, [int]([Environment]::ProcessorCount / 2)))
 )
+
+. (Join-Path $PSScriptRoot 'ps-env.ps1')
 
 $ErrorActionPreference = 'Continue'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -55,6 +57,7 @@ $checks = @(
   @{ Name = 'workflow structure';    Kind = 'py'; File = 'TESTS\validate_workflows.py'; Unverified = 3 }
   @{ Name = 'workflow lineage gate'; Kind = 'py'; File = 'TESTS\validate_workflows.py'; Args = @('--self-test') }
   @{ Name = 'workflow convert';      Kind = 'py'; File = 'TESTS\test_workflow_convert.py' }
+  @{ Name = 'workflow lane';         Kind = 'py'; File = 'TESTS\test_workflow.py' }
   @{ Name = '3d generation lock';    Kind = 'py'; File = 'TESTS\test_3d_generation.py' }
   @{ Name = '3d tool (model3d)';     Kind = 'py'; File = 'TESTS\test_model3d.py' }
   @{ Name = 'generate/start/stop';   Kind = 'py'; File = 'TESTS\test_generate.py'; Unverified = 3; Slow = $true }

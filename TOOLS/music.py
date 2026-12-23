@@ -34,6 +34,9 @@ import urllib.parse
 import urllib.request
 import uuid
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import workflow_graph  # noqa: E402
+
 # One row per shipped template. Every value is read from that template, and
 # TESTS/test_music.py fails if a row drifts from its file.
 #   loader  "checkpoint": one all-in-one file (model, text encoder and VAE inside)
@@ -149,12 +152,12 @@ def build_graph(variant, tags, lyrics, *, duration=120.0, bpm=120, key="C major"
     spec = VARIANTS[variant]
     if not tags.strip():
         raise UsageError("--tags (the style description) is required")
-    if not 1.0 <= duration <= 600.0:
-        raise UsageError("--duration must be between 1 and 600 seconds")
-    if not 10 <= bpm <= 300:
-        raise UsageError("--bpm must be between 10 and 300")
-    if str(time_signature) not in TIME_SIGNATURES:
-        raise UsageError(f"--time-signature must be one of {', '.join(TIME_SIGNATURES)}")
+    # Upper limits, languages and metres belong to the node: the backend names the range it
+    # accepts when a value is outside it, and a newer model may accept more.
+    if duration < 1.0:
+        raise UsageError("--duration must be 1 second or more")
+    if bpm < 1:
+        raise UsageError("--bpm must be 1 or more")
     if seed < 0:
         raise UsageError("--seed must be 0 or greater")
     fmt = audio_format or spec["default_format"]
@@ -732,8 +735,9 @@ def resolve_settings(args):
         raise UsageError("a style caption is required: --tags \"...\", --tags-file, or --from an earlier take")
     if s["variant"] not in VARIANTS:
         raise UsageError(f"unknown variant {s['variant']!r}; choose one of {', '.join(VARIANTS)}")
+    s["set"] = list(getattr(args, "set", None) or replay.get("set") or [])
     if s["language"] not in LANGUAGES:
-        raise UsageError(f"--language {s['language']!r} is not one the node accepts: {', '.join(LANGUAGES)}")
+        warn(f"--language {s['language']!r} is not one ACE-Step 1.5 documents ({', '.join(LANGUAGES)}); sent as it is")
     if len(s["lyrics"]) > MAX_LYRICS:
         warn(f"lyrics are {len(s['lyrics'])} characters; ACE-Step documents {MAX_LYRICS} as the maximum")
     return s
@@ -794,7 +798,16 @@ def graph_for(s, seed, prefix, args):
                         seed=seed, steps=s.get("steps"), cfg=s.get("cfg"), shift=s.get("shift"),
                         audio_format=s.get("format"), prefix=prefix, lm=lm,
                         generate_audio_codes=s.get("audio_codes", True), caption_hints=hints)
+    patch_graph(graph, s.get("set"))
     return graph, lm
+
+
+def patch_graph(graph, pairs):
+    """--set for the lanes with a fixed graph: any input of any node."""
+    try:
+        workflow_graph.patch(graph, pairs)
+    except workflow_graph.ConvertError as e:
+        raise UsageError(str(e))
 
 
 def take_seeds(seed, count):
@@ -900,7 +913,7 @@ def write_sidecar(dest, s, seed, args, stats, prompt_id, elapsed, lm, music_end=
         "format": os.path.splitext(dest)[1].lstrip(".").lower(),
         "overrides": {k: s[k] for k in OVERRIDE_KEYS if s.get(k) is not None},
         "generate_audio_codes": s.get("audio_codes", True), "lm_overrides": lm,
-        "explicit": list(s.get("explicit") or ()),
+        "explicit": list(s.get("explicit") or ()), "set": s.get("set") or [],
         "comfyui_version": stats.get("system", {}).get("comfyui_version"),
         "prompt_id": prompt_id, "render_seconds": round(elapsed, 2), "music_seconds": music_end,
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -1008,10 +1021,10 @@ def make_parser():
         grp.add_argument("--lyrics", help="lyrics text, with [Verse] / [Chorus] section tags")
         grp.add_argument("--lyrics-file", help="UTF-8 file holding the lyrics")
         grp.add_argument("--instrumental", action="store_true", help=f"no vocals (flash: empty lyrics; ACE-Step: {INSTRUMENTAL_LYRICS})")
-        sp.add_argument("--duration", type=float, default=None, help="seconds, 1 to 600 (default 120)")
-        sp.add_argument("--bpm", type=int, default=None, help="10 to 300 (default 120)")
+        sp.add_argument("--duration", type=float, default=None, help="seconds (default 120; ACE-Step documents up to 600)")
+        sp.add_argument("--bpm", type=int, default=None, help="default 120")
         sp.add_argument("--key", default=None, help="e.g. 'E minor', 'Bb major' (default C major)")
-        sp.add_argument("--time-signature", default=None, choices=TIME_SIGNATURES, help="default 4")
+        sp.add_argument("--time-signature", default=None, help=f"beats per bar, default 4 (documented: {', '.join(TIME_SIGNATURES)})")
         sp.add_argument("--language", default=None, help="lyrics language code (default en; ja, zh, ko, es, ...)")
         sp.add_argument("--seed", type=int, default=None, help="default: random, and printed")
         sp.add_argument("--reseed", action="store_true", help="with --from: ignore the take's seed, pick new ones")
@@ -1019,6 +1032,7 @@ def make_parser():
         sp.add_argument("--cfg", type=float, default=None)
         sp.add_argument("--shift", type=float, default=None)
         sp.add_argument("--format", choices=FORMATS, default=None)
+        sp.add_argument("--set", action="extend", nargs="+", metavar="NODE.INPUT=VALUE", help='set any node input of the graph (the backend checks it); `build` prints the graph; repeatable')
         sp.add_argument("--name", default="", help="file name stem for the take, e.g. 'boss-theme'")
         sp.add_argument("--prefix", default="audio/comfy-forge", help="ComfyUI output prefix when --name is not given")
 

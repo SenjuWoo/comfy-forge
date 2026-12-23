@@ -1,17 +1,12 @@
 <#
 .SYNOPSIS
-  One entry point for the Anima image stack: check it, install it, generate
-  from a preset, merge checkpoints, and wire an agent to ComfyUI.
+  One entry point for generation through a local SwarmUI / ComfyUI: images, any ComfyUI
+  workflow, 3D models, music, face video, datasets, checkpoint merges and the install.
 
 .DESCRIPTION
-  comfy-forge keeps the Anima path on rails: `install` fetches everything that is
-  missing (model files, the Anima node pack, the python merge modules), and the
-  other verbs do one job each.
-
-  This script is deliberately a thin orchestrator. It never re-implements model
-  download (Ensure-AnimaSwarmUI.ps1 owns that) or merge math
-  (TOOLS\merge_anima.py owns that). It finds what is installed, then calls the
-  right thing and reports the real result.
+  Each verb does one job and reports the real result. The presets, lanes and routing
+  are shortcuts: `workflow` runs any graph the installed ComfyUI can run, and
+  `generate -Set key=value` reaches every parameter SwarmUI has.
 
   Verbs:
     status                        what is installed, running, and available
@@ -38,8 +33,19 @@
                                  render through SwarmUI's API. The backend is started
                                  when it is down (-NoStart refuses instead). Without
                                  -Model the preset's model is used, else one SwarmUI has
-                                 for that preset's family. Every image gets a .json
-                                 sidecar; -Json ends the output with one JSON line.
+                                 for that preset's family; with -Model and no -Preset, a
+                                 preset of that model's family, else SwarmUI's own
+                                 defaults (-Preset none asks for those). -Set reaches
+                                 every SwarmUI parameter; key=@file sends a picture or a
+                                 text file. Every image gets a .json sidecar; -Json ends
+                                 the output with one JSON line.
+    workflow templates|show|fetch|run|build|nodes|models ...
+                                 run any ComfyUI workflow: the templates ComfyUI ships
+                                 (video, edits, audio, 3D, upscaling), a workflow file or
+                                 the graph inside a PNG. `workflow --help` has the options
+    model3d | music | facevideo | dataset | window ...
+                                 the other lanes; everything after the name goes to that
+                                 tool unchanged (`comfy-forge music --help`)
     merge -Donors a,b [-Weights 0.85,0.75] [-Out <file>] [-Scale 1.0]
                                  4-way Anima checkpoint merge to a real file
     mcp [-Write -Agent <claude|path>]
@@ -61,12 +67,10 @@
   1 refused or failed, 2 usage (unknown verb or argument, a missing request): with -Json
   that is one JSON object only, {"ok":false,"usage":true,"error":...,"fix":...,"next":...}.
 
-  Sibling tools (their arguments would collide with the parameters of this script):
-    TOOLS\model3d.ps1     image or text to a 3D model (.glb), optionally game-ready
-    TOOLS\music.ps1       songs and instrumentals (ACE Music V1 Flash, ACE-Step 1.5)
-    TOOLS\dataset.ps1     tagged image folder to a training archive
-    TOOLS\game-ready.ps1  a generated .glb to a mesh under the triangle budget (Asset Forge)
-  Weights: TOOLS\Install-3DModels.ps1 and TOOLS\Install-MusicModels.ps1, both opt-in.
+  Each lane also has its own launcher: TOOLS\workflow.ps1, model3d.ps1, music.ps1,
+  facevideo.ps1, dataset.ps1. TOOLS\game-ready.ps1 takes a generated .glb to a mesh
+  under the triangle budget (Asset Forge). Weights are opt-in: `workflow fetch`,
+  TOOLS\Install-3DModels.ps1, Install-MusicModels.ps1, Install-FaceVideoModels.ps1.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 status
@@ -939,6 +943,7 @@ function Get-CapabilitiesReport([switch]$LanesOnly) {
   $music = Get-VariantReadiness 'music.py'
   $model3d = Get-VariantReadiness 'model3d.py'
   $facevideo = Get-VariantReadiness 'facevideo.py'
+  $templateRoot = Get-WorkflowTemplateRoot
   # Typed, so one ready variant is still a list in the JSON and not a bare string.
   [string[]]$musicReady = @(); if ($music) { $musicReady = @($music.Ready) }
   [string[]]$model3dReady = @(); if ($model3d) { $model3dReady = @($model3d.Ready) }
@@ -979,6 +984,15 @@ function Get-CapabilitiesReport([switch]$LanesOnly) {
         list_presets = "$cli presets"
         checkpoints = $checkpoints
         fix         = $(if (-not $swarm) { 'install SwarmUI and run its launch-windows.bat once, then: ' + "$cli install" } elseif (-not $checkpoints.Count) { "$cli install" } else { $null })
+      }
+      workflow = [ordered]@{
+        ready   = [bool]$templateRoot
+        command = (& $pyTool 'workflow.py') + ' run <template|file.json|image.png> --prompt "<text>" --out <folder>'
+        find    = (& $pyTool 'workflow.py') + ' templates "<words>"'
+        does    = @('any ComfyUI workflow: the templates the installed ComfyUI ships, a workflow file, the graph inside a PNG',
+          'text or image to video, edits, control nets, upscaling, audio, speech, segmentation, new model families',
+          'missing models with sizes, and the download on request (fetch)', 'the node and model catalog of the backend (nodes, models)')
+        fix     = $(if ($templateRoot) { $null } else { "$cli install   (or update ComfyUI: its python has no workflow templates); a workflow file runs without them" })
       }
       model3d = [ordered]@{
         ready      = [bool]($model3d -and $model3d.Ready.Count)
@@ -1026,30 +1040,32 @@ function Get-CapabilitiesReport([switch]$LanesOnly) {
         ready   = [bool]$node
         command = "$cli mcp -Write -Agent claude"
         does    = @('ComfyUI MCP server config pointed at the backend port that is answering')
-        fix     = $(if ($node) { $null } else { 'install Node.js 22.14 or newer' })
+        fix     = $(if ($node) { $null } else { 'install the current Node.js LTS (22.14 or newer)' })
       }
     }
     gpu         = $(if (-not $LanesOnly) { Get-GpuForgeState })
-    not_covered = @('training', 'uploads', 'sound effects and voice (Asset Forge: audio-sfx, audio-voice)', 'rigging and animation',
-      'general text-to-video (the facevideo lane covers portrait pose-directed video)')
+    not_covered = @('training', 'uploads', 'rigging and skeletal animation (Asset Forge)')
   }
   # Where each lane's guide is, the words that name the lane, the mistake to avoid and
   # the words that only hint at it. A naming word outweighs a hint: "a mesh from this
   # concept picture" is 3D, "restyle my character portrait" is an image. One table, read
-  # by `route` and by agents.
+  # by `route` and by agents. It is a hint: the workflow lane takes whatever fits no other.
   $routes = [ordered]@{
     image   = @('docs/IMAGES.md', 'render draw art artwork illustration texture sprite icon logo poster portrait wallpaper inpaint outpaint edit restyle retouch upscale transparent tileable',
       'a preset is sampler settings, not a model: keep the preset and the model in the same family',
       'image picture photo drawing concept background lora anime')
+    workflow = @('docs/WORKFLOWS.md', 'workflow workflows template node nodes comfyui graph video clip movie footage t2v i2v t2i controlnet depth-map openpose segment segmentation mask-out interpolate relight reframe foley sfx speech tts voice voiceover transcribe',
+      'run show first: it lists every input to set and the models that are missing; fetch downloads only with --yes',
+      'animate depth sound effect effects audio upscale camera')
     model3d = @('docs/3D-MODELS.md', '3d mesh glb gltf turnaround sculpt game-ready triangles splat',
       'the raw .glb is a 700,000-triangle sculpt: add --game-ready, do not retune the template to shrink it',
       'model prop object character')
     music   = @('docs/MUSIC.md', 'music song instrumental lyrics vocals soundtrack bgm melody ace-step ace-music flash',
-      'sound effects and voice are Asset Forge (audio-sfx, audio-voice), not this lane',
+      'sound effects and voice are the workflow lane, or Asset Forge (audio-sfx, audio-voice)',
       'track theme')
-    facevideo = @('docs/FACE-VIDEO.md', 'video animate wink dots sapiens wan vace facefx lip-sync talking clip',
+    facevideo = @('docs/FACE-VIDEO.md', 'wink dots sapiens vace facefx lip-sync talking expression',
       'a run starts from a portrait: feed one frontal face (crop it first), not a crowd shot; pose runs need no video weights',
-      'face portrait expression pose head')
+      'face portrait pose head animate video clip')
     dataset = @('docs/DATASET.md', 'dataset training captions tagger archive booru',
       'run inspect first; comfy-forge prepares the archive and does not train or upload',
       'lora tags tagged folder')
@@ -1058,7 +1074,7 @@ function Get-CapabilitiesReport([switch]$LanesOnly) {
       'weights')
     mcp     = @('README.md', 'mcp comfyui-mcp',
       'the MCP server is opt-in; every lane works without it',
-      'agent server config tools workflow')
+      'agent server config tools')
   }
   foreach ($lane in $routes.Keys) {
     $report.lanes[$lane]['guide'] = (Join-Path $Root ($routes[$lane][0] -replace '/', '\'))
@@ -1084,7 +1100,7 @@ function Get-Health($Report, [string]$Python) {
   if (-not $Python) { $problems += & $add 'toolchain' 'python' 'no Python interpreter was found (the frontend has none and python is not on PATH)' 'install SwarmUI or ComfyUI (their own Python is used), or put python on PATH' }
   elseif (-not (Test-PythonDeps $Python)) { $problems += & $add 'toolchain' 'merge modules' "torch, safetensors or numpy is missing from $Python" "$($Report.backend.start -replace ' start$', ' install')" 'warning' }
   if (-not (Test-CommandExists 'git')) { $problems += & $add 'toolchain' 'git' 'git is not on PATH; node packs cannot be installed or checked' 'install Git for Windows' 'warning' }
-  if (-not $Report.lanes.mcp.ready) { $problems += & $add 'toolchain' 'node' 'node or npx is not on PATH; the MCP server cannot start' 'install Node.js 22.14 or newer' 'warning' }
+  if (-not $Report.lanes.mcp.ready) { $problems += & $add 'toolchain' 'node' 'node or npx is not on PATH; the MCP server cannot start' $Report.lanes.mcp.fix 'warning' }
 
   $checked.discovery = @('install record', 'frontend', 'checkpoints', 'node packs', 'orphaned backend')
   foreach ($o in @($Report.backend.orphaned)) {
@@ -1099,13 +1115,13 @@ function Get-Health($Report, [string]$Python) {
   }
   foreach ($p in @(Get-NodePackDrift)) {
     if ($p.State -notin @('locked', 'dirty')) {
-      $problems += & $add 'discovery' 'node packs' "$($p.Name) is '$($p.State)'$(if ($p.Detail) { " ($($p.Detail))" })" "$($Report.backend.start -replace ' start$', ' install') installs a missing pack; a checkout that drifted is yours to inspect" 'warning'
+      $problems += & $add 'discovery' 'node packs' "$($p.Name) is '$($p.State)'$(if ($p.Detail) { " ($($p.Detail))" })$(if ($p.State -ne 'missing') { ': it is used as it is; this release was tested with ' + $p.Pin.Substring(0, 7) })" "$($Report.backend.start -replace ' start$', ' install') installs a missing pack and moves an older clean checkout forward; a newer or edited one stays" 'warning'
     }
   }
 
   $checked.payload = @('VERSION', 'presets', 'dependency lock', '3D templates', 'music templates', 'face video templates', 'tools')
   $need = @('VERSION', 'presets\presets.json', 'presets\anima-manifest.json', 'config\dependencies.lock.json', 'presets\3d\generation.json',
-    'TOOLS\music.py', 'TOOLS\model3d.py', 'TOOLS\facevideo.py', 'TOOLS\anima_dataset.py', 'TOOLS\merge_anima.py', 'TOOLS\Ensure-AnimaSwarmUI.ps1', 'TOOLS\game-ready.ps1')
+    'TOOLS\music.py', 'TOOLS\workflow.py', 'TOOLS\model3d.py', 'TOOLS\facevideo.py', 'TOOLS\anima_dataset.py', 'TOOLS\merge_anima.py', 'TOOLS\Ensure-AnimaSwarmUI.ps1', 'TOOLS\game-ready.ps1')
   foreach ($rel in $need) {
     if (-not (Test-Path -LiteralPath (Join-Path $Root $rel) -PathType Leaf)) {
       $problems += & $add 'payload' $rel "$rel is missing from this comfy-forge" 'restore the checkout: git -C "<comfy-forge>" checkout -- . (or install the release archive again)'
@@ -1131,6 +1147,27 @@ function Get-Health($Report, [string]$Python) {
   }
 }
 
+function Get-TemplateSearch([string]$Find, [string]$Request) {
+  # The template search for a request, without the words that carry no meaning for it.
+  $skip = 'a an the of to in on at my your this that with from for and or into it is me i some please make create generate render turn want need'.Split(' ')
+  $words = @($Request.ToLowerInvariant() -split '[^\p{L}\p{Nd}\-]+' | Where-Object { $_ -and $skip -notcontains $_ } | Select-Object -First 8)
+  return $Find.Replace('<words>', $(if ($words.Count) { $words -join ' ' } else { '<words>' }))
+}
+
+function Get-WorkflowTemplateRoot {
+  # ComfyUI's templates are python packages beside its interpreter; workflow.py reads the same folder.
+  if ($env:COMFY_FORGE_TEMPLATES) { return $env:COMFY_FORGE_TEMPLATES }
+  $python = Find-Python
+  if (-not $python -or -not (Test-Path -LiteralPath $python)) { return $null }
+  $home1 = Split-Path -Parent $python
+  foreach ($site in @((Join-Path $home1 'Lib\site-packages'), (Join-Path (Split-Path -Parent $home1) 'Lib\site-packages'))) {
+    $found = @(Get-ChildItem -LiteralPath $site -Directory -Filter 'comfyui_workflow_templates*' -ErrorAction SilentlyContinue |
+      Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'templates') })
+    if ($found.Count) { return $site }
+  }
+  return $null
+}
+
 function Get-RouteCommand([string]$Lane, $Entry, [string]$Request) {
   # The lane's command with the options this request asks for, so `next` does the job
   # instead of a generic one (a song with vocals used to come back as --instrumental).
@@ -1139,6 +1176,10 @@ function Get-RouteCommand([string]$Lane, $Entry, [string]$Request) {
   $command = [string]$Entry.command
   $note = $null
   switch ($Lane) {
+    'workflow' {
+      $command = Get-TemplateSearch $Entry.find $Request
+      $note = 'pick a template from the list, then `workflow show NAME` and `workflow run NAME`; --ready lists only those whose models are installed'
+    }
     'image' {
       $flags = @()
       if ($t -match '\b(edit|restyle|retouch|inpaint|outpaint|repaint|recolou?r|upscale|enlarge|img2img)\b' -or
@@ -1204,12 +1245,15 @@ function Show-Route([string]$Request) {
   # Sort-Object is not stable in Windows PowerShell 5.1: equal scores keep the lane order.
   $ranked = @($ranked | Sort-Object { - $_.score }, { $_.order })
   foreach ($row in $ranked) { $row.Remove('order') }
+  $search = Get-TemplateSearch $report.lanes.workflow.find $Request
   Write-Output (ConvertTo-AsciiJson ([ordered]@{
         ok = $true; verb = $Verb; request = $Request; routes = $ranked
-        # The best lane's command, or its fix when that lane is not ready yet.
-        next = $(if (-not $ranked.Count) { 'comfy-forge capabilities' } elseif ($ranked[0].ready -or -not $ranked[0].fix) { $ranked[0].command } else { $ranked[0].fix })
-        note = $(if ($ranked.Count) { 'best match first; fill in each <placeholder>; read the guide before the first run of a lane' }
-          else { 'no lane matched; `capabilities` lists every lane and `not_covered` what belongs elsewhere' })
+        # The best lane's command, or its fix when that lane is not ready yet. A request no
+        # lane names is still a search over every workflow the installed ComfyUI ships.
+        next = $(if (-not $ranked.Count) { $search } elseif ($ranked[0].ready -or -not $ranked[0].fix) { $ranked[0].command } else { $ranked[0].fix })
+        note = $(if ($ranked.Count) { 'matched by words, best first: a hint, take another lane when it fits better; fill in each <placeholder>; the guide has the options' }
+          else { 'no lane is named by this request; `next` searches the ComfyUI workflows for it, `capabilities` lists every lane' })
+        any_workflow = $search
         not_covered = $report.not_covered }))
 }
 
@@ -1389,7 +1433,7 @@ function Get-DependencyLock {
 function Get-McpPackage {
   # The pinned npm package, from the lock. The fallback is what the lock held when
   # this file was written; TESTS/test_repo_contract.py keeps the two the same.
-  $version = '1.1.0'
+  $version = '1.2.0'
   $lock = Get-DependencyLock
   if ($lock) { foreach ($p in @($lock.npm_packages)) { if ($p.name -eq 'comfyui-mcp' -and $p.version) { $version = "$($p.version)" } } }
   return "comfyui-mcp@$version"
@@ -1415,16 +1459,14 @@ function Get-CachedPackState([string]$Dir, $Pin) {
 }
 
 function Test-NodePack([string]$Name) {
-  # A directory is not an installation. Ask the one state evaluator: only a
-  # checkout at the pinned commit, in the pinned repository, counts. `dirty`
-  # still counts - it is the user's own working copy, not a broken install.
+  # Is the pack there for ComfyUI to load? Which commit it is on is a separate
+  # question (Get-NodePackDrift): the pin is the tested commit, not a requirement.
   $lock = Get-DependencyLock
   $dir = Get-ComfyNodeDir
   if (-not $lock -or -not $dir) { return $false }
   $pin = @($lock.node_packs | Where-Object { $_.name -eq $Name })[0]
   if (-not $pin) { return $false }
-  $state = Get-CachedPackState $dir $pin
-  return ($state.State -eq 'locked' -or $state.State -eq 'dirty')
+  return (Test-PackUsable $dir (Get-CachedPackState $dir $pin))
 }
 
 function Test-PythonDeps([string]$Python) {
@@ -1464,7 +1506,7 @@ function Show-Requirements {
   $rows += @{ Name = 'merge deps'; Ok = (Test-PythonDeps $py); Detail = 'torch, safetensors, numpy';
               Fix = 'image-stack.ps1 install' }
   $rows += @{ Name = 'node/npx'; Ok = ((Test-CommandExists 'node') -and (Test-CommandExists 'npx')); Detail = 'for the ComfyUI MCP server';
-              Fix = 'install Node.js 22.14+' }
+              Fix = 'install the current Node.js LTS (22.14 or newer)' }
   foreach ($pack in @(Get-NodePacks)) {
     $rows += @{ Name = 'nodes'; Ok = (Test-NodePack $pack.Name); Detail = $pack.Why;
                 Fix = 'image-stack.ps1 install' }
@@ -1513,15 +1555,31 @@ function Install-MissingRequirements {
     $cloneFailures++
   }
   foreach ($pack in @($(if (Get-DependencyLock) { Get-NodePacks } else { @() }))) {
-    if (Test-NodePack $pack.Name) { continue }
     if ($dir -and (Test-CommandExists 'git')) {
       $dest = Join-Path $dir $pack.Name
+      $packPin = @((Get-DependencyLock).node_packs | Where-Object { $_.name -eq $pack.Name })[0]
+      $now = Get-NodePackState $dir $packPin
+      if ($now.State -in @('locked', 'dirty')) { continue }
+      if ($now.State -eq 'drift') {
+        # A checkout this tool installed earlier moves to the commit this release was
+        # tested with; one that is newer, edited or diverged belongs to the user.
+        $moved = Update-DriftedPack $dir $packPin
+        if ($moved -eq 'updated') { Ok ("node pack -> {0} moved to {1}" -f $dest, $packPin.sha.Substring(0, 7)); $fixed++ }
+        elseif ($moved -like 'kept:*') { Note ("{0} stays at {1}: {2}" -f $pack.Name, $now.Sha.Substring(0, 7), $moved.Substring(5)) }
+        else { Write-Host ("error      {0}: {1}" -f $pack.Name, $moved.Substring(7)) -ForegroundColor Red; $cloneFailures++ }
+        continue
+      }
+      if (Test-PackUsable $dir $now) {
+        # A fork, or a copy without git: ComfyUI loads it, and it is not this tool's to replace.
+        Note ("{0} stays as it is ({1}{2})" -f $pack.Name, $now.State, $(if ($now.Detail) { ', ' + $now.Detail }))
+        continue
+      }
       Note ("installing node pack {0} ({1})" -f $pack.Name, $pack.Why)
       # A folder with no .git is a failed clone, not a working copy: move it
       # aside so the clone can proceed. A real checkout is never touched.
       $occupied = Clear-OccupiedPackDir $dest
       if ($occupied -eq 'checkout') {
-        Write-Host ("error      {0}: a checkout exists but is not at the pinned commit; inspect or remove it yourself" -f $pack.Name) -ForegroundColor Red
+        Write-Host ("error      {0}: a checkout exists but holds no loadable node pack ({1}); inspect or remove it yourself" -f $pack.Name, $now.State) -ForegroundColor Red
         $cloneFailures++
         continue
       }
@@ -1663,7 +1721,9 @@ function Resolve-SwarmModelName($Files, [string]$Wanted, [string]$What) {
 }
 
 # Preset name prefix -> text found in the name, architecture or compatibility
-# class of a model of that family (compared with punctuation removed).
+# class of a model of that family (compared with punctuation removed). Only for the
+# names that need an alias; any other preset "Family Words - What" uses its first word,
+# so a preset for a new model family works without a change here.
 $script:PresetFamilies = [ordered]@{
   'Anima'   = @('anima')
   'FLUX2'   = @('flux2')
@@ -1673,28 +1733,56 @@ $script:PresetFamilies = [ordered]@{
   'SDXL'    = @('sdxl', 'stablediffusionxl', 'illustrious')
 }
 
-function Select-PresetModel($Files, [string]$PresetName, [string]$Preferred = '') {
+function Get-PresetKeys([string]$PresetName) {
+  foreach ($family in $script:PresetFamilies.Keys) {
+    if ($PresetName -like "$family*") { return @($script:PresetFamilies[$family]) }
+  }
+  $at = $PresetName.IndexOf(' - ')
+  if ($at -lt 1) { return @() }
+  $first = ($PresetName.Substring(0, $at).Trim() -split '\s+')[0].ToLowerInvariant() -replace '[^a-z0-9]', ''
+  if ($first.Length -lt 3) { return @() }
+  return @($first)
+}
+
+function Test-ModelFamily($File, [string[]]$Keys) {
+  $text = ("{0} {1} {2}" -f $File.name, $File.architecture, $File.compat_class).ToLowerInvariant() -replace '[^a-z0-9]', ''
+  foreach ($k in $Keys) { if ($text.Contains($k)) { return $true } }
+  return $false
+}
+
+function Select-ModelPreset($Presets, $File, [string]$Default) {
+  # -Model without -Preset: the default preset when it is of that model's family, else the
+  # family's preset whose name says most of the model's name (turbo with turbo, raw with
+  # raw), else $null: SwarmUI's own defaults are better than another family's settings.
+  if (Test-ModelFamily $File (Get-PresetKeys $Default)) { return $Default }
+  $text = ([string]$File.name).ToLowerInvariant() -replace '[^a-z0-9]', ''
+  $best = $null; $bestScore = -1
+  foreach ($p in $Presets.PSObject.Properties) {
+    $keys = @(Get-PresetKeys $p.Name)
+    # A preset that names its own model belongs to that model.
+    if (-not $keys.Count -or $p.Value.param_map.model -or -not (Test-ModelFamily $File $keys)) { continue }
+    $score = 0
+    foreach ($word in @(($p.Name -split ' - ')[0].ToLowerInvariant() -split '[^a-z0-9]+' | Where-Object { $_.Length -gt 2 })) {
+      if ($text.Contains($word)) { $score++ } else { $score -= 0.5 }
+    }
+    if ($null -eq $best -or $score -gt $bestScore) { $best = $p.Name; $bestScore = $score }
+  }
+  return $best
+}
+
+function Select-PresetModel($Files, [string]$PresetName, [string]$Preferred = '', [switch]$Optional) {
   # No -Model and the preset names none: take a model of the preset's family.
   # A render with a model of another family is noise, so no match is a refusal.
   # $Preferred (COMFY_FORGE_MODEL, resolved) wins when it is of the preset's family,
   # so one default model per family never drags a Z-Image preset onto an Anima model.
   if (@($Files).Count -eq 0) { Fail 'SwarmUI lists no checkpoints; run: image-stack.ps1 install' }
-  $keys = @()
-  foreach ($family in $script:PresetFamilies.Keys) {
-    if ($PresetName -like "$family*") { $keys = $script:PresetFamilies[$family]; break }
-  }
+  $keys = @(Get-PresetKeys $PresetName)
   if ($Preferred -and -not $keys.Count) { return $Preferred }
   $hits = @()
-  if ($keys.Count) {
-    $hits = @($Files | Where-Object {
-        $text = ("{0} {1} {2}" -f $_.name, $_.architecture, $_.compat_class).ToLowerInvariant() -replace '[^a-z0-9]', ''
-        $found = $false
-        foreach ($k in $keys) { if ($text.Contains($k)) { $found = $true } }
-        $found
-      })
-  }
+  if ($keys.Count) { $hits = @($Files | Where-Object { Test-ModelFamily $_ $keys }) }
   elseif (@($Files).Count -eq 1) { $hits = @($Files) }
   if (-not $hits.Count) {
+    if ($Optional) { return $null }
     Fail ("no installed model fits the preset '$PresetName'; pass -Model. SwarmUI has: " + (@($Files | ForEach-Object { $_.name }) -join '; '))
   }
   if ($Preferred) {
@@ -1705,6 +1793,19 @@ function Select-PresetModel($Files, [string]$PresetName, [string]$Preferred = ''
     Note ("model   {0} (first of {1} that fit this preset; choose with -Model)" -f $hits[0].name, $hits.Count)
   }
   return [string]$hits[0].name
+}
+
+function Resolve-SetValue([string]$Key, [string]$Value) {
+  # `-Set key=@file`: a picture is sent as SwarmUI takes one (a data URL; several joined
+  # with | for a list such as promptimages), any other file as its text.
+  if (-not $Value.StartsWith('@')) { return $Value }
+  $parts = @($Value.Split('|') | ForEach-Object { $_.Trim().TrimStart('@') })
+  if (@($parts | Where-Object { $_ -notmatch '\.(png|jpe?g|webp)$' }).Count) {
+    $file = $Value.Substring(1)
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { Fail "-Set ${Key}: file not found: $file" }
+    return [IO.File]::ReadAllText((Resolve-Path -LiteralPath $file).Path, [Text.Encoding]::UTF8)
+  }
+  return (@($parts | ForEach-Object { ConvertTo-DataUrl $_ "-Set $Key" }) -join '|')
 }
 
 function ConvertTo-DataUrl([string]$Path, [string]$What) {
@@ -1794,18 +1895,22 @@ function Invoke-Generate {
   # Everything that can be refused without a backend is refused first.
   $presets = Read-Presets
   $entry = $presets.PSObject.Properties | Where-Object { $_.Name -eq $Preset } | Select-Object -First 1
-  if (-not $entry) { Fail "no preset named '$Preset' (run: image-stack.ps1 presets)" }
+  $plain = $Preset -eq 'none'                                  # SwarmUI's own defaults
+  if (-not $entry -and -not $plain) { Fail "no preset named '$Preset' (run: image-stack.ps1 presets; or -Preset none for SwarmUI's defaults)" }
+  $chosenPreset = $BoundParams.ContainsKey('Preset')
   if ($Count -lt 1) { Fail '-Count must be 1 or more' }
   if ($Creativity -ne -1 -and ($Creativity -lt 0 -or $Creativity -gt 1)) { Fail '-Creativity is a number from 0 (keep the image) to 1 (ignore it)' }
   if ($Mask -and -not $InitImage) { Fail '-Mask needs -InitImage: the mask says which part of that image to repaint' }
-  if ($Upscale -ne 0 -and ($Upscale -lt 1 -or $Upscale -gt 4)) { Fail '-Upscale is a factor from 1 to 4, for example 1.5' }
-  $extra = [ordered]@{}
+  if ($Upscale -ne 0 -and $Upscale -lt 1) { Fail '-Upscale is a factor of 1 or more, for example 1.5' }
+  $extra = [ordered]@{}; $sendExtra = [ordered]@{}
   # A comma separates two pairs only where another key= follows it, so a value
   # may hold commas of its own.
   foreach ($pair in @($Set | ForEach-Object { "$_" -split ',(?=\s*[A-Za-z_]\w*=)' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
     $at = $pair.IndexOf('=')
     if ($at -lt 1) { Fail "-Set takes key=value pairs (a SwarmUI parameter id and its value); got '$pair'" }
-    $extra[$pair.Substring(0, $at).Trim().ToLowerInvariant()] = $pair.Substring($at + 1)
+    $key = $pair.Substring(0, $at).Trim().ToLowerInvariant()
+    $extra[$key] = $pair.Substring($at + 1)
+    $sendExtra[$key] = Resolve-SetValue $key $extra[$key]
   }
   $loraNames = @(); $loraWeights = @()
   foreach ($item in (Split-List $Lora)) {
@@ -1832,20 +1937,33 @@ function Invoke-Generate {
   elseif ((Get-SwarmBackendState $port) -eq 'loading') { Wait-SwarmBackend $port $null '' }
 
   $session = New-SwarmSession $port
-  $body = Convert-PresetParams $entry.Value.param_map
   $models = Get-SwarmModels $port $session 'Stable-Diffusion'
+  if (-not $chosenPreset) {
+    # Nobody asked for the default preset by name: keep it only for a model it fits.
+    $byName = if ($Model) { $Model } elseif ($env:COMFY_FORGE_MODEL) { $env:COMFY_FORGE_MODEL } else { '' }
+    $wanted = if ($byName) { Resolve-SwarmModelName $models $byName 'model' } else { Select-PresetModel $models $Preset -Optional }
+    if (-not $wanted) { $wanted = [string]$models[0].name }
+    $fits = Select-ModelPreset $presets @($models | Where-Object { $_.name -eq $wanted })[0] $Preset
+    if ($fits -ne $Preset) {
+      $script:Model = $wanted
+      if ($fits) { $script:Preset = $fits; $entry = $presets.PSObject.Properties | Where-Object { $_.Name -eq $fits } | Select-Object -First 1 }
+      else { $script:Preset = 'none'; $plain = $true }
+      Note ("preset  {0} (picked for {1}; choose with -Preset)" -f $(if ($fits) { $fits } else { "none, SwarmUI's defaults" }), $wanted)
+    }
+  }
+  $body = if ($plain) { @{} } else { Convert-PresetParams $entry.Value.param_map }
   if ($Model) { $useModel = Resolve-SwarmModelName $models $Model 'model' }
   elseif ($body['model']) { $useModel = Resolve-SwarmModelName $models ([string]$body['model']) "the model of preset '$Preset'" }
   elseif ($env:COMFY_FORGE_MODEL) {
     $useModel = Select-PresetModel $models $Preset (Resolve-SwarmModelName $models $env:COMFY_FORGE_MODEL 'COMFY_FORGE_MODEL')
   }
   else { $useModel = Select-PresetModel $models $Preset }
+  $modelFile = @($models | Where-Object { $_.name -eq $useModel })[0]
   if ($Tileable) {
     # SwarmUI's seamless mode patches UNet convolutions. A transformer model (Anima,
     # FLUX, Z-Image...) fails inside the backend with an error that names neither
     # the model nor the option, so say it here, before anything is sent.
-    $entryOf = @($models | Where-Object { $_.name -eq $useModel })[0]
-    $family = ("{0} {1} {2}" -f $useModel, $entryOf.architecture, $entryOf.compat_class).ToLowerInvariant() -replace '[^a-z0-9]', ''
+    $family = ("{0} {1} {2}" -f $useModel, $modelFile.architecture, $modelFile.compat_class).ToLowerInvariant() -replace '[^a-z0-9]', ''
     if ($family -match 'anima|flux|zimage|krea|sd3|stablediffusionv3|hidream|qwen|chroma|lumina|hunyuan|wan2|auraflow|pixart|cascade') {
       Fail ("-Tileable works with UNet models (SDXL, SD 1.5), and $useModel is a transformer model. " +
             "Pass an SDXL model with -Model, or render without -Tileable and make the texture tile in Asset Forge (texture-tileable).")
@@ -1866,6 +1984,11 @@ function Invoke-Generate {
       $script:Width = [Math]::Max(64, [int]([Math]::Floor($size[0] / 16) * 16))
       $script:Height = [Math]::Max(64, [int]([Math]::Floor($size[1] / 16) * 16))
     }
+  }
+  elseif (-not $BoundParams.ContainsKey('Width') -and -not $BoundParams.ContainsKey('Height') -and
+    [int]$modelFile.standard_width -ge 256 -and [int]$modelFile.standard_height -ge 256) {
+    # No size asked for: the one the model was trained at (512 for SD 1.5, 1024 for most).
+    $script:Width = [int]$modelFile.standard_width; $script:Height = [int]$modelFile.standard_height
   }
   $useSeed = if ($Seed -lt 0) { Get-Random -Minimum 0 -Maximum 2147483647 } else { $Seed }
 
@@ -1911,7 +2034,7 @@ function Invoke-Generate {
     if (-not $body['refinerupscalemethod']) { $body['refinerupscalemethod'] = 'pixel-lanczos' }
     if (-not $body['refinercontrolpercentage']) { $body['refinercontrolpercentage'] = 0.4 }
   }
-  foreach ($k in $extra.Keys) { $body[$k] = $extra[$k] }
+  foreach ($k in $sendExtra.Keys) { $body[$k] = $sendExtra[$k] }
 
   Note ("preset {0} -> {1} at {2}x{3}, {4} image(s), seed {5}" -f $Preset, $useModel, $body['width'], $body['height'], $Count, $useSeed)
   $r = Invoke-SwarmApi $port 'GenerateText2Image' $body 1800
@@ -2223,9 +2346,13 @@ if ($Version) {
   Write-Output ('comfy-forge ' + (Get-Content -LiteralPath (Join-Path $Root 'VERSION') -Raw).Trim())
   exit 0
 }
-if ($Help) { $Verb = 'help' }
+if ($Help -and @('workflow', 'model3d', 'music', 'facevideo', 'dataset', 'window') -notcontains $Verb) { $Verb = 'help' }
 $verbs = @('status', 'capabilities', 'doctor', 'plan', 'route', 'start', 'stop', 'install', 'presets', 'generate', 'merge', 'mcp',
   'python', 'verify', 'help')
+# The Python lanes. PowerShell has already bound their --out, --set and --json to the
+# parameters above, so the tool gets the command line as it was typed instead.
+$toolLanes = [ordered]@{ workflow = 'workflow.py'; model3d = 'model3d.py'; music = 'music.py'; facevideo = 'facevideo.py'
+  dataset = 'anima_dataset.py'; window = 'image_window.py' }
 # Usage errors (exit 2) are found here, before any lane runs. `next` is the one command
 # that fits: the verb a typo was close to, else `plan`, which routes a request.
 $usageNext = @{
@@ -2240,10 +2367,26 @@ function Get-UsageNext([string]$For) {
   if ($usageNext.ContainsKey($For)) { return $usageNext[$For] }
   return "comfy-forge $For -Json"
 }
+if ($toolLanes.Contains($Verb)) {
+  $typedLine = @([Environment]::GetCommandLineArgs())
+  $at = -1
+  for ($i = 0; $i -lt $typedLine.Count - 1; $i++) {
+    if ((Split-Path -Leaf $typedLine[$i]) -eq (Split-Path -Leaf $PSCommandPath) -and $typedLine[$i + 1] -eq $Verb) { $at = $i + 2; break }
+  }
+  if ($at -lt 0) {
+    # Called from inside a PowerShell session: the host's command line is not this call.
+    $launcher = if ($Verb -eq 'window') { 'python TOOLS\image_window.py' } else { "TOOLS\$Verb.ps1" }
+    Stop-Usage "from inside a PowerShell session, call the $Verb lane through $launcher (this script's parameters would swallow its options)" `
+      "$launcher --help" "run $launcher with the same arguments" "$launcher --help"
+  }
+  . (Join-Path $PSScriptRoot 'py-launch.ps1')
+  [object[]]$forLane = @(if ($at -lt $typedLine.Count) { $typedLine[$at..($typedLine.Count - 1)] })
+  Invoke-ForgePython (Join-Path $PSScriptRoot $toolLanes[$Verb]) $forLane
+}
 if ($verbs -notcontains $Verb) {
   $typed = "$Verb".ToLowerInvariant()
-  $near = @($verbs | Where-Object { $typed.Length -ge 3 -and ($_.StartsWith($typed.Substring(0, 3)) -or $typed.Contains($_)) }) | Select-Object -First 1
-  Stop-Usage "unknown verb '$Verb'. Verbs: $($verbs -join ', ')" 'image-stack.ps1 generate -Prompt "a red apple" -Out out -Json' `
+  $near = @(@($verbs) + @($toolLanes.Keys) | Where-Object { $typed.Length -ge 3 -and ($_.StartsWith($typed.Substring(0, 3)) -or $typed.Contains($_)) }) | Select-Object -First 1
+  Stop-Usage "unknown verb '$Verb'. Verbs: $((@($verbs) + @($toolLanes.Keys)) -join ', ')" 'image-stack.ps1 generate -Prompt "a red apple" -Out out -Json' `
     $(if ($near) { "did you mean '$near'? Otherwise plan names the lane for a request" } else { 'use one of the verbs; plan names the lane and command for a request' }) `
     $(if ($near) { Get-UsageNext $near } else { Get-UsageNext 'plan' })
 }

@@ -111,7 +111,7 @@ $caps = $null
 try { $caps = $r.Text | ConvertFrom-Json } catch { }
 $lanes = @()
 if ($caps -and $caps.lanes) { $lanes = @($caps.lanes.PSObject.Properties.Name) }
-$wanted = @('image', 'model3d', 'music', 'dataset', 'merge', 'mcp')
+$wanted = @('image', 'workflow', 'model3d', 'music', 'facevideo', 'dataset', 'merge', 'mcp')
 if ($r.Exit -eq 0 -and $caps -and -not @($wanted | Where-Object { $lanes -notcontains $_ }).Count -and
     $caps.version -eq (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim() -and $caps.backend.start -match 'start') {
   Pass 'capabilities is valid JSON with every lane, the version and the start command'
@@ -269,7 +269,7 @@ try {
 } finally { Remove-Item -LiteralPath $launchTmp -Force -ErrorAction SilentlyContinue }
 
 # --- 2. call graph: no call to a missing helper ------------------------------
-$files = @($cli) + @(Get-ChildItem (Join-Path $repo 'TOOLS') -Filter '*-lib.ps1' | ForEach-Object FullName)
+$files = @($cli) + @(Get-ChildItem (Join-Path $repo 'TOOLS') -Filter '*-lib.ps1' | ForEach-Object FullName) + @(Join-Path $repo 'TOOLS\py-launch.ps1')
 $defined = @{}
 $calls = @{}
 foreach ($f in $files) {
@@ -468,6 +468,8 @@ foreach ($case in @(
     @{ Ask = 'a 3D model of a dragon creature'; Lane = 'model3d'; Has = '--prompt "<object>"|--budget character'; Not = '--image' },
     @{ Ask = 'a lofi song with vocals, 2.5 minutes'; Lane = 'music'; Has = '--lyrics-file|--duration 150 '; Not = '--instrumental' },
     @{ Ask = 'boss theme, no vocals, 90 seconds of music'; Lane = 'music'; Has = '--instrumental|--duration 90 '; Not = '--lyrics' },
+    @{ Ask = 'a 10 second video of a dragon flying'; Lane = 'workflow'; Has = 'templates "|video|dragon'; Not = ' of ' },
+    @{ Ask = 'animate this portrait to wink'; Lane = 'facevideo'; Has = 'pose --image'; Not = 'templates' },
     @{ Ask = 'prepare a tagged folder for LoRA training'; Lane = 'dataset'; Has = 'inspect'; Not = 'generate' })) {
   $r = Invoke-Cli @('route', '-Prompt', $case.Ask)
   $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
@@ -478,6 +480,13 @@ foreach ($case in @(
     Pass "route sends '$($case.Ask)' to $($case.Lane) with the options it asks for"
   } else { Fail "route '$($case.Ask)': exit=$($r.Exit) first=$(if ($j) { $j.routes[0].lane }) $($r.Text.Substring(0, [Math]::Min(200, $r.Text.Length)))" }
 }
+$r = Invoke-Cli @('plan', 'turn', 'day', 'into', 'dusk')
+$j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
+if ($r.Exit -eq 0 -and $j -and -not @($j.routes).Count -and $j.next -match 'workflow\.py.* templates "day dusk"') { Pass 'a request no lane names becomes a search over the ComfyUI workflows' }
+else { Fail "plan without a lane: exit=$($r.Exit) $($r.Text.Trim())" }
+$r = Invoke-Cli @('music', 'build', '--tags', 'dub techno, slow', '--duration', '30', '--set', 'cfg=2')
+if ($r.Exit -eq 0 -and $r.Text -match 'dub techno, slow') { Pass 'a lane name runs that lane with its options as typed' }
+else { Fail "music through the CLI: exit=$($r.Exit) $($r.Text.Substring(0, [Math]::Min(300, $r.Text.Length)))" }
 $r = Invoke-Cli @('route')
 if ($r.Exit -eq 2 -and $r.Text -match 'example:') { Pass 'route without -Prompt is a usage error that says how to call it' }
 else { Fail "route without -Prompt: exit=$($r.Exit) $($r.Text.Trim())" }

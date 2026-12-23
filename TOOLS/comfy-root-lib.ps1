@@ -10,6 +10,8 @@
 # Never throws: a candidate on a drive that does not exist is simply not a match
 # (Join-Path raised "Cannot find drive" for D:\ComfyUI on a machine with no D:).
 
+. (Join-Path $PSScriptRoot 'ps-env.ps1')
+
 function Test-ComfyModelsRoot([string]$Root) {
     if ([string]::IsNullOrWhiteSpace($Root)) { return $false }
     try { return (Test-Path -LiteralPath ([IO.Path]::Combine($Root, 'models')) -PathType Container) }

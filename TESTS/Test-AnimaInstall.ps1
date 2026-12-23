@@ -147,7 +147,7 @@ if ($free.Count -ge 2) {
 #     tiny manifest (its URL is dead: nothing can be downloaded).
 $pack = Join-Path $fx 'pack'
 New-Item -ItemType Directory -Force -Path (Join-Path $pack 'TOOLS'), (Join-Path $pack 'presets') | Out-Null
-foreach ($n in 'Ensure-AnimaSwarmUI.ps1', 'model-install-lib.ps1', 'comfy-root-lib.ps1') {
+foreach ($n in 'Ensure-AnimaSwarmUI.ps1', 'model-install-lib.ps1', 'comfy-root-lib.ps1', 'ps-env.ps1') {
   Copy-Item -LiteralPath (Join-Path $PackRoot ('TOOLS\' + $n)) -Destination (Join-Path $pack 'TOOLS')
 }
 Copy-Item -LiteralPath (Join-Path $PackRoot 'presets\presets.json') -Destination (Join-Path $pack 'presets')

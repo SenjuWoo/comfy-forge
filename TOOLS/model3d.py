@@ -38,8 +38,9 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import music  # noqa: E402
 from music import (WARNINGS, BackendError, UsageError, check_report, ensure_backend, fail_line,  # noqa: E402
-                   http_bytes, http_json, image_stack, no_backend_message, powershell, resolve_backend, save_bytes,
-                   slug, tool_version, unexpected, unique_path, visible_options, wait_for, warn, warnings_to)
+                   http_bytes, http_json, image_stack, no_backend_message, patch_graph, powershell, resolve_backend,
+                   save_bytes, slug, tool_version, unexpected, unique_path, visible_options, wait_for, warn,
+                   warnings_to)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATES = os.path.join(REPO, "presets", "3d")
@@ -808,9 +809,10 @@ def run_generate(args, out_stream=sys.stdout):
     name = args.name or os.path.splitext(os.path.basename(args.image or (views or {}).get("front") or "model"))[0]
     out_dir = os.path.abspath(args.out)
     # Validate the whole graph before any backend work.
-    build_graph(variant, image="placeholder.png" if spec["input"] == "image" or not views else None,
+    checked = build_graph(variant, image="placeholder.png" if spec["input"] == "image" or not views else None,
                 views={v: "placeholder.png" for v in views} if views else None, sheet_size=sheet or (1024, 1024),
                 name=name, seed=args.seed)
+    patch_graph(checked, args.set)
     if args.game_ready:
         check_game_ready(args, log)
 
@@ -828,6 +830,7 @@ def run_generate(args, out_stream=sys.stdout):
         remote_image = upload_image(base, image_path) if image_path else None
         graph = build_graph(variant, image=remote_image, views=remote_views, sheet_size=sheet, name=name,
                             seed=args.seed)
+        patch_graph(graph, args.set)
         problems = preflight(base, graph, variant)
         if problems:
             for p in problems[:-1]:
@@ -974,6 +977,7 @@ def cmd_build(args):
     graph = build_graph(variant, image=os.path.basename(args.image) if args.image else None,
                         views={v: os.path.basename(p) for v, p in views.items()} if views else None,
                         sheet_size=sheet, name=args.name or "model", seed=args.seed)
+    patch_graph(graph, args.set)
     text = json.dumps(graph, indent=2, ensure_ascii=False)
     if args.out:
         with open(args.out, "w", encoding="utf-8") as fh:
@@ -997,6 +1001,7 @@ def make_parser():
                                         "(front, left, back, right, side by side)")
         sp.add_argument("--views", help="pixal3d-multi: front[,left,back,right] as separate square pictures")
         sp.add_argument("--name", default="", help="file name stem for the result, e.g. 'rune-axe'")
+        sp.add_argument("--set", action="extend", nargs="+", metavar="NODE.INPUT=VALUE", help='set any node input of the graph (the backend checks it); `build` prints the graph; repeatable')
         sp.add_argument("--seed", type=int, default=None,
                         help="replace every sampler seed; default: the template's fixed seeds, so a run repeats")
 

@@ -447,12 +447,22 @@ def test_cli():
 
         r = run_cli(["generate", "--tags", "pop", "--out", out], "http://127.0.0.1:1")
         check(r.returncode == 3, "no backend at --url: exit 3 (unverified), not a pass")
-        for bad_args, why in ((["--duration", "9000"], "duration out of range"), (["--key", "H sharp"], "bad key"),
-                              (["--language", "xx"], "unknown language"), (["--count", "0"], "zero takes"),
+        for bad_args, why in ((["--duration", "0"], "no duration"), (["--key", "H sharp"], "bad key"),
+                              (["--set", "nope=1"], "--set on an input the graph has not"), (["--count", "0"], "zero takes"),
                               (["--seed", "-4"], "negative seed")):
             before = len(Stub.submitted)
             r = run_cli(["generate", "--tags", "pop", "--out", out] + bad_args, url)
             check(r.returncode == 2 and len(Stub.submitted) == before, f"{why}: exit 2 before anything is sent")
+        r = run_cli(["generate", "--tags", "pop", "--out", out, "--variant", "aio", "--language", "xx", "--duration", "700",
+                     "--set", "KSampler.sampler_name=er_sde", "14.cfg=1.5"], url)
+        sent = Stub.submitted[-1]
+        check(r.returncode == 0 and "not one ACE-Step 1.5 documents" in r.stdout and sent["11"]["inputs"]["language"] == "xx"
+              and sent["13"]["inputs"]["seconds"] == 700.0, "an undocumented language or length is sent, not refused here")
+        check(sent["14"]["inputs"]["sampler_name"] == "er_sde" and sent["14"]["inputs"]["cfg"] == 1.5,
+              "--set reaches any input of the graph, several after one --set")
+        take = json.loads(r.stdout.strip().splitlines()[-1])["files"][0] + ".json"
+        r = run_cli(["generate", "--from", take, "--out", out], url)
+        check(r.returncode == 0 and Stub.submitted[-1]["14"]["inputs"]["sampler_name"] == "er_sde", "--from replays --set")
         r = run_cli(["generate", "--tags", "   ", "--out", out], url)
         check(r.returncode == 2, "empty tags: exit 2")
         r = run_cli(["generate", "--out", out], url)

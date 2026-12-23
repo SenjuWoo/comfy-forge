@@ -58,6 +58,29 @@ $foreign = [pscustomobject]@{ name = 'pack-b'; url = 'https://github.com/other/p
 $st = Get-NodePackState $dir $foreign
 Check ($st.State -eq 'foreign-repo') 'a checkout of another repository is foreign-repo'
 
+# --- can ComfyUI load it: a separate question ---------------------------------
+Check (-not (Test-PackUsable $dir $st)) 'a pack with no __init__.py is not usable'
+Set-Content -LiteralPath (Join-Path $b '__init__.py') -Value 'NODE_CLASS_MAPPINGS = {}'
+Check (Test-PackUsable $dir (Get-NodePackState $dir $foreign)) 'a fork ComfyUI can load is usable'
+Remove-Item -LiteralPath (Join-Path $b '__init__.py')
+
+# --- moving an older checkout to the pin ---------------------------------------
+$up = New-Repo 'upstream' $url
+$old = (& git -C $up rev-parse HEAD | Out-String).Trim()
+Set-Content -LiteralPath (Join-Path $up 'a.txt') -Value 'y = 2'
+& git -C $up commit -q -am second 2>$null
+$new = (& git -C $up rev-parse HEAD | Out-String).Trim()
+& git clone -q $up (Join-Path $dir 'pack-old') 2>$null
+& git -C (Join-Path $dir 'pack-old') checkout -q $old 2>$null
+Check ((Update-DriftedPack $dir (Pin 'pack-old' $new)) -eq 'updated') 'a clean older checkout moves to the tested commit'
+Check ((& git -C (Join-Path $dir 'pack-old') rev-parse HEAD | Out-String).Trim() -eq $new) 'and is at it'
+Check ((Update-DriftedPack $dir (Pin 'pack-old' $old)) -like 'kept:*newer*') 'a checkout newer than the pin stays'
+& git -C (Join-Path $dir 'pack-old') checkout -q $old 2>$null
+Set-Content -LiteralPath (Join-Path $dir 'pack-old\a.txt') -Value 'my edit'
+Check ((Update-DriftedPack $dir (Pin 'pack-old' $new)) -like 'kept:*local changes*') 'an edited checkout stays'
+Check ((Get-Content -LiteralPath (Join-Path $dir 'pack-old\a.txt') -Raw).Trim() -eq 'my edit') 'with the edit in it'
+Check ((Update-DriftedPack $dir (Pin 'upstream' ('0' * 40))) -like 'failed:*') 'a pin that cannot be fetched is a failure, not a silent keep'
+
 # --- no origin --------------------------------------------------------------
 $c = New-Repo 'pack-c' $null
 $shaC = (& git -C $c rev-parse HEAD | Out-String).Trim()

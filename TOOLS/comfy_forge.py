@@ -5,7 +5,9 @@
     comfy-forge doctor                    every lane and its health (image-stack.ps1 doctor)
     comfy-forge capabilities [command]    this entry point's commands, generated from the parser
     comfy-forge image <verb> [options]    TOOLS/image-stack.ps1 <verb> ... (generate, start, stop, merge, ...)
+    comfy-forge workflow templates|show|fetch|run <args>        any ComfyUI workflow
     comfy-forge model3d|music|facevideo|dataset|window <args>   the matching TOOLS/*.py tool
+    comfy-forge generate|start|stop|install|... [options]       an image verb without the word `image`
 
 The lane tools keep their own JSON contracts and exit codes; this entry point passes their
 stdout, stderr and exit code through unchanged. Its own commands print one JSON document.
@@ -23,7 +25,9 @@ from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
+IMAGE_VERBS = ("status", "route", "start", "stop", "install", "presets", "generate", "merge", "mcp", "python", "verify")
 PY_LANES = {
+    "workflow": ("workflow.py", "any ComfyUI workflow: shipped templates, a workflow file, the graph in a PNG"),
     "model3d": ("model3d.py", "3D model (.glb) from a picture or text, optionally game-ready"),
     "music": ("music.py", "songs and instrumentals (ACE Music V1 Flash, ACE-Step 1.5)"),
     "facevideo": ("facevideo.py", "portrait pose, morph or video"),
@@ -175,6 +179,9 @@ def main(argv: list[str] | None = None) -> int:
         if "--help" in rest or "-h" in rest:
             rest = ["--help"]
         r = _ps(rest, capture=False)
+        return r if isinstance(r, int) else r.returncode
+    if argv and argv[0] in IMAGE_VERBS:
+        r = _ps(argv, capture=False)
         return r if isinstance(r, int) else r.returncode
     if argv and argv[0] in PY_LANES:
         env = dict(os.environ, PYTHONIOENCODING="utf-8")

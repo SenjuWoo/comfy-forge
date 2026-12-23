@@ -32,6 +32,8 @@ CHECKPOINTS = [
     {"name": "Anima/Anime/3.8B/Deep.safetensors", "architecture": "anima", "compat_class": "anima"},
     {"name": "Anima/Anime/woomix.safetensors", "architecture": "anima", "compat_class": "anima"},
     {"name": "SDXL/dup.safetensors", "architecture": "stable-diffusion-xl-v1-base", "compat_class": "stable-diffusion-xl-v1"},
+    {"name": "Flux/klein-new.safetensors", "architecture": "flux-3-klein", "compat_class": "flux-3", "standard_width": 768, "standard_height": 768},
+    {"name": "Other/tomorrow-1b.safetensors", "architecture": None, "compat_class": None},
     {"name": "SDXL/alt/dup.safetensors", "architecture": "stable-diffusion-xl-v1-base", "compat_class": "stable-diffusion-xl-v1"},
 ]
 LORAS = [{"name": "Anima/Styles/ink.safetensors"}, {"name": "Anima/Body/big.safetensors"}]
