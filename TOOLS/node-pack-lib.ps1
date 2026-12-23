@@ -1,9 +1,11 @@
 # Node-pack state evaluation, kept in its own file so tests can load it without
 # running the CLI. `image-stack.ps1` dot-sources this.
 #
-# One rule: a directory is not an installation. "locked" means the right
-# repository, at the pinned commit, with a status command that actually ran and
-# reported no changes. Everything else is named for what it is.
+# Two questions, kept apart. Which commit is it: "locked" means the right repository,
+# at the pinned commit, with a status command that ran and reported no changes;
+# everything else is named for what it is. Can ComfyUI load it: Test-PackUsable. The
+# pinned commit is the tested one, not the only one that works, so a newer checkout or
+# a fork never makes a lane "not ready".
 
 function Get-OriginSlug([string]$Url) {
   # git@github.com:o/r.git, https://github.com/o/r, https://github.com/o/r.git
@@ -81,6 +83,35 @@ function Get-NodePackState([string]$Dir, $Pin) {
     return [pscustomobject]@{ Name = $Pin.name; State = 'dirty'; Sha = $head; Pin = $Pin.sha; Detail = $null }
   }
   return [pscustomobject]@{ Name = $Pin.name; State = 'locked'; Sha = $head; Pin = $Pin.sha; Detail = $null }
+}
+
+function Test-PackUsable([string]$Dir, $State) {
+  # ComfyUI loads a folder under custom_nodes through its __init__.py, whatever git says.
+  if ($State.State -eq 'missing') { return $false }
+  return (Test-Path -LiteralPath (Join-Path (Join-Path $Dir $State.Name) '__init__.py') -PathType Leaf)
+}
+
+function Update-DriftedPack([string]$Dir, $Pin) {
+  <#
+    Moves a clean checkout of the pinned repository forward to the pinned commit.
+    Returns 'updated', 'kept:<reason>' or 'failed:<reason>'. Local edits, commits that
+    are not on the way to the pin, and checkouts newer than the pin stay as they are.
+  #>
+  $dest = Join-Path $Dir $Pin.name
+  $status = Invoke-GitText $dest @('status', '--porcelain')
+  if ($status.Code -ne 0) { return 'failed:git status failed' }
+  if ($status.Out) { return 'kept:it has local changes' }
+  if ((Invoke-GitText $dest @('cat-file', '-e', ($Pin.sha + '^{commit}'))).Code -ne 0) {
+    $null = Invoke-GitText $dest @('fetch', '--quiet', 'origin')
+    if ((Invoke-GitText $dest @('cat-file', '-e', ($Pin.sha + '^{commit}'))).Code -ne 0) {
+      return 'failed:the pinned commit could not be fetched'
+    }
+  }
+  if ((Invoke-GitText $dest @('merge-base', '--is-ancestor', 'HEAD', $Pin.sha)).Code -ne 0) {
+    return 'kept:it is newer than the tested commit, or has commits of its own'
+  }
+  if ((Invoke-GitText $dest @('checkout', '--quiet', $Pin.sha)).Code -ne 0) { return 'failed:git checkout failed' }
+  return 'updated'
 }
 
 function Clear-OccupiedPackDir([string]$Dest) {

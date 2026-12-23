@@ -4,11 +4,9 @@
 and `param_map` settings. It is preset data, not a ComfyUI node-graph workflow.
 Do not submit it to a workflow API or assume it installs models/custom nodes.
 
-Keep a backup before importing into a matching frontend. Resolve the selected
-model, VAE, sampler and scheduler against the installed backend; preserve local
-choices when names differ. Hardware/model-specific descriptions are tuning
-intent, not controlled quality or speed benchmarks. JSON parsing is checked by
-`TESTS/Test-AnimaInstall.ps1`; GPU generation and frontend import are not.
+`generate` reads this file itself; importing it into SwarmUI's Presets tab is only for using them in the
+window. The settings are starting points that rendered well, not a limit: `-Steps`, `-Cfg` and `-Set`
+override any of them, and `-Preset none` leaves the choice to SwarmUI.
 
 Three Anima presets use RES4LYF names (`beta57`, `res_2s`, `bong_tangent`). They
 work in SwarmUI once the RES4LYF node pack is installed (`image-stack.ps1 install`

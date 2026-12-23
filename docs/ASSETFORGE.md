@@ -37,7 +37,7 @@ What Asset Forge, or any other caller, can rely on:
 | `image-stack.ps1 generate` | `-Prompt -Preset -Model -Width -Height -Seed -Count -Steps -Cfg -Out -Port`; newer: `-Negative -InitImage -Creativity -Mask -Lora -Transparent -Tileable -Upscale -Set -Json -NoStart` | images in `-Out`, a `.json` sidecar per image, with `-Json` a closing line `{"files","seed","seeds","model","preset","width","height"}`; exit 0 or 1 |
 | `music.py generate` | `--url --out --timeout --seed` and the prompt flags | closing line `{"variant","seed","seeds","files","takes"}`; exit 0, 1, 2, 3 |
 | `model3d.py generate` | `--image` / `--views` / `--prompt`, `--variant --name --out --seed --game-ready --budget --url --no-start --timeout` | closing line `{"variant","name","files","model","splat","game_ready","game_ready_error","triangles","game_ready_triangles","image"}`; exit 0, 1, 2, 3 |
-| `image-stack.ps1 capabilities` | none | one JSON object: `backend`, `lanes.image|model3d|music|dataset|merge|mcp` each with `ready`, `command`, `fix` |
+| `image-stack.ps1 capabilities` | none | one JSON object: `backend`, `lanes.image|workflow|model3d|music|facevideo|dataset|merge|mcp` each with `ready`, `command`, `fix` |
 | `image-stack.ps1 start` / `stop` | `-Wait <seconds>` | exit 0 when the backend answers / is gone |
 | `image-stack.ps1 python` | none | one line: the interpreter of the stack's ComfyUI |
 

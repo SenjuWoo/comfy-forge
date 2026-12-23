@@ -1,28 +1,22 @@
 # STATE
 
-**Version** - 0.19.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+**Version** - 0.20.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
-**Goal** - the generative lane for an agent that writes only text and code: prompt to
-image, to game-ready 3D model, to song, to a moving portrait, through a local SwarmUI/ComfyUI, with no
-window or manual server start, and a clean hand-off to Asset Forge. It also keeps
-that stack installed, merges checkpoints, and prepares LoRA datasets. No training,
-no upload.
+**Goal** - the generative lane for an agent that writes only text and code: whatever the local
+SwarmUI/ComfyUI can make (image, video, song, 3D model, any workflow), with no window or manual server
+start, and a clean hand-off to Asset Forge. It also keeps that stack installed, merges checkpoints, and
+prepares LoRA datasets. No training, no upload. No list, preset or limit in it may stop a newer model.
 
-**NEXT ACTION** - release 0.19.0 (committed, not pushed): `docs/MAINTAINERS.md` ("Releasing").
-Release Asset Forge 0.30.0 first: `docs/GAME-READY.md` states its budgets (0.29.1 still works, with its older rules).
-Then, with the backend up, one wide render (`generate -Set aspectratio=16:9`) and
-`TESTS/test_mcp_handshake.py --workflow`. After that the open `PLAN.md` rows, which need the operator.
+**NEXT ACTION** - nothing open that an agent can do alone: the `PLAN.md` rows need the operator (a
+download or a clean machine). Before new work: `lesson-inbox/`, `comfy-forge doctor`, and whether
+`upstreams.json` has moved.
 
-**Last known-good** - v0.18.4, released 2026-12-18 (merge commit 14d77c7), is what is installed
-elsewhere. 0.19.0 has passed the full gate without a backend; what was run and seen for it is in
-`QUALITY.md`. The last real renders, songs and node-pack checks are 0.18.4's (SwarmUI 786a93a5,
-ComfyUI 0.49.3) and, per model, 0.18.0's.
+**Last known-good** - the newest release tag. What was run and seen for this version is in `QUALITY.md`.
 
 **How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (open rows with
 their verify command), `DECISIONS.md` (why), `docs/MAINTAINERS.md` (owners, rules,
-release steps). Lessons from other sessions: `lesson-inbox/` (read first, fold in,
-close). The installed commands (`comfy-forge`, `comfy-3d`, `comfy-music`,
+release steps). Lessons from other sessions: `lesson-inbox/` (read first, fold in, close). The installed commands (`comfy-forge`, `comfy-3d`, `comfy-music`,
 `comfy-dataset`) run this checkout: keep every commit runnable and end on `main` at
 the release tag.
 
@@ -43,26 +37,21 @@ folder (last 10 kept) and is recorded in `backend.json` there. The state folder 
 
 **Unverified** - stated, not claimed:
 - A clean-machine install, and a standalone (non-SwarmUI) ComfyUI install from zero.
-- PowerShell 7 outside CI (local runs use Windows PowerShell 5.1).
-- Python 3.15 outside CI (no local 3.15; the `test-python-315` job is its only run). Python 3.14 is
-  the other way round: the local gate runs on it, CI does not.
-- `comfyui-mcp` 1.1.0 against a real backend, and `aspectratio` / `--budget character` on a real render.
+- PowerShell 7 as the host outside CI (local runs use Windows PowerShell 5.1); Python 3.15 outside CI.
+- A general video template through `workflow` (no such weights here; the Wan face video is the only video run).
 - The five split ACE-Step 1.5 music variants, and the `trellis2` 3D variant (weights not installed).
-- FLUX.3 Klein image edits with prompt images (text-to-image was run).
 - The four-way merge graph end to end in CI (needs the donor set and a GPU).
-- ComfyUI newer than the version in the lock (0.49.3).
-- Face video beyond the tested paths: the 1B Sapiens2 checkpoint, crowd or
-  strongly tilted full-frame inputs, and the upstream LTX 2.5 / MiniMax H3 workflows
-  (`docs/FACE-VIDEO.md`, "Verified and not verified").
+- Face video with the 1B Sapiens2 checkpoint, crowds or strongly tilted full-frame inputs.
 
 **Dead ends** - sanitizing only `/` in generated names: SwarmUI already strips `/` and
 `\` from the prompt part, so the failing downloads came from `[ ]` (wildcards in
 Windows PowerShell 5.1 `-OutFile`/`-Destination`) and path length, not from slashes.
 Verifying a SwarmUI model by whole-file SHA-256 alone: SwarmUI re-saves headers with its
 metadata, so the length changes; compare `tensor_sha256` instead. Hunting a separate Comfy
-Desktop or ComfyUI install: comfy-forge uses SwarmUI's bundled ComfyUI, and Comfy Desktop was
-only a Comfy Cloud shell (uninstalled 2026-12-17).
+Desktop or ComfyUI install: comfy-forge uses SwarmUI's bundled ComfyUI. Passing `--option value` lanes
+through PowerShell parameters: `-File` binds them to the script; the lanes read the raw command line.
 
-**Map** - `TOOLS/image-stack.ps1` (the `comfy-forge` CLI), `TOOLS/*.py` lane tools,
+**Map** - `TOOLS/image-stack.ps1` (the `comfy-forge` CLI, which hands the other lanes to their
+scripts), `TOOLS/*.py` lane tools (`workflow_graph.py` is the workflow-to-API converter),
 `TOOLS/preflight.ps1` (the gate), `TOOLS/build_release.py` (the archive), `presets/`
 (templates locked by tests), `docs/` (guides; each opens with its rules for agents).

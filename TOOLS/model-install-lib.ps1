@@ -24,6 +24,8 @@
 # TOOLS/Install-Tagger.ps1 and TESTS/Test-ModelInstall.ps1, so the tests exercise
 # this code rather than a copy of it.
 
+. (Join-Path $PSScriptRoot 'ps-env.ps1')
+
 function Get-ModelPartialIdentity {
     param([string]$Sha256, [long]$Bytes)
     # Ties a partial file to one exact expected artifact: a changed manifest must

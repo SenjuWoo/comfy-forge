@@ -2,7 +2,7 @@
 
 `<SwarmUI>` below is your SwarmUI folder. `powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 python` prints the interpreter the stack uses, so the long path never has to be typed.
 
-Two layers. The fast layer runs anywhere in under two minutes; the live layer needs
+Two layers. The fast layer runs anywhere in a few minutes; the live layer needs
 a real ComfyUI with models and a GPU, and it is the only layer that proves the
 installation actually renders.
 
@@ -11,8 +11,8 @@ installation actually renders.
 From the repo root, in Windows PowerShell 5.1 or PowerShell 7:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify            # every check, about 100 s
-powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Quick     # skips the slow suites, about 45 s
+powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify            # every check
+powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Quick     # skips the slow suites
 powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Only music  # checks whose name or file matches
 powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 verify -Json      # one JSON object ending in `failures`
 ```
@@ -74,7 +74,10 @@ python TOOLS\model3d.py check --variant all
 python TOOLS\model3d.py generate --image out\live\<the image>.png --name apple --game-ready
 ```
 
-The first line starts the backend if it is down. Look at the image and open the `.glb`:
+The workflow lane is proven the same way: `comfy-forge workflow templates --ready` lists what can run with
+the models on this machine; run one and open the file.
+
+The first `generate` starts the backend if it is down. Look at the image and open the `.glb`:
 a file arriving is not proof that it is good.
 
 `TESTS\test_generate.py` and `TESTS\test_model3d.py` need none of that. They run the real

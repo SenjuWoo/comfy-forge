@@ -75,14 +75,12 @@ and SHA-256 match the manifest; a different file already there is kept as
 
 ## Important facts for an agent
 
-- **RES4LYF names DO work in SwarmUI, once the pack is installed.** Earlier notes
-  in this file claimed the opposite; that was wrong. RES4LYF appends `beta57`,
+- **RES4LYF names work in SwarmUI once the pack is installed.** RES4LYF appends `beta57`,
   `bong_tangent`, `res_2s`, `res_2m`, `rk_beta` to ComfyUI's
   `SCHEDULER_NAMES` / `SAMPLER_NAMES`, and
   `ComfyUIBackendExtension.AssignValuesFromRaw` merges whatever `KSampler`
   reports (`SamplerParam` / `SchedulerParam`, "(New in KS)") into SwarmUI's own
-  dropdowns at startup. Verified: schedulers went 9 → 11 and samplers 45 → 64
-  after installing RES4LYF and restarting.
+  dropdowns at startup.
   `install` clones it into `custom_nodes`; **restart SwarmUI afterwards**, because
   the list is read when the backend connects.
 - **`anima_beta57` is a HaDeS alias, not a ComfyUI name.** It is implemented in

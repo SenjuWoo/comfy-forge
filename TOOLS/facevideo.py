@@ -481,6 +481,12 @@ def cmd_check(args):
 
 
 def _graph_for_args(args, upload):
+    graph = _mode_graph(args, upload)
+    music.patch_graph(graph, args.set)
+    return graph
+
+
+def _mode_graph(args, upload):
     """Build this command's graph; `upload(path) -> backend name` abstracts the backend."""
     mode = args.mode if args.command == "build" else args.command
     if mode == "morph":
@@ -608,6 +614,7 @@ def add_common(sp):
     sp.add_argument("--name", default=None, help="file-name stem for the outputs and sidecar")
     sp.add_argument("--url", default=os.environ.get("COMFYUI_URL"), help=URL_HELP)
     sp.add_argument("--no-start", action="store_true", help="refuse instead of starting the backend headless")
+    sp.add_argument("--set", action="extend", nargs="+", metavar="NODE.INPUT=VALUE", help='set any node input of the graph (the backend checks it); `build` prints the graph; repeatable')
     sp.add_argument("--timeout", type=int, default=0, help="seconds to wait for the render (0 = mode default)")
 
 
@@ -629,8 +636,9 @@ def make_parser():
         add_common(sp)
         sp.add_argument("--frames", type=int, default=81, help="output frames (81 = the upstream workflows)")
         if mode in ("pose", "video"):
-            sp.add_argument("--template", default="eyebrow_wave_wink", choices=FACEFX_TEMPLATES,
-                            help="Face Motion FX template (default eyebrow_wave_wink)")
+            sp.add_argument("--template", default="eyebrow_wave_wink", metavar="NAME",
+                            help="Face Motion FX template of the installed node pack, default eyebrow_wave_wink; "
+                                 "known: " + ", ".join(FACEFX_TEMPLATES))
         if mode == "morph":
             sp.add_argument("--expression", action="append", default=None,
                             help="expression reference image; repeatable (the morph template takes 3)")
@@ -646,12 +654,13 @@ def make_parser():
     b.add_argument("--image", required=True)
     b.add_argument("--expression", action="append", default=None)
     b.add_argument("--frames", type=int, default=81)
-    b.add_argument("--template", default="eyebrow_wave_wink", choices=FACEFX_TEMPLATES)
+    b.add_argument("--template", default="eyebrow_wave_wink", metavar="NAME")
     b.add_argument("--prompt", default=None)
     b.add_argument("--hint", default=None)
     b.add_argument("--width", type=int, default=512)
     b.add_argument("--height", type=int, default=704)
     b.add_argument("--seed", type=int, default=42)
+    b.add_argument("--set", action="extend", nargs="+", metavar="NODE.INPUT=VALUE", help='set any node input of the graph (the backend checks it); `build` prints the graph; repeatable')
     b.add_argument("--name", default="facevideo")
     b.add_argument("--out", dest="out_file", default=None, help="graph file (default: stdout)")
     return ap

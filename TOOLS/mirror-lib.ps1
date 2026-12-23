@@ -9,6 +9,8 @@
 # (kernel32), and the link from New-Item with the target escaped, because
 # PowerShell 5.1 resolves New-Item's -Value as a wildcard ([ ] in a name).
 
+. (Join-Path $PSScriptRoot 'ps-env.ps1')
+
 function Initialize-FileIdApi {
   if ('ComfyForge.FileId' -as [type]) { return $true }
   try {

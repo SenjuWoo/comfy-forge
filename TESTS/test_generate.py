@@ -189,7 +189,7 @@ def run(b):
     check(code == 1 and not listening(b.port), "generate -Port never starts a backend of its own", text)
     for args, what in ((["-Set", "novalue"], "-Set without ="), (["-Mask", "m.png"], "-Mask without -InitImage"),
                        (["-InitImage", "missing.png"], "a missing -InitImage"), (["-Creativity", "3"], "-Creativity out of range"),
-                       (["-Upscale", "9"], "-Upscale out of range"), (["-Count", "0"], "-Count 0")):
+                       (["-Upscale", "0.5"], "-Upscale below 1"), (["-Set", "initimage=@missing.png"], "-Set with a missing @file"), (["-Count", "0"], "-Count 0")):
         code, text = b.cli("generate", "-Prompt", "x", *args)
         check(code == 1 and not listening(b.port), f"{what} is refused before a backend is started", text)
 
@@ -279,7 +279,7 @@ def run(b):
     check(code == 1 and "woomix" in text, "an unknown -Model is refused and the installed ones are listed", text)
     code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "SDXL Illustrious - Quality")
     check(code == 1 and "preset" in text, "a preset whose own model is not installed is refused", text)
-    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "FLUX3 Klein - Fast (8 steps)")
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "Krea 2 Turbo - Native")
     check(code == 1 and "no installed model fits" in text, "a preset with no installed model of its family is refused", text)
     check(len(b.requests()) == before + 1, "none of the refused renders reached the backend")
     code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "SDXL Base - Realism Quality")
@@ -291,6 +291,41 @@ def run(b):
     code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "SDXL Base - Realism Quality", env=env)
     check(code == 0 and b.requests()[-1]["model"] == "SDXL/dup.safetensors" and "not of this preset's family" in text,
           "COMFY_FORGE_MODEL is a per-family default: an SDXL preset still gets an SDXL model", text)
+
+    # --- a model of another family, or of none this tool knows ---------------------
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Model", "Flux/klein-new", "-Json")
+    sent = b.requests()[-1]
+    check(code == 0 and (last_json(text) or {}).get("preset", "").startswith("FLUX3 Klein") and sent["width"] == 768,
+          "-Model without -Preset takes a preset of that model's family and the model's own size", text)
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Model", "tomorrow-1b", "-Json")
+    sent = b.requests()[-1]
+    check(code == 0 and (last_json(text) or {}).get("preset") == "none" and "steps" not in sent and "sampler" not in sent,
+          "a model of a family no preset covers renders on SwarmUI's defaults, not another family's settings", text)
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Model", "Deep", "-Preset", "none", "-Json")
+    check(code == 0 and "steps" not in b.requests()[-1], "-Preset none sends no preset settings", text)
+    ref = os.path.join(b.root, "ref.png")
+    with open(ref, "wb") as fh:
+        fh.write(backend_stub.png(8, 8))
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Set", f"promptimages=@{ref}|@{ref}", "-Json")
+    sent = str(b.requests()[-1].get("promptimages"))
+    check(code == 0 and sent.count("data:image/png;base64,") == 2 and "|" in sent, "-Set key=@file sends pictures as data", text)
+
+    size = lambda: (b.requests()[-1]["width"], b.requests()[-1]["height"])  # noqa: E731
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "FLUX3 Klein - Edit 1.5MP", "-Json")
+    check(code == 0 and size() == (1216, 1216), "a preset that carries a size renders at it", f"{size()} {text}")
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "FLUX3 Klein - Edit 1.5MP", "-Width", "1024", "-Json")
+    check(code == 0 and size()[0] == 1024, "-Width wins over the preset's size", f"{size()} {text}")
+    with open(ref, "wb") as fh:
+        fh.write(backend_stub.png(1344, 768))
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "FLUX3 Klein - Edit 1.5MP", "-Set", f"promptimages=@{ref}", "-Json")
+    check(code == 0 and size() == (1616, 912), "an edit of one reference picture keeps its shape at the preset's area", f"{size()} {text}")
+
+    for bad in ("promptimages=@nope.png", "prompt=@nope.txt"):
+        code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Set", bad, "-Json")
+        check(code == 1 and "nope" in str((last_json(text) or {}).get("error")), f"-Set {bad}: refused with the JSON line", text)
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Set", "steps=9", "-Set", "cfgscale=2,seamlesstileable=false", "--set", "clipstop=2", "-Json")
+    sent = b.requests()[-1]
+    check(code == 0 and [str(sent.get(k)) for k in ("steps", "cfgscale", "clipstop")] == ["9", "2", "2"], "-Set may be given more than once", f"{sent} {text}")
 
     # --- every option under SwarmUI's own parameter id --------------------------
     init = os.path.join(b.root, "init image.png")

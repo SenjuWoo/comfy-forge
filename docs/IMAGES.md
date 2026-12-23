@@ -1,6 +1,6 @@
 # Images: `generate`
 
-One verb renders through SwarmUI's API: text to image, image to image, inpainting, LoRAs, transparent cut-outs, tileable textures and an upscale pass. SwarmUI builds the right graph for each model family (Anima, FLUX, SDXL, Z-Image), so one command line works for all of them.
+One verb renders through SwarmUI's API: text to image, image to image, inpainting, LoRAs, transparent cut-outs, tileable textures and an upscale pass. SwarmUI builds the right graph for each model family, so one command line works for every model SwarmUI can load, including ones newer than this page.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 generate -Prompt "a lighthouse on a basalt cliff at dawn" -Out out\shots -Json
@@ -11,9 +11,10 @@ Nothing has to be running first. When SwarmUI does not answer, `generate` starts
 ## Rules for agents
 
 1. `generate` picks the model: `-Model` (a full name or a bare file name), else the preset's own, else `COMFY_FORGE_MODEL` when it is of the preset's family, else the first model SwarmUI lists for that family. It prints the choice. A name that fits two files is refused.
-2. A preset is sampler settings, not a model: an Anima preset with an SDXL model is noise. Keep the family the same.
-3. `-Set key=value` sends any SwarmUI parameter by its id; list the ids with SwarmUI's `ListT2IParams` API. `aspectratio=16:9` (any `W:H`) becomes the matching width and height at the area of `-Width` x `-Height`; the closing line says the size.
-4. Call `image-stack.ps1` itself for images. Do not route image arguments through `music.ps1`, `model3d.ps1` or `dataset.ps1`.
+2. A preset is sampler settings for one family: Anima settings on an SDXL model give noise. `-Model` without `-Preset` picks a preset of that model's family, and SwarmUI's own defaults when there is none; `-Preset none` asks for those defaults.
+3. `-Set key=value` sends any SwarmUI parameter by its id (`ListT2IParams` in SwarmUI's API lists them); `key=@file` sends a picture or a text file, `promptimages=@a.png|@b.png` several pictures. `aspectratio=16:9` (any `W:H`) becomes the matching width and height at the area of `-Width` x `-Height`; the closing line says the size.
+4. A job this verb has no option for (a control map, a segmentation, a video, a model SwarmUI does not load) is a ComfyUI workflow: [WORKFLOWS.md](WORKFLOWS.md).
+5. The presets and the model table are what was tested, not a ranking to keep: when a newer model does the job better, use it.
 
 ## Options
 
@@ -22,9 +23,9 @@ Nothing has to be running first. When SwarmUI does not answer, `generate` starts
 | `-Prompt "<text>"` | what to draw | `prompt` |
 | `-Negative "<text>"` | what to avoid; replaces the preset's negative prompt | `negativeprompt` |
 | `-NegativeAppend "<text>"` | what to avoid, added to the preset's negative (or to `-Negative`) instead of replacing it | `negativeprompt` |
-| `-Preset "<name>"` | sampler, scheduler, steps, CFG (`presets` lists them) | several |
+| `-Preset "<name>"` | sampler, scheduler, steps, CFG (`presets` lists them); `none` for SwarmUI's defaults | several |
 | `-Model <name>` | checkpoint: full name or a bare file name | `model` |
-| `-Width` `-Height` | size in pixels (default 1024 x 1024) | `width`, `height` |
+| `-Width` `-Height` | size in pixels (default: the preset's, else the size the model was made for, else 1024 x 1024; one `promptimages` picture gives its shape) | `width`, `height` |
 | `-Seed n` | repeat a render; default picks one and reports it | `seed` |
 | `-Count n` | images in the batch; seeds count up from the first | `images` |
 | `-Steps n` `-Cfg n` | override the preset | `steps`, `cfgscale` |
@@ -34,8 +35,8 @@ Nothing has to be running first. When SwarmUI does not answer, `generate` starts
 | `-Lora name[:weight],...` | add LoRAs; names resolve like `-Model` | `loras`, `loraweights` |
 | `-Transparent` | remove the background; the PNG has an alpha channel | `removebackground` |
 | `-Tileable` | make the image repeat without a seam (see the limit below) | `seamlesstileable` |
-| `-Upscale 1.5` | a second pass at a larger size (1 to 4) | `refinerupscale` |
-| `-Set key=value,...` | any other SwarmUI parameter by its id | as given |
+| `-Upscale 1.5` | a second pass at a larger size | `refinerupscale` |
+| `-Set key=value,...` | any other SwarmUI parameter by its id; `key=@file` reads the value from a file, `key=@@text` is a text that starts with @; may be repeated | as given |
 | `-Out <folder>` | where the files go (default `out\`) | |
 | `-Json` | end the output with one JSON line | |
 | `-NoStart` | do not start the backend | |
@@ -50,9 +51,9 @@ Numbers are read with a dot as the decimal mark whatever the Windows language.
 1. `-Model`, when given. A bare name such as `woomixAnima_v180` is matched against SwarmUI's list; a name that fits two files is refused with both paths.
 2. The preset's own model, when the preset names one. If that file is not installed the render is refused: a preset is tuned for its model.
 3. `COMFY_FORGE_MODEL`, when set and of the preset's family: it is a per-family default, so `COMFY_FORGE_MODEL=woomixAnima_v180` makes every Anima preset use that model while a Z-Image or FLUX.3 preset still gets a model of its own family (the skip is printed). A preset with no known family takes it as given.
-4. Otherwise the first model SwarmUI lists for the preset's family (an Anima preset gets an Anima checkpoint), shallowest folder first, then by name. The choice is printed. With no model of that family the render is refused, because a model of another family renders noise.
+4. Otherwise the first model SwarmUI lists for the preset's family (an Anima preset gets an Anima checkpoint), shallowest folder first, then by name. The choice is printed. With no model of that family, and no preset named, any image model SwarmUI lists is used with settings of its own family; a preset you named is refused instead, because a model of another family renders noise.
 
-### Models for a 16 GB card (checked 2026-12-17)
+### Models that were run on a 16 GB card
 
 | Job | Model | File (SwarmUI `Models\`) | Preset |
 |---|---|---|---|
@@ -62,10 +63,8 @@ Numbers are read with a dot as the decimal mark whatever the Windows language.
 | Edit, multi-reference, text-to-image | FLUX.3 Image Klein (distilled) bf16 | `diffusion_models\flux3-image-klein-bf16.safetensors` | `FLUX3 Klein - Official (ER-SDE, 16 steps)`, `- Edit 1.5MP` |
 
 Text encoders and VAEs sit at the names SwarmUI looks for (`text_encoders\qwen_3_600m`, `qwen_3_4b`,
-`qwen3vl_4b`; `VAE\Flux\ae`, `VAE\Flux\flux2-vae`), so it never downloads a second copy. FLUX.1
-is gone: SwarmUI's model docs mark it outdated, Z-Image covers photoreal and Klein covers
-Kontext-style edits. nvfp4 files need a Blackwell card; on an RTX 40 card use int8 or bf16.
-Klein's BFL prompt upsampler (Qwen3.5 9B) is not wired into SwarmUI and is not used here.
+`qwen3vl_4b`; `VAE\Flux\ae`, `VAE\Flux\flux2-vae`), so it never downloads a second copy.
+nvfp4 files need a Blackwell card; on an RTX 40 card use int8 or bf16.
 
 ## What comes back
 

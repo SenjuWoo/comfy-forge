@@ -13,9 +13,9 @@ not train anything and does not upload anything.
 1. `check --variant all` first. It finds the backend itself (ports 8188 and 7820-7832); exit 3 means no backend, 1 names the missing node, pack or file. Weights are opt-in downloads (`pose` 1.6 GB, `video` ~43 GB); never download without the operator's go-ahead.
 2. Feed one frontal face: crop a full scene to the face before `pose`/`video`. Read the overlay MP4's first frame before rendering video - if the dots are off the irises/lids/lips, fix the input image, not the prompt.
 3. `pose` prints the template's `prompt_hint`; pass it to `video --hint` (the dots carry geometry, the hint carries deformation cues). `morph` retargets `--expression` faces onto `--image` and interpolates; the shipped template takes exactly 3 expressions.
-4. What ran on this machine, with sizes, times and VRAM, is in "Verified and not verified" below. Odd pixel dimensions are refused up front (libx264 cannot encode them). The 1B checkpoint, the LTX/MiniMax lanes and full-frame crowd inputs are **not** verified.
-5. Call `TOOLS\facevideo.ps1` or `facevideo.py` directly, never through `image-stack.ps1`. It shares music's backend helpers (parallel port probe, orphan skip, headless start, `.part` downloads); a bad command line on `pose`/`morph`/`video` is exit 2 with the JSON line, checked before the backend starts.
-6. The graphs come from the `presets/facevideo/` templates (upstream SYSTMS-Pose examples, checkpoint swapped to the pinned 0.4B; `NOTICE.md` beside them). `TESTS/test_facevideo.py` fails if the conversion drifts.
+4. What has been run is in "Verified and not verified" below; anything else may work and has not been tried. Odd pixel dimensions are refused up front (libx264 cannot encode them).
+5. `comfy-forge facevideo ...`, `TOOLS\facevideo.ps1 ...` and `python TOOLS/facevideo.py ...` are the same tool (from inside a PowerShell session use the last two). `--set KEY=VALUE` changes any input of the graph.
+6. The graphs come from the `presets/facevideo/` templates (upstream SYSTMS-Pose examples; `NOTICE.md` beside them). Video without this pose control, or with a newer video model, runs through `comfy-forge workflow templates "image to video"`.
 
 ## Quick start
 
@@ -55,8 +55,6 @@ beside its files. Progress lines go to stdout ahead of that line, so stderr is e
 A bad command line (a missing picture, an unknown flag) is exit 2 with the JSON line as well, and
 every input is checked before the backend is started.
 
-Use `TOOLS\facevideo.ps1` (or `python TOOLS/facevideo.py`) rather than `image-stack.ps1`: PowerShell
-would bind `--out`, `--name` and `--seed` to that script's own parameters.
 
 The weights come from Hugging Face (`facebook/sapiens2-pose-0.4b`,
 `Comfy-Org/Wan_2.2_ComfyUI_Repackaged`, `Comfy-Org/Wan_2.1_ComfyUI_repackaged`), each pinned to
@@ -86,7 +84,7 @@ uploaded image names the backend would use.
 
 The 12 FaceFX templates are `eyebrow_wave_wink`, `mouth_wave`, `rodent_chew_circle`, `strong_wink`,
 `soundwave_ripple`, `bass_shockwave`, `audio_eq_face`, `vocal_vibrato_trill`, `crossed_eyes_goofy`,
-`wall_eyed_derp`, `rubber_vortex` and `inhale_squash_pop`.
+`wall_eyed_derp`, `rubber_vortex` and `inhale_squash_pop`; a name the installed pack added later is passed on as given.
 
 ## Variants
 
@@ -98,9 +96,8 @@ The 12 FaceFX templates are `eyebrow_wave_wink`, `mouth_wave`, `rodent_chew_circ
 Sizes are the byte counts published on the Hugging Face repos, in GiB. `python TOOLS/facevideo.py variants`
 prints the exact file names. The pose checkpoint is shared, never downloaded twice.
 
-The 1B pose checkpoint (5.66 GiB) is deliberately not offered: the 0.4B checkpoint passed the tracking
-check below on the test portrait, so the larger file would be a download without evidence it is needed.
-If a portrait tracks badly at 0.4B, that is the first thing to re-test.
+The installer fetches the 0.4B pose checkpoint. There is a 1B one (5.66 GiB) too; if a portrait tracks badly at
+0.4B, put it in `models/checkpoints` and name it with `--set`.
 
 ## Writing a run
 
@@ -127,10 +124,10 @@ If a portrait tracks badly at 0.4B, that is the first thing to re-test.
 
 ## What it does not do
 
-* **General text-to-video.** There is no text-to-video command; every run starts from a portrait.
-* **The LTX 2.5 and MiniMax H3 lanes.** Upstream ships example workflows for them (05 and 06); their
-  weights are not installed or pinned here, and those templates are not shipped. Only the Wan 2.2
-  VACE lane (04) is productized, because it is the one that was run.
+* **General video.** Every run here starts from a portrait. Text to video, image to video and video editing are
+  ComfyUI workflows: [WORKFLOWS.md](WORKFLOWS.md).
+* **The LTX 2.5 and MiniMax H3 pose examples.** Upstream ships them (05 and 06); they are not wired into this tool.
+  Run them as workflow files.
 * **Audio-driven motion.** The Music Band Drivers and head-motion nodes register with the pack but
   are not wired into the shipped templates or this tool; the interpolation between expressions
   (`morph`) and the FaceFX templates are the motion sources offered.
