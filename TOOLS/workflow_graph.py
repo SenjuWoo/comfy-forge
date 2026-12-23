@@ -203,11 +203,35 @@ def widget_values(node, info=None):
     return {k: v for k, v in out.items() if k not in EDITOR_WIDGETS}
 
 
+def _fits(spec, value):
+    """Whether a saved value can belong to this input."""
+    if value is None:
+        return True
+    offered = choices(spec)
+    if offered is not None:
+        return value in offered
+    kinds = {"INT": (int, float), "FLOAT": (int, float), "STRING": str, "BOOLEAN": bool}.get(spec[0] if isinstance(spec[0], str) else None)
+    return kinds is None or (isinstance(value, kinds) and (kinds is bool or not isinstance(value, bool)))
+
+
 def _catalog_values(known, values, named, shown=()):
-    out, at = {}, 0
+    """The values in catalog order. Some node packs move their text boxes to the end in the editor and
+    do not say so in the catalog; when the values contradict the catalog, that order is tried too."""
+    specs = input_specs(known)
+    out, wrong = _place(specs, values, named, shown)
+    if wrong and named is None:
+        moved = sorted(specs, key=lambda row: row[1][0] == "STRING" and bool(_options(row[1]).get("multiline")))
+        other, still = _place(moved, values, named, shown)
+        if not still:
+            return other
+    return out
+
+
+def _place(specs, values, named, shown):
+    out, at, wrong = {}, 0, 0
 
     def walk(specs, prefix):
-        nonlocal at
+        nonlocal at, wrong
         for name, spec, _required in specs:
             full = prefix + name
             if not is_widget(spec) and full not in shown:
@@ -217,6 +241,7 @@ def _catalog_values(known, values, named, shown=()):
             elif at < len(values):
                 value = values[at]
                 at += 1
+                wrong += not _fits(spec, value)
                 if at < len(values) and isinstance(values[at], str) and values[at] in CONTROL and (
                         _options(spec).get("control_after_generate") or name in ("seed", "noise_seed")):
                     at += 1
@@ -231,8 +256,8 @@ def _catalog_values(known, values, named, shown=()):
             if spec[0] == "COMFY_DYNAMICCOMBO_V3":
                 walk(branch_inputs(spec, value), full + ".")
 
-    walk(input_specs(known), "")
-    return out
+    walk(specs, "")
+    return out, wrong
 
 
 # ---------------------------------------------------------------------------

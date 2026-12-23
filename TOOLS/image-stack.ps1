@@ -1880,7 +1880,7 @@ function Get-AspectSize([string]$Aspect, [double]$Side) {
     '3:4' = @(448, 576); '2:3' = @(416, 608); '5:8' = @(384, 608); '9:16' = @(384, 672); '9:21' = @(320, 768) }
   $key = $Aspect.Trim()
   if ($known.ContainsKey($key)) { $w = $known[$key][0]; $h = $known[$key][1] }
-  elseif ($key -match '^([1-9]\d{0,3}):([1-9]\d{0,3})$') {
+  elseif ($key -match '^([1-9]\d{0,4}):([1-9]\d{0,4})$') {
     $ratio = [Math]::Sqrt([double]$Matches[1] / [double]$Matches[2])
     $w = 512 * $ratio; $h = 512 / $ratio
   }
@@ -1985,10 +1985,21 @@ function Invoke-Generate {
       $script:Height = [Math]::Max(64, [int]([Math]::Floor($size[1] / 16) * 16))
     }
   }
-  elseif (-not $BoundParams.ContainsKey('Width') -and -not $BoundParams.ContainsKey('Height') -and
-    [int]$modelFile.standard_width -ge 256 -and [int]$modelFile.standard_height -ge 256) {
-    # No size asked for: the one the model was trained at (512 for SD 1.5, 1024 for most).
-    $script:Width = [int]$modelFile.standard_width; $script:Height = [int]$modelFile.standard_height
+  elseif (-not $BoundParams.ContainsKey('Width') -and -not $BoundParams.ContainsKey('Height')) {
+    # No size asked for: the preset's own, else the one the model was trained at (512 for
+    # SD 1.5, 1024 for most).
+    if ([int]"$($body['width'])" -ge 64 -and [int]"$($body['height'])" -ge 64) {
+      $script:Width = [int]"$($body['width'])"; $script:Height = [int]"$($body['height'])"
+    }
+    elseif ([int]$modelFile.standard_width -ge 256 -and [int]$modelFile.standard_height -ge 256) {
+      $script:Width = [int]$modelFile.standard_width; $script:Height = [int]$modelFile.standard_height
+    }
+    # An edit of one reference picture keeps its shape, at that same pixel area.
+    if ("$($extra['promptimages'])" -match '^@[^|]+$' -and -not @('width', 'height', 'aspectratio', 'sidelength' | Where-Object { $extra.Contains($_) }).Count) {
+      $size = Get-ImageSize "$($extra['promptimages'])".Substring(1)
+      if ($size) { $size = Get-AspectSize ('{0}:{1}' -f $size[0], $size[1]) ([Math]::Sqrt([double]$Width * $Height)) }
+      if ($size) { $script:Width = $size[0]; $script:Height = $size[1] }
+    }
   }
   $useSeed = if ($Seed -lt 0) { Get-Random -Minimum 0 -Maximum 2147483647 } else { $Seed }
 

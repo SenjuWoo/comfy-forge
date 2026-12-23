@@ -788,7 +788,10 @@ def cmd_run(args):
             for item in saved or previews:
                 query = urllib.parse.urlencode({"filename": item["filename"], "subfolder": item.get("subfolder", ""),
                                                 "type": item.get("type", "output")})
-                dest = os.path.abspath(unique_path(args.out, os.path.basename(item["filename"])))
+                name = os.path.basename(item["filename"])
+                if item.get("type") == "temp":  # a preview: ComfyUI's own name for it is random
+                    name = slug(args.name or label) + os.path.splitext(name)[1]
+                dest = os.path.abspath(unique_path(args.out, name))
                 save_bytes(dest, http_bytes(f"{base}/view?{query}", timeout=900))
                 with open(dest + ".json", "w", encoding="utf-8") as fh:
                     json.dump(record, fh, indent=1, ensure_ascii=False)

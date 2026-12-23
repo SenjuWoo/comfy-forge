@@ -206,6 +206,13 @@ def test_conversion():
     saved = {"nodes": [{"id": 1, "type": "SaveView", "inputs": [], "widgets_values": ["a", "", 1024]}], "links": []}
     check(wg.to_api(saved, view)["1"]["inputs"] == {"name": "a", "viewport_state": "", "width": 1024},
           "a value the editor draws itself keeps its place in the list")
+    studio = {"Studio": {"input": {"required": {"text": ["STRING", {"multiline": True, "default": ""}], "mode": [["plain", "rich"], {}],
+                                                "size": ["INT", {"default": 1}]}}}}
+    for values, why in ((["a fox", "rich", 3], "catalog order"), (["rich", 3, "a fox"], "text boxes moved to the end by the pack")):
+        saved = {"nodes": [{"id": 1, "type": "Studio", "inputs": [], "widgets_values": values}], "links": []}
+        check(wg.to_api(saved, studio)["1"]["inputs"] == {"text": "a fox", "mode": "rich", "size": 3}, "saved values in " + why)
+    saved["nodes"][0]["widgets_values"] = ["a fox", "gone", 3]
+    check(wg.to_api(saved, studio)["1"]["inputs"]["mode"] == "gone", "a choice this backend lacks stays where it was, to be reported")
     check(wg.unconnected(wg.to_api(boxed(connected=False), INFO), INFO) == [("3", "images")],
           "a result node whose input leads nowhere is reported")
     unknown = text_to_image()

@@ -22,6 +22,24 @@ $payloadPath = Join-Path $tmp 'payload.bin'
 [IO.File]::WriteAllBytes($payloadPath, $payload)
 $hash = (Get-FileHash -LiteralPath $payloadPath -Algorithm SHA256).Hash
 
+# Started from a PowerShell 7 session (through python, a shell, a build tool), 5.1 inherits 7's
+# module path, loads 7's Utility module and has no Get-FileHash.
+$ps51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$pwsh = Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($pwsh -and (Test-Path -LiteralPath $ps51)) {
+  $quote = { "'" + $args[0].Replace("'", "''") + "'" }
+  $hashIt = '(Get-FileHash -LiteralPath ' + (& $quote $payloadPath) + ').Hash'
+  $savedModules = $env:PSModulePath
+  $ErrorActionPreference = 'Continue'
+  try {
+    $env:PSModulePath = (& $pwsh.Source -NoProfile -Command '$env:PSModulePath' | Out-String).Trim()
+    $bare = (& $ps51 -NoProfile -ExecutionPolicy Bypass -Command $hashIt 2>&1 | Out-String).Trim()
+    $seen = (& $ps51 -NoProfile -ExecutionPolicy Bypass -Command ('. ' + (& $quote (Join-Path $repo 'TOOLS\model-install-lib.ps1')) + '; ' + $hashIt) 2>&1 | Out-String).Trim()
+  } finally { $env:PSModulePath = $savedModules; $ErrorActionPreference = 'Stop' }
+  Check ($seen -eq $hash) ('5.1 started from PowerShell 7 still verifies hashes' + $(if ($bare -ne $hash) { ' (it cannot without the fix)' } else { '' }))
+}
+else { Write-Host 'skip 5.1 started from PowerShell 7: pwsh is not installed' }
+
 function Make-Downloader {
   param([byte[]]$Bytes, [switch]$Fail, [switch]$Truncate)
   {

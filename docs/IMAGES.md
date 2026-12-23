@@ -25,7 +25,7 @@ Nothing has to be running first. When SwarmUI does not answer, `generate` starts
 | `-NegativeAppend "<text>"` | what to avoid, added to the preset's negative (or to `-Negative`) instead of replacing it | `negativeprompt` |
 | `-Preset "<name>"` | sampler, scheduler, steps, CFG (`presets` lists them); `none` for SwarmUI's defaults | several |
 | `-Model <name>` | checkpoint: full name or a bare file name | `model` |
-| `-Width` `-Height` | size in pixels (default: the size the model was made for, else 1024 x 1024) | `width`, `height` |
+| `-Width` `-Height` | size in pixels (default: the preset's, else the size the model was made for, else 1024 x 1024; one `promptimages` picture gives its shape) | `width`, `height` |
 | `-Seed n` | repeat a render; default picks one and reports it | `seed` |
 | `-Count n` | images in the batch; seeds count up from the first | `images` |
 | `-Steps n` `-Cfg n` | override the preset | `steps`, `cfgscale` |

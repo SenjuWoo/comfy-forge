@@ -310,6 +310,16 @@ def run(b):
     sent = str(b.requests()[-1].get("promptimages"))
     check(code == 0 and sent.count("data:image/png;base64,") == 2 and "|" in sent, "-Set key=@file sends pictures as data", text)
 
+    size = lambda: (b.requests()[-1]["width"], b.requests()[-1]["height"])  # noqa: E731
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "FLUX3 Klein - Edit 1.5MP", "-Json")
+    check(code == 0 and size() == (1216, 1216), "a preset that carries a size renders at it", f"{size()} {text}")
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "FLUX3 Klein - Edit 1.5MP", "-Width", "1024", "-Json")
+    check(code == 0 and size()[0] == 1024, "-Width wins over the preset's size", f"{size()} {text}")
+    with open(ref, "wb") as fh:
+        fh.write(backend_stub.png(1344, 768))
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "FLUX3 Klein - Edit 1.5MP", "-Set", f"promptimages=@{ref}", "-Json")
+    check(code == 0 and size() == (1616, 912), "an edit of one reference picture keeps its shape at the preset's area", f"{size()} {text}")
+
     # --- every option under SwarmUI's own parameter id --------------------------
     init = os.path.join(b.root, "init image.png")
     mask = os.path.join(b.root, "mask.png")
