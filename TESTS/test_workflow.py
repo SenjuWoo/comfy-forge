@@ -201,6 +201,11 @@ def test_conversion():
                     "3": {"class_type": "SaveImage", "inputs": {"images": ["2:1", 0], "filename_prefix": "blurred"},
                           "_meta": graph["3"].get("_meta")}},
           "a subgraph is expanded with the value set on its box", graph)
+    view = {"SaveView": {"input": {"required": {"model_3d": ["FILE_3D", {}], "name": ["STRING", {}], "viewport_state": ["LOAD_3D", {}],
+                                                "width": ["INT", {"default": 512}]}}, "output_node": True}}
+    saved = {"nodes": [{"id": 1, "type": "SaveView", "inputs": [], "widgets_values": ["a", "", 1024]}], "links": []}
+    check(wg.to_api(saved, view)["1"]["inputs"] == {"name": "a", "viewport_state": "", "width": 1024},
+          "a value the editor draws itself keeps its place in the list")
     check(wg.unconnected(wg.to_api(boxed(connected=False), INFO), INFO) == [("3", "images")],
           "a result node whose input leads nowhere is reported")
     unknown = text_to_image()

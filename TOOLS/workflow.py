@@ -77,7 +77,8 @@ def load_catalog(args, log, live=False):
     if not stats and not live and os.path.isfile(CACHE):
         with open(CACHE, encoding="utf-8") as fh:
             saved = json.load(fh)
-        return None, None, saved["info"], f"cached {saved.get('date')}, no backend running"
+        if saved.get("url") == args.url:  # the catalog of another ComfyUI says nothing about this one
+            return None, None, saved["info"], f"cached {saved.get('date')}, no backend running"
     if not stats:
         base, stats = ensure_backend(args.url, not getattr(args, "no_start", False), log)
     if not stats:
@@ -87,7 +88,7 @@ def load_catalog(args, log, live=False):
         os.makedirs(os.path.dirname(CACHE), exist_ok=True)
         part = f"{CACHE}.{os.getpid()}"
         with open(part, "w", encoding="utf-8") as fh:
-            json.dump({"date": time.strftime("%Y-%m-%d %H:%M"), "info": info}, fh)
+            json.dump({"date": time.strftime("%Y-%m-%d %H:%M"), "url": args.url, "info": info}, fh)
         os.replace(part, CACHE)
     except OSError:
         pass  # the cache only saves a backend start

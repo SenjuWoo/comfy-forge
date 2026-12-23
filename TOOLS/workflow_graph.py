@@ -19,6 +19,8 @@ MUTED, BYPASSED = 2, 4
 # Values the editor stores after a seed-like widget; they are not node inputs.
 CONTROL = ("fixed", "randomize", "increment", "decrement", "increment-wrap")
 WIDGET_TYPES = ("INT", "FLOAT", "STRING", "BOOLEAN", "COMBO", "COLOR", "COMFY_DYNAMICCOMBO_V3")
+# The editor draws these itself (a 3D viewport, a camera, a recorder); no node outputs them.
+EDITOR_TYPES = ("LOAD_3D", "WEBCAM", "AUDIO_RECORD")
 # Widgets that exist in the editor only (an upload button, an audio player).
 EDITOR_WIDGETS = ("upload", "audioUI", "control_after_generate")
 MODEL_EXT = (".safetensors", ".sft", ".ckpt", ".pt", ".pth", ".bin", ".gguf", ".onnx")
@@ -109,6 +111,8 @@ def is_widget(spec):
     kind, options = spec[0], _options(spec)
     if options.get("forceInput"):
         return False
+    if isinstance(kind, str) and kind in EDITOR_TYPES:
+        return True
     # A canvas or palette editor has a type of its own; a default or "no socket" gives it away.
     return isinstance(kind, list) or kind in WIDGET_TYPES or bool(
         options.get("widgetType") or options.get("socketless") or "default" in options)
@@ -180,7 +184,8 @@ def widget_values(node, info=None):
     if cls == "CustomCombo":  # its option rows are built by the editor, not listed in the catalog
         return dict(zip(["choice", "index"] + [f"option{i}" for i in range(1, len(values))], values))
     if known:
-        return _catalog_values(known, values, named if isinstance(named, dict) and not values else None)
+        return _catalog_values(known, values, named if isinstance(named, dict) and not values else None,
+                               {e["name"] for e in node.get("inputs") or [] if e.get("widget")})
     if isinstance(named, dict):
         return {k: v for k, v in named.items() if k not in EDITOR_WIDGETS}
     names = [e["name"] for e in node.get("inputs") or [] if e.get("widget")]
@@ -197,15 +202,15 @@ def widget_values(node, info=None):
     return {k: v for k, v in out.items() if k not in EDITOR_WIDGETS}
 
 
-def _catalog_values(known, values, named):
+def _catalog_values(known, values, named, shown=()):
     out, at = {}, 0
 
     def walk(specs, prefix):
         nonlocal at
         for name, spec, _required in specs:
-            if not is_widget(spec):
-                continue
             full = prefix + name
+            if not is_widget(spec) and full not in shown:
+                continue
             if named is not None:
                 value = named.get(full, default_of(spec))
             elif at < len(values):
@@ -218,6 +223,8 @@ def _catalog_values(known, values, named):
                 value = default_of(spec)
             if value is None:
                 value = default_of(spec)
+            if value is None and spec[0] in EDITOR_TYPES:
+                value = ""  # what the editor sends for a viewport nobody touched
             if value is not None:
                 out[full] = value
             if spec[0] == "COMFY_DYNAMICCOMBO_V3":
