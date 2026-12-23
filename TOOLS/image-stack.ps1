@@ -148,7 +148,7 @@ param(
 # -Set is read here and not bound above, because PowerShell stops before the script when an
 # option comes twice, and `--set a=1 --set b=2` is how the lanes' own options are written.
 [string[]]$Set = @()
-$setValues = $false
+[bool]$setValues = $false
 $Rest = @(foreach ($word in $Rest) {
     if ("$word" -match '^--?set:?$') { $setValues = $true }
     elseif ("$word" -match '^-\D') { $setValues = $false; $word }
