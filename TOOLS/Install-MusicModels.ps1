@@ -70,7 +70,7 @@ $ProgressPreference = 'SilentlyContinue'
 $HF = $BaseUrl.TrimEnd('/')
 # name = destination under models/ ; value = repo path, published size in bytes and SHA-256
 $catalog = [ordered]@{
-    'flash.ckpt'    = @{ Rel = 'checkpoints\ace_music_v1_flash_int8_convrot.safetensors';  Repo = 'checkpoints/ace_music_v1_flash_int8_convrot.safetensors';               Bytes = 6916029163; Sha256 = '488199ccb20e60b094a89b4f0a1e3a1d490a474e82eafe81ccb7c8baaa7fa71f'; Base = 'https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/2af5ac7828712fb1cffb6aece3b57726e5cb9e3d' }
+    'flash.ckpt'    = @{ Rel = 'checkpoints\ace_music_v1_flash_int8_convrot.safetensors';  Repo = 'checkpoints/ace_music_v1_flash_int8_convrot.safetensors';               Bytes = 6916029163; Sha256 = '488199ccb20e60b094a89b4f0a1e3a1d490a474e82eafe81ccb7c8baaa7fa71f'; Base = 'https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/1979a25ee34ef091fe5db38db08f4d6ad0649d0f' }
     'aio.ckpt'      = @{ Rel = 'checkpoints\ace_step_1.5_turbo_aio.safetensors';           Repo = 'checkpoints/ace_step_1.5_turbo_aio.safetensors';                       Bytes = 10025478736; Sha256 = '67b0f43aa5c51c840bd0228e6a935d8ff416ec87e5df2fc0637da17a561252bc' }
     'unet.turbo'    = @{ Rel = 'diffusion_models\acestep_v1.5_turbo.safetensors';          Repo = 'split_files/diffusion_models/acestep_v1.5_turbo.safetensors';          Bytes = 4787825604; Sha256 = '3f6e0797fad420a39bd33979eb6e840e30989e34a3794e843d23b60ec6e422d7' }
     'unet.xlturbo'  = @{ Rel = 'diffusion_models\acestep_v1.5_xl_turbo_bf16.safetensors';  Repo = 'split_files/diffusion_models/acestep_v1.5_xl_turbo_bf16.safetensors';  Bytes = 9974719892; Sha256 = '86a1afb0a1f711f0e3304ff65d874df3ae6783db683dcf982513fb9b6d14ae71' }

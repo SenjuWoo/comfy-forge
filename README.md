@@ -338,21 +338,21 @@ on anything unverified.
 | Model install | 5.84 GB checkpoint downloaded, SHA-256 verified |
 | Preset render | real 1024×1024 PNG; the same seed twice gives identical pixels (the render at the top) |
 | Headless start | SwarmUI started by the tool itself: web server in 3 s, its ComfyUI ready in about 45 s |
-| Image options | image to image, transparent background (alpha channel), LoRA, upscale (768 → 1152), a Japanese prompt; `-Tileable` on a transformer model is refused before anything is sent |
+| Image options | a wide frame (1344×768), a Klein edit of a reference picture in its own shape, image to image, transparent background (alpha channel), LoRA, upscale (768 → 1152), a Japanese prompt; `-Tileable` on a transformer model is refused before anything is sent |
 | Four-way merge | merged and rendered (the merge sample above); a self-merge is bit-identical to the base |
 | Merge math | weights, scale, dtype policy, topology, metadata, writer rollback, encoder/VAE protection |
 | Lineage gate | 40-block base + 28-block donor refused, never silently blended |
-| Text → 3D → game-ready | prompt → Anima concept → Pixal3D 699,350-triangle PBR `.glb` → AssetForge 17,000 triangles |
+| Text → 3D → game-ready | prompt → concept picture → Pixal3D textured `.glb` (423,436 triangles) → AssetForge 25,498 triangles with `--budget hero`; looked at from two sides in Blender |
 | 3D variants | Pixal3D single (58 s), Pixal3D multi-view (64 s), Idol splat + mesh + orbit video (50 s) |
-| Workflow lane | @@WF@@ |
+| Workflow lane | background removal, depth map, photo to mesh, text generation and the shipped `workflows/anima-generate.json`, each run through `workflow run` on a real backend; the conversion compared with the editor's own export on 448 shipped templates (13 differ: nodes that were not installed, or editor-only behaviour) |
 | Music | `flash` and `aio`: 30 s takes decoded, same seed gives identical samples; `--from` replay bit-identical |
-| Current image models | Anima aesthetic-v1.1 and turbo-v1.2b, woomixAnima v1.80, Z-Image Turbo int8 and FLUX.3 Klein bf16 each rendered at 1024×1024 through `generate` on ComfyUI 0.49.2 |
-| MCP | `comfyui-mcp@1.2.0`: @@MCP@@ |
+| Current image models | Anima aesthetic-v1.1 and turbo-v1.2b, woomixAnima v1.80, Z-Image Turbo int8 and FLUX.3 Klein bf16 each rendered through `generate` |
+| MCP | `comfyui-mcp@1.2.0`: handshake, tool list, and a workflow rendered through it on a real backend (`test_mcp_handshake.py --workflow`) |
 | AssetForge `comfy-generate` | run end to end through this repo |
 
 Not verified: hosts other than Windows, standalone ComfyUI installs on a clean machine (the
 standalone start path is covered by the test suite only), `-Tileable` with an SDXL model,
-the `trellis2` variant and the five split ACE-Step music variants (weights not installed), FLUX.3 Klein image edits with prompt images (text-to-image only was run).
+the `trellis2` variant and the five split ACE-Step music variants (weights not installed), and a video workflow other than the Wan face video (weights not installed).
 
 ## Troubleshooting
 

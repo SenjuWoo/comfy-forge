@@ -86,7 +86,7 @@
       "id": "model-anima-2.9b",
       "kind": "manual",
       "source": "https://huggingface.co/Gazingstars123/Anima-2.9B",
-      "tested": "9f9cb502dbae7a616c3cc5a530633427fe735665",
+      "tested": "8f07d216910cc5a39d157effab558083050be01d",
       "adopt": "presets/anima-manifest.json",
       "note": "Hugging Face commit the download is pinned to."
     },
@@ -94,7 +94,7 @@
       "id": "model-ace-music-flash",
       "kind": "manual",
       "source": "https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash",
-      "tested": "2af5ac7828712fb1cffb6aece3b57726e5cb9e3d",
+      "tested": "1979a25ee34ef091fe5db38db08f4d6ad0649d0f",
       "adopt": "TOOLS/Install-MusicModels.ps1",
       "note": "Hugging Face commit the download is pinned to."
     },
@@ -166,7 +166,7 @@
       "id": "model-wan21-repackaged",
       "kind": "manual",
       "source": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged",
-      "tested": "d6258323e18f14c60d37899da97ca555f3118259",
+      "tested": "ddc3310a3aea914622253a6ef0f14b114ef62f3d",
       "adopt": "TOOLS/Install-FaceVideoModels.ps1",
       "note": "Hugging Face commit the download is pinned to."
     }
