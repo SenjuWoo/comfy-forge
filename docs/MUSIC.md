@@ -11,8 +11,8 @@ for full songs and instrumentals.
 2. `build` writes the API graph with no backend, for review or for another submitter.
 3. `generate` prints one JSON line last (`files`, `seeds`, `takes`); every audio file has a `<file>.json` sidecar. Reproduce or vary a take with `--from <sidecar>` (plus `--reseed` for new seeds). Warnings (early silence, long lyrics, a skipped orphaned backend) print with the progress lines and are listed in the closing line's `warnings`.
 4. With no `--url` and nothing answering, `generate` starts the backend headless. An explicit `--url` or `COMFYUI_URL` is never replaced by another server.
-5. Call `TOOLS\music.ps1` or `music.py` directly. Do not route music arguments through `image-stack.ps1` (`--out`, `--seed`, `--format` bind to its parameters).
-6. The seven `presets/music/` files are upstream templates; `TESTS/test_music.py` fails if the generator drifts from them. Change a variant by changing both together.
+5. `comfy-forge music ...`, `TOOLS\music.ps1 ...` and `python TOOLS/music.py ...` are the same tool. From inside a PowerShell session use the last two.
+6. `--set KEY=VALUE` changes any input of the graph (`--set KSampler.sampler_name=er_sde`); the sidecar records it and `--from` replays it. A song model newer than these variants runs through `comfy-forge workflow templates "music"`.
 7. Weights are opt-in downloads (6.9 GB for `flash`, about 61 GB for `all` from nothing). Never download without the operator's go-ahead; `-WhatIf` lists the files.
 8. Sound effects and game-audio production belong to Asset Forge, not here. Asset Forge's `audio-music` recipe calls `music.py generate`; keep its flags and the closing JSON line compatible.
 
@@ -42,9 +42,6 @@ explicit `--url` or `COMFYUI_URL` is never swapped for another server.
 
 Files land in `out\music\` under the folder you run from (`--out` changes it). An existing file is
 never overwritten; a clash gets a `-1` suffix.
-
-Use `TOOLS\music.ps1` (or `python TOOLS/music.py`) rather than `image-stack.ps1`: PowerShell
-would bind `--out`, `--format` and `--seed` to that script's own parameters.
 
 A download connection that stays under 5 MB/s for 30 s is dropped and resumed on a new one (up to
 five times, then one last try with no floor so a slow line still finishes); `-MinSpeedMB`,
@@ -100,8 +97,7 @@ Sizes are the byte counts published on the Hugging Face repo, in GiB. `python TO
 prints the exact file names. Files shared between variants (VAE, 0.6B encoder) are downloaded once.
 Upstream publishes no VRAM figure for the ComfyUI pipeline. On an RTX 4080 SUPER (16 GB, ComfyUI
 0.49.2) `flash` renders a 28-30 s vocal take in about 15-22 s including the model load, and `aio`
-takes about 3-9 s per 30-40 s take. `flash` is the default because it is the newest model and scores
-highest of the open-weight song models on its own benchmark (WildSongBench, vendor-reported); which
+takes about 3-9 s per 30-40 s take. Which
 variant suits a track is for your ears.
 
 **What `flash` does differently.** It has no `--bpm`, `--key`, `--time-signature` or `--language`
@@ -110,7 +106,7 @@ inputs: its score writer plans those from the caption. When you pass one of thos
 vocals"); unset ones add nothing. `--duration` is a ceiling: the score decides the real length, so a
 shorter take is not a warning. Instrumentals are empty lyrics (the tool does that for
 `--instrumental`). `--shift`, `--lm-*` and `--no-audio-codes` are ACE-Step 1.5 options and are
-ignored, with a warning, for `flash`. Caption plus lyrics should stay under 4096 characters.
+ignored, with a warning, for `flash`. Caption plus lyrics over 4096 characters print a warning.
 
 ## Writing a prompt
 
@@ -130,15 +126,15 @@ except where the `flash` notes above say otherwise.
   print a warning.
 * `--instrumental` sends empty lyrics to `flash` and `[Instrumental]` to the ACE-Step 1.5 variants,
   which is how each model asks for an instrumental.
-* `--duration` is seconds (1 to 600). Allow room for the lyrics: two verses and two choruses need
+* `--duration` is seconds. The models were made for up to 600; longer is passed on as given. Allow room for the lyrics: two verses and two choruses need
   about 120-150 s, add a bridge for 180-240 s, intro and outro take 5-10 s each. Slow tempos need
   more time for the same words. Instrumentals work well at 30-180 s.
 * `--bpm` (slow 60-80, mid 90-120, fast 130-180), `--key` (`E minor`, `Bb major`) and
   `--time-signature` (4 for most music, 3 for a waltz, 6 for a swing feel) steer the plan; they are
   not hard constraints. `--language` takes the codes the node lists (`en`, `ja`, `zh`, `ko`, `es`,
-  `fr`, ...); anything else is refused before a render.
+  `fr`, ...); an unknown code is passed on with a warning and the backend decides.
 * `--no-audio-codes` skips the language-model planning pass: faster, and the node documents it as lower quality. Measured: that pass is 70-85 % of a take (a 120 s song took 10-45 s with it, 3.5-9 s without); see [SPEED.md](SPEED.md).
-* `--steps`, `--cfg`, `--shift` override the variant's values. Leave them alone unless you are comparing.
+* `--steps`, `--cfg`, `--shift` override the variant's values. The defaults are the template's.
 * `--format flac|mp3|opus` (mp3 defaults to quality V0, opus to 128k). `flash`, `aio` and `xl-sft` default to FLAC, the rest to MP3.
 
 `python TOOLS/music.py build --tags "..." --out graph.json` writes the ComfyUI API graph without

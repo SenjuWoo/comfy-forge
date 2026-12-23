@@ -54,8 +54,8 @@ number as `--tris`. For baking, leave `--game-ready` out and use the sculpt.
   did not run, and the exit code is 1.
 - A `.spz` is a splat preview, not a mesh. Pass the `.glb`.
 
-Do not shrink the generator's 700,000-triangle decimate widget instead: the 4096 textures
-are baked from that sculpt, and `presets/3d/generation.json` locks it for that reason.
+The budget is the better way to a smaller file than the generator's 700,000-triangle decimate value:
+the 4096 textures are baked from that sculpt.
 
 ## Sources
 

@@ -10,6 +10,7 @@ Standard library only; no command line (TOOLS/workflow.py is the tool).
 """
 import copy
 import json
+import os
 import re
 import struct
 import zlib
@@ -527,7 +528,7 @@ def patch(graph, pairs):
     """Set node inputs of an API graph from KEY=VALUE texts, without a node catalog.
 
     KEY is NODE.input, Class.input or an input name alone. A value takes the type of the
-    one it replaces; a new or linked input is read as JSON when it parses, else as text."""
+    one it replaces; a new or linked input is read as JSON when it parses, else as text. @file reads the text from a file."""
     for pair in pairs or []:
         key, sep, text = pair.partition("=")
         key = key.strip()
@@ -541,6 +542,9 @@ def patch(graph, pairs):
         if not hits:
             known = sorted({f"{n['class_type']}.{i}" for n in graph.values() for i, v in n["inputs"].items() if not is_link(v)})
             raise ConvertError(f"--set {key}: this graph has no such input; it has {', '.join(known)}")
+        if text.startswith("@") and os.path.isfile(text[1:]):
+            with open(text[1:], encoding="utf-8-sig") as fh:
+                text = fh.read()
         for nid, name in hits:
             value = text
             if not isinstance(graph[nid]["inputs"].get(name), str):

@@ -10,10 +10,12 @@ not fit one of these, it probably belongs in none of them.
 | User-facing CLI (every verb: `image-stack.ps1 --help`) | `TOOLS/image-stack.ps1` |
 | Model download + frontend discovery | `TOOLS/Ensure-AnimaSwarmUI.ps1` |
 | Model install transaction (stage → verify → publish → rollback) | `TOOLS/model-install-lib.ps1` |
+| Any ComfyUI workflow: search, inputs, run, model fetch | `TOOLS/workflow.py`, conversion and graph edits in `TOOLS/workflow_graph.py` |
 | Merge math, tensor roles, writer | `TOOLS/merge_anima.py` |
 | Mirroring into ComfyUI by file identity | `TOOLS/mirror-lib.ps1` |
 | Writing the MCP entry into an agent's JSON config | `TOOLS/mcp_config.py` |
-| ComfyUI `models/` root for the 3D and music installers | `TOOLS/comfy-root-lib.ps1` |
+| ComfyUI `models/` root for the weight installers | `TOOLS/comfy-root-lib.ps1` |
+| Windows PowerShell 5.1 started from PowerShell 7 | `TOOLS/ps-env.ps1` |
 | Dependency resolution (`requirements.txt` + `pyproject.toml`) | `TOOLS/check_deps.py` |
 | Pinned third-party revisions | `config/dependencies.lock.json` |
 | Lock validation | `TOOLS/validate-lock.py` |
@@ -39,9 +41,9 @@ fails otherwise.
    failed publication restores the previous file.
 4. **A lock pin must resolve in the repository the lock names.** `TOOLS/validate-lock.py`
    asks GitHub. This is how a ComfyUI commit was once recorded as a HaDeS pin.
-5. **`Test-NodePack`-style "the folder exists" is not installed.** States are
-   `locked | drift | dirty | foreign-repo | unverifiable | missing`; a dirty
-   checkout is never reset.
+5. **"The folder exists" is not installed, and "not the pinned commit" is not broken.** States are
+   `locked | drift | dirty | foreign-repo | unverifiable | missing`; `Test-PackUsable` decides whether
+   the pack can work. An edited, newer or foreign checkout is never moved.
 6. **UNVERIFIED is not PASS.** Exit code 3 from any validator means the check
    could not run, and CI turns it into a warning rather than a green tick.
 7. **The installer must not depend on helpers that may not exist.** The fallback
@@ -51,6 +53,9 @@ fails otherwise.
    depth limit. `mcp -Write` goes through `mcp_config.py`, which keeps a backup.
 9. **A path probe never throws.** `Join-Path D:\ComfyUI` raises on a machine with
    no D: drive; candidate roots go through `Test-ComfyModelsRoot`.
+10. **A list of known values is help, not a gate.** Models, samplers, languages, templates and sizes
+   grow with every upstream release. Refuse only what cannot work whatever the model (a missing file, a
+   path outside the folder, text where a number belongs); warn and pass on the rest, and let the backend answer.
 
 ## Full checkpoint vs diffusion-only
 

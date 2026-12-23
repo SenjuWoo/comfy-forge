@@ -3,6 +3,38 @@
 Why comfy-forge is the way it is. Newest first. A decision stays until a later entry
 replaces it; the code and tests named here are where it is enforced.
 
+## 0.20.0
+
+**One lane runs any ComfyUI workflow, and knows no model by name.** Every earlier lane was built around
+the models of its day, so each new one needed a release here. `workflow` reads the template library and
+the node catalog of the ComfyUI that is installed and converts editor files to API graphs from that
+catalog. The dedicated lanes stay for what they add (model choice, game-ready meshes, silence checks).
+The converter was compared with the editor's own export of 448 shipped templates; 13 differ, all from
+nodes that were not installed or from behaviour only the editor has.
+
+**A list of known values is help, not a gate.** Limits on duration, tempo, upscale, language, face
+template and image family came from the documentation of one model version. They now warn, or are
+dropped, and the backend answers. What still refuses: a file that is not there, text where a number
+belongs, a path outside its folder, an odd frame size the video encoder cannot write.
+
+**A node pack is judged by whether it can work, not by its commit.** The pin is what a fresh install
+gets and what was tested. A newer, edited or forked checkout counts as ready and is never moved; a clean
+older one is moved forward by `install`. Exact-commit equality marked working installs as broken.
+
+**`plan` and `route` are a hint.** Keyword matching cannot judge a request better than the agent that
+sends it. No match now gives a workflow search instead of the image lane, and `AGENTS.md` says to
+override it.
+
+**A preset you did not ask for never decides.** `-Model` alone picks a preset of that model's family, or
+none, in which case SwarmUI's own defaults apply.
+
+**The `comfy-forge` command hands lane arguments over from the raw command line.** PowerShell binds
+`--out` and `--seed` to the script's own parameters before the script runs, which is why the lanes needed
+commands of their own. The published launcher stays `TOOLS/image-stack.ps1`.
+
+**Windows PowerShell 5.1 started from PowerShell 7 loses its own modules** (`Get-FileHash` is missing),
+because it inherits `PSModulePath`. `TOOLS/ps-env.ps1` puts the 5.1 folders back for our processes only.
+
 ## 0.16.0
 
 **A trial `--limit` never touches a built dataset.** `anima_dataset.py build --limit N`
@@ -105,10 +137,8 @@ at a validated archive; publishing a model or a mod is somebody else's job.
 The Sapiens2 0.4B checkpoint had to pass a kill criterion (dots tracking an anime
 face cleanly, read off overlay frames) before any video weights were downloaded;
 it passed, so the 1B checkpoint is not pinned. Only the Wan 2.2 VACE FP8 template
-was productized, because it is the one that was run (512x704, 81 frames, ~95 s,
-13.9 GB peak VRAM on a 16 GB card); the upstream LTX 2.5 and MiniMax H3 templates
-stay unshipped with their weights uninstalled, stated in `docs/FACE-VIDEO.md`
-rather than implied. The pose lane alone (1.6 GB) is the default install set.
+was wired in, because it is the one that was run; other video models go through the
+workflow lane (0.20.0). The pose lane alone (1.6 GB) is the default install set.
 
 **V3 autogrow inputs are flat dotted keys in the API.** ComfyUI 0.45 assembles a
 nested dict from `expression_images.image_0`-style keys; sending the nested dict

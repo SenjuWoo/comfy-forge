@@ -11,9 +11,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "<comfy-forge>\TOOLS\image-s
 ```
 
 `install` is safe to repeat: files already present with the right SHA-256 are not
-downloaded again, and a node pack is only cloned when it is missing. `doctor`
+downloaded again, a missing node pack is cloned, and a clean older checkout moves forward to the pinned commit. `doctor`
 prints one JSON object of every lane and always exits 0. To go back, check out the
-previous tag (`git checkout v0.11.1`) and run `install` again.
+previous tag (`git checkout v<version>`) and run `install` again.
 
 ## Uninstalling
 
@@ -39,9 +39,9 @@ removing node packs so its sampler list is read again.
 # Updating comfy-forge's external dependencies
 
 Every external node pack is pinned by commit in `config/dependencies.lock.json`.
-`install` checks out those exact commits; `status` reports drift. Nothing is
-promoted automatically — a newer upstream commit is only pinned after it has been
-installed and exercised locally.
+That commit is what a fresh `install` gets. A pack that is newer, edited, or cloned from a fork is
+left as it is and counts as ready as long as it has its nodes; `status` names the difference. The pin
+is what was tested, not a ceiling.
 
 ## Check what is pinned vs installed
 
@@ -50,7 +50,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 status
 ```
 
 `packs hades-anima-suite locked` means the checkout matches the lock.
-`drift` means it does not — the local checkout is left alone, never reset.
+`drift` means it is on another commit: `install` moves a clean, older one forward and leaves the rest alone.
 
 ## Review an upstream change before pinning it
 

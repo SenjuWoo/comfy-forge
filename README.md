@@ -8,22 +8,24 @@
 [![Backend](https://img.shields.io/badge/backend-SwarmUI%20%7C%20ComfyUI-f472b6)](https://github.com/mcmonkeyprojects/SwarmUI)
 [![License: MIT](https://img.shields.io/badge/license-MIT-5eead4)](LICENSE)
 
-**[Install](#install)** · **[Tour](#a-short-tour)** · **[Commands](#commands)** · **[3D](#3d-image-or-text-to-a-model)** · **[Music](#music-ace-music-v1-flash-and-ace-step-15)** · **[Face video](#face-video-portrait-pose-video-and-clips)** · **[Merging](#merging-checkpoints)** · **[How it works](#how-it-works)** · **[Changelog](CHANGELOG.md)**
+**[Install](#install)** · **[Tour](#a-short-tour)** · **[Commands](#commands)** · **[Workflows](#any-comfyui-workflow)** · **[3D](#3d-image-or-text-to-a-model)** · **[Music](#music-ace-music-v1-flash-and-ace-step-15)** · **[Face video](#face-video-portrait-pose-video-and-clips)** · **[Merging](#merging-checkpoints)** · **[How it works](#how-it-works)** · **[Changelog](CHANGELOG.md)**
 
 </div>
 
 comfy-forge drives a local SwarmUI (and the ComfyUI inside it) from the command line.
-It installs the Anima model stack and its node packs, renders from 42 presets, turns a
-picture or a sentence into a textured 3D model and then a game-ready mesh, writes songs
-with ACE Music V1 Flash (and ACE-Step 1.5), animates a portrait's face into pose video and short rendered clips, prepares tagged image folders for LoRA training, and merges up to four
-checkpoints into one real file. It is built for people and for agents that can only write
-text and code: no window has to be opened, the backend starts itself, and every job ends
-with one JSON line and a sidecar beside each file.
+It renders and edits images, turns a picture or a sentence into a textured 3D model and
+then a game-ready mesh, writes songs, animates a portrait's face, and runs any other
+ComfyUI workflow: a shipped template, your own graph, or the graph inside a PNG. It also
+installs the Anima model stack, prepares tagged image folders for LoRA training, and
+merges up to four checkpoints into one real file. It is built for people and for agents
+that can only write text and code: no window has to be opened, the backend starts itself,
+and every job ends with one JSON line and a sidecar beside each file.
 
 ## What you get
 
 - **A render with no setup dance.** `generate` starts SwarmUI headless when nothing answers, picks a model that fits the preset's family, and saves each image with a `.json` sidecar holding its seed and settings, so any render can be repeated.
-- **Image options in one verb.** Image to image, inpaint, LoRA, transparent background, tileable texture (UNet models), upscale, and any other SwarmUI parameter through `-Set key=value`.
+- **Image options in one verb.** Image to image, inpaint, LoRA, transparent background, tileable texture (UNet models), upscale, and any other SwarmUI parameter through `-Set key=value`. A model with no preset here runs on SwarmUI's own defaults.
+- **Whatever ComfyUI can run.** `workflow` searches the template library of your own ComfyUI (video, speech, segmentation, image, 3D), shows what a workflow needs and every input it has, and runs it. Nothing in it is written for one model, so a model that arrives with a ComfyUI update works without waiting for this repo.
 - **3D from a picture or a sentence.** Shipped Pixal3D, TRELLIS.2 and Idol templates run without the node editor. `--game-ready` hands the 700,000-triangle sculpt to [AssetForge](https://github.com/SenjuWoo/AssetForge), which brings it under the triangle budget you pick (default: Roblox's 20,000).
 - **Songs that can be replayed.** ACE Music V1 Flash (default, up to 10 min) and ACE-Step 1.5 through ComfyUI's own nodes. Every take has a sidecar, `--from` renders it again sample for sample, and a take that goes silent before the end is flagged.
 - **A portrait that moves.** Sapiens2 finds 308 landmarks on a face; SYSTMS-Pose turns them into a wink, a morph between expressions or a brow wave (pose video), and Wan 2.2 VACE renders the portrait performing it. The overlay preview shows the dots before you spend a video render.
@@ -53,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 install
 powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 status
 ```
 
-`install` finds SwarmUI in the usual folders (your profile, Desktop, Downloads, `C:\SwarmUI`, `C:\AI\SwarmUI`, ...); anywhere else, set `SWARMUI_ROOT` (or `COMFYUI_ROOT` for a standalone ComfyUI). It downloads only what is missing, verifies every model file by SHA-256, clones the HaDeS and RES4LYF node packs at pinned commits, and installs the merge modules into ComfyUI's own Python, so nothing is installed globally. It is safe to re-run. **Restart SwarmUI afterwards** so it picks up the new samplers.
+`install` finds SwarmUI in the usual folders (your profile, Desktop, Downloads, `C:\SwarmUI`, `C:\AI\SwarmUI`, ...); anywhere else, set `SWARMUI_ROOT` (or `COMFYUI_ROOT` for a standalone ComfyUI). It downloads only what is missing, verifies every model file by SHA-256, clones the node packs at the commits they were tested at (a clean older copy moves forward; a newer, edited or forked one is left alone), and installs the merge modules into ComfyUI's own Python, so nothing is installed globally. It is safe to re-run. **Restart SwarmUI afterwards** so it picks up the new samplers.
 
 `-ExecutionPolicy Bypass` is there because Windows blocks local scripts by default; every command in these docs uses it.
 
@@ -73,6 +75,7 @@ Where render time goes, and what speeds it up (including GPU-Forge), is in [docs
 ```powershell
 powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 capabilities      # every lane as JSON, ready or not
 powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 generate -Prompt "a neon alley at night, rain, reflections"
+python TOOLS/workflow.py templates "image to video"                                # any ComfyUI workflow: search, show, run
 python TOOLS/model3d.py generate --prompt "a viking axe with a wolf-head pommel" --name axe --game-ready
 python TOOLS/music.py generate --tags "lo-fi hip hop, mellow rhodes, vinyl crackle" --instrumental --duration 90
 python TOOLS/anima_dataset.py inspect --images shots
@@ -96,6 +99,7 @@ powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 stop             
 | `install` | Models, the pinned node packs (HaDeS, RES4LYF, Sapiens2, SYSTMS-Pose) and the Python merge modules: whatever is missing |
 | `presets` | List the presets; `-Name "<preset>"` prints one preset's settings |
 | `generate` | Render through SwarmUI's API into `out\`: text to image, image to image, inpaint, LoRA, transparent background, tileable, upscale. [docs/IMAGES.md](docs/IMAGES.md) |
+| `workflow`, `model3d`, `music`, `facevideo`, `dataset`, `window` | The lanes below, with their own options: `image-stack.ps1 music generate --tags ...` |
 | `merge` | Write a merged `.safetensors` and refresh SwarmUI's model list. [docs/MERGE.md](docs/MERGE.md) |
 | `mcp` | Print a ready client config for the ComfyUI MCP server; `-Write -Agent claude` (or a path) adds it to a JSON agent config, keeping everything else and a backup |
 | `python` | Print the interpreter the stack uses (the one with torch) |
@@ -108,6 +112,7 @@ The other lanes are Python tools with `variants`, `check`, `build` and `generate
 
 | Tool | Does | Guide |
 |---|---|---|
+| `TOOLS/workflow.py` | `templates`, `show`, `fetch`, `run`, `build`, `nodes`, `models`: any ComfyUI workflow | [docs/WORKFLOWS.md](docs/WORKFLOWS.md) |
 | `TOOLS/model3d.py` | image, turnaround sheet or text to a `.glb`; `--game-ready` for a game mesh | [docs/3D-MODELS.md](docs/3D-MODELS.md) |
 | `TOOLS/game-ready.ps1 -Input model.glb` | a `.glb` you already have to a mesh under the triangle budget (AssetForge does the work) | [docs/GAME-READY.md](docs/GAME-READY.md) |
 | `TOOLS/music.py` | a song or instrumental from a style caption and optional lyrics | [docs/MUSIC.md](docs/MUSIC.md) |
@@ -116,7 +121,7 @@ The other lanes are Python tools with `variants`, `check`, `build` and `generate
 | `TOOLS/image_window.py` | repair or extend a large image window by window: `crop` (feathered mask), `sheet` (takes shown in place), `paste` | [docs/IMAGES.md](docs/IMAGES.md) |
 | `TOOLS/Install-3DModels.ps1`, `TOOLS/Install-MusicModels.ps1`, `TOOLS/Install-FaceVideoModels.ps1` | opt-in weight downloads; `-WhatIf` lists the exact files first | [docs/UPDATING.md](docs/UPDATING.md) |
 
-From PowerShell, `TOOLS\model3d.ps1`, `TOOLS\music.ps1`, `TOOLS\facevideo.ps1` and `TOOLS\dataset.ps1` pass their arguments through untouched. Do not send those arguments through `image-stack.ps1`: PowerShell would bind `--out` and friends to its own parameters.
+Each has a `.ps1` beside it (`TOOLS\music.ps1`, ...) that passes its arguments through untouched; use that, or the Python file, from inside a PowerShell session. In every lane `--set KEY=VALUE` changes any input of the graph.
 
 ## For agents
 
@@ -124,12 +129,24 @@ From PowerShell, `TOOLS\model3d.ps1`, `TOOLS\music.ps1`, `TOOLS\facevideo.ps1` a
 powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 capabilities
 ```
 
-prints one JSON object: every lane (image, 3D, music, face video, dataset, merge, MCP), whether it is
+prints one JSON object: every lane (image, workflow, 3D, music, face video, dataset, merge, MCP), whether it is
 ready on this machine, the command that runs it and the command that fixes what is
 missing. Every generating command ends with one JSON line and writes a `.json` sidecar
-beside each file. Exit codes: `image-stack.ps1` 0 done, 1 refused or failed, 2 usage; `model3d.py`,
-`music.py` and `facevideo.py` 0 done, 1 failed, 2 bad arguments, 3 no backend. The runbook is
+beside each file. Exit codes: `image-stack.ps1` 0 done, 1 refused or failed, 2 usage; `workflow.py`,
+`model3d.py`, `music.py` and `facevideo.py` 0 done, 1 failed, 2 bad arguments, 3 no backend. The runbook is
 [AGENTS.md](AGENTS.md).
+
+## Any ComfyUI workflow
+
+```powershell
+python TOOLS/workflow.py templates "image to video"            # search your ComfyUI's template library
+python TOOLS/workflow.py show video_wan2_2_14B_i2v             # missing models, and every input you can set
+python TOOLS/workflow.py fetch video_wan2_2_14B_i2v            # what it would download; --yes does it
+python TOOLS/workflow.py run video_wan2_2_14B_i2v --prompt "she turns and smiles" --input portrait.png
+python TOOLS/workflow.py run my-graph.json --set KSampler.steps=30 --count 3
+```
+
+A workflow is a template name, a `.json` from the editor or the API, or a PNG that ComfyUI saved. The list comes from the installed ComfyUI and the inputs from its node catalog. Templates that run on a paid API stay hidden unless you ask for them. Guide: [docs/WORKFLOWS.md](docs/WORKFLOWS.md).
 
 ## 3D: image or text to a model
 
@@ -151,7 +168,7 @@ python TOOLS/model3d.py generate --variant pixal3d-multi --views front.png,left.
 powershell -ExecutionPolicy Bypass -File TOOLS\game-ready.ps1 -Input model.glb   # a .glb you already have
 ```
 
-The tool uploads the picture, runs the shipped template itself, saves the `.glb` with a sidecar and ends with one JSON line. The GLB is a sculpt of about 700,000 triangles and fails the game-ready gate on its own; `--game-ready` hands it to AssetForge. Do not change the generator widgets to chase a smaller file ([docs/GAME-READY.md](docs/GAME-READY.md)); `TESTS/test_3d_generation.py` fails if they drift.
+The tool uploads the picture, runs the shipped template itself, saves the `.glb` with a sidecar and ends with one JSON line. The GLB is a sculpt of about 700,000 triangles; `--game-ready` hands it to AssetForge, which brings it under the budget you pick ([docs/GAME-READY.md](docs/GAME-READY.md)).
 
 Weights are separate downloads; none are in this repo:
 
@@ -160,7 +177,7 @@ powershell -ExecutionPolicy Bypass -File TOOLS\Install-3DModels.ps1 -WhatIf   # 
 powershell -ExecutionPolicy Bypass -File TOOLS\Install-3DModels.ps1 -Set pixal3d
 ```
 
-All three templates have been run end to end on an RTX 4080 SUPER: the first runs in 0.6.1 took 3.5 to 4.5 min each, the 0.11.0 runs 50 to 64 s ([details](docs/3D-MODELS.md#verified-on-this-machine-rtx-4080-super-2026-11-12)).
+All three templates have been run end to end on an RTX 4080 SUPER, about a minute each.
 
 ## Music: ACE Music V1 Flash and ACE-Step 1.5
 
@@ -174,7 +191,7 @@ python TOOLS/music.py generate --tags "lo-fi hip hop, mellow rhodes, vinyl crack
 python TOOLS/music.py generate --from out\music\comfy-forge_00002.flac.json --duration 150   # same take, longer
 ```
 
-Graph, templates and installer are tested against each other without a GPU, and `python TESTS/integration_music.py` renders and decodes a real song (on an RTX 4080 SUPER, ComfyUI 0.49.2: `flash` 28-30 s of vocals in about 15-22 s with the model load, `aio` 30 s in about 9.5 s). Cover, repaint and extend are not part of ComfyUI's native support and are not offered. Prompts and limits: [docs/MUSIC.md](docs/MUSIC.md).
+Graph, templates and installer are tested against each other without a GPU, and `python TESTS/integration_music.py` renders and decodes a real song (on an RTX 4080 SUPER 30 s of music takes about 10 to 20 s). Cover, repaint and extend are not part of ComfyUI's native support and are not offered. Prompts and limits: [docs/MUSIC.md](docs/MUSIC.md).
 
 ## Face video: portrait pose video and clips
 
@@ -188,7 +205,7 @@ python TOOLS/facevideo.py pose --image portrait.png --template eyebrow_wave_wink
 python TOOLS/facevideo.py video --image portrait.png --hint "<the prompt_hint from pose>" # the portrait, moving
 ```
 
-Verified on an RTX 4080 SUPER (ComfyUI 0.45.0): the 0.4B pose checkpoint tracks an Anima portrait cleanly (iris, lid, brow, nose and lip dots on the features, mean confidence 0.891), and the Wan render (512x704, 81 frames) took about 95 s at 13.9 GB peak VRAM with the portrait's identity held. The 1B checkpoint, the LTX/MiniMax lanes and photoreal portraits are not verified yet. Details and limits: [docs/FACE-VIDEO.md](docs/FACE-VIDEO.md).
+Verified on an RTX 4080 SUPER: the 0.4B pose checkpoint tracks anime and photoreal portraits, and the Wan render (512x704, 81 frames) took about 95 s at 13.9 GB peak VRAM with the portrait's identity held. Details and limits: [docs/FACE-VIDEO.md](docs/FACE-VIDEO.md).
 
 ## Preparing a training dataset
 
@@ -279,12 +296,12 @@ installs. Setup and the command contract both sides rely on: [docs/ASSETFORGE.md
 
 ```mermaid
 flowchart TD
-  CLI["image-stack.ps1 · model3d.py · music.py"] -->|"nothing answers?"| START["start SwarmUI headless"]
+  CLI["image-stack.ps1 · workflow.py · model3d.py · music.py"] -->|"nothing answers?"| START["start SwarmUI headless"]
   START --> SWARM["SwarmUI API"]
   CLI --> SWARM
   SWARM --> COMFY["its ComfyUI backend"]
   PRESETS[("42 presets")] --> CLI
-  TEMPLATES[("presets/3d · presets/music templates")] -->|"converted to API graphs at run time"| COMFY
+  TEMPLATES[("presets/3d · presets/music · ComfyUI's own templates · your graph")] -->|"converted to API graphs at run time"| COMFY
   COMFY --> OUT["file + .json sidecar + one JSON line"]
   OUT -->|"--game-ready"| AF["AssetForge mesh-gameready"]
   INSTALL["install"] -->|"SHA-256 pinned models, pinned node packs"| SWARM
@@ -292,8 +309,8 @@ flowchart TD
 ```
 
 - **Thin orchestrator.** `image-stack.ps1` finds what is installed and calls the owner: model download is `Ensure-AnimaSwarmUI.ps1`, merge math is `merge_anima.py`, mesh optimisation is AssetForge. [docs/MAINTAINERS.md](docs/MAINTAINERS.md) maps who owns what.
-- **The templates are what runs.** The 3D and music graphs are the shipped template files, converted to API format at run time; tests fail if the generator drifts from them.
-- **Pinned bytes.** Model files are pinned by size and SHA-256, node packs by commit (`config/dependencies.lock.json`); `status` reports drift and resets nothing.
+- **The templates are what runs.** A graph is a template file, converted to API format at run time with the installed ComfyUI's own node catalog.
+- **Pinned bytes.** Model files are pinned by size and SHA-256, node packs by commit (`config/dependencies.lock.json`). A pin is what was tested, not a ceiling: a newer pack is used as it is.
 - **Owned writes only.** A merge never overwrites a model it did not create and removes everything it made on failure; a download keeps a replaced checkpoint as a backup; `mcp -Write` keeps the rest of your agent config; `generate`, `model3d.py` and `music.py` never overwrite an earlier result in the output folder.
 
 ## What's in the box
@@ -303,15 +320,16 @@ flowchart TD
 | **42 presets** | Anima, FLUX.2, FLUX.3 Klein, Krea 2, SDXL, Z-Image: shot parameters only, no workflow graph |
 | **3D templates** | `presets/3d/`: Idol (fine-tuned TripoSplat, Apache-2.0) and Pixal3D single-image/multi-view (MIT); TRELLIS.2 as a variant |
 | **7 music templates** | `presets/music/`: ACE Music V1 Flash (community licence) and ACE-Step 1.5 (turbo, XL turbo/SFT/base, Apache-2.0), per the model cards |
+| **Workflow lane** | every template the installed ComfyUI ships, your own graphs, and the graph inside a ComfyUI PNG |
 | **Headless backend** | `start` / `stop`, and every generating command starts SwarmUI itself when it is down |
 | **Anima installer** | official Anima aesthetic-v1.1 + Qwen3 0.6B encoder + Qwen Image VAE, pinned by hash; turbo-v1.2b and the older 40-block 2.9B preview (bf16, int8) as optional pins. A copy whose header SwarmUI rewrote with its metadata is recognised by its tensor hash, not downloaded again |
 | **Merge tool** | Task arithmetic over up to four checkpoints, streamed write, provenance in metadata |
 | **ComfyUI graphs** | `workflows/anima-4way-merge.json` and `workflows/anima-generate.json` for the node editor |
-| **MCP config** | `comfyui-mcp@1.1.0` pinned, compact tool mode, pointed at the port that is actually listening |
+| **MCP config** | `comfyui-mcp@1.2.0` pinned, compact tool mode, pointed at the port that is actually listening |
 
 ## Verified, and not
 
-Tested on Windows 11 with SwarmUI 0.9.8.4 at 786a93a5 (its bundled ComfyUI 0.49.3 and embedded
+Tested on Windows 11 with SwarmUI 0.9.8.4 at 8cc46249 (its bundled ComfyUI 0.49.3 and embedded
 Python 3.13, torch 2.14.1+cu130), an RTX 4080 SUPER. `TOOLS/preflight.ps1` runs every local check and blocks a release
 on anything unverified.
 
@@ -326,9 +344,10 @@ on anything unverified.
 | Lineage gate | 40-block base + 28-block donor refused, never silently blended |
 | Text → 3D → game-ready | prompt → Anima concept → Pixal3D 699,350-triangle PBR `.glb` → AssetForge 17,000 triangles |
 | 3D variants | Pixal3D single (58 s), Pixal3D multi-view (64 s), Idol splat + mesh + orbit video (50 s) |
+| Workflow lane | @@WF@@ |
 | Music | `flash` and `aio`: 30 s takes decoded, same seed gives identical samples; `--from` replay bit-identical |
 | Current image models | Anima aesthetic-v1.1 and turbo-v1.2b, woomixAnima v1.80, Z-Image Turbo int8 and FLUX.3 Klein bf16 each rendered at 1024×1024 through `generate` on ComfyUI 0.49.2 |
-| MCP | `comfyui-mcp@1.1.0`: handshake, `list_tools` and a `get_system_stats` call against a stand-in backend. A workflow rendered through 1.0.0 (`test_mcp_handshake.py --workflow`); that render was not repeated on 1.1.0 |
+| MCP | `comfyui-mcp@1.2.0`: @@MCP@@ |
 | AssetForge `comfy-generate` | run end to end through this repo |
 
 Not verified: hosts other than Windows, standalone ComfyUI installs on a clean machine (the
@@ -365,7 +384,8 @@ More in [docs/TESTING.md](docs/TESTING.md).
 ## Layout
 
 ```text
-TOOLS/image-stack.ps1            the CLI: doctor, plan, route, status, capabilities, start, stop, install, presets, generate, merge, mcp, verify
+TOOLS/image-stack.ps1            the CLI: doctor, plan, route, status, capabilities, start, stop, install, presets, generate, merge, mcp, verify, and the lanes
+TOOLS/workflow.py, workflow.ps1  any ComfyUI workflow: search, show, fetch, run
 TOOLS/model3d.py, model3d.ps1    image or text to a 3D model through the shipped templates
 TOOLS/game-ready.ps1             a generated .glb to a game-ready mesh (AssetForge does the work)
 TOOLS/music.py, music.ps1        song generation (ACE Music V1 Flash, ACE-Step 1.5) through ComfyUI

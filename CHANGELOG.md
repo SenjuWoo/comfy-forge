@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.20.0 - any ComfyUI workflow, and no limits set by one model version (2026-12-23)
+
+- New lane `comfy-forge workflow` (`TOOLS/workflow.py`): search the template library of the installed
+  ComfyUI, `show` what a workflow needs and every input it has, `fetch` its missing models (listed
+  first, SHA-256 checked), and `run` a template, a workflow file, an API graph, or the graph inside a
+  PNG. It covers video, speech, segmentation, new image and 3D models: nothing in it names a model.
+  Every result has a sidecar that runs again. Templates on a paid API are hidden and refused unless
+  `--paid` is given. Guide: `docs/WORKFLOWS.md`.
+- One command for every lane: `comfy-forge music generate ...`, `model3d`, `facevideo`, `dataset` and
+  `window` work like the separate commands, which stay.
+- `--set KEY=VALUE` changes any input of the graph in `music`, `model3d` and `facevideo`; `key=@file`
+  reads a value from a file, in `generate -Set` too, where a picture is sent as a picture.
+- `generate -Model <file>` without a preset uses a preset of that model's family, or SwarmUI's own
+  defaults when there is none (`-Preset none` asks for them). Before, a model of another family got the
+  Anima settings and rendered noise. The size defaults to what the model was made for.
+- Limits that came from one model's documentation are gone or are warnings: song length, tempo, time
+  signature and language, face templates, upscale factor.
+- `plan` and `route` know the workflow lane, and answer a request they do not recognise with a workflow
+  search instead of the image lane.
+- A node pack that is newer than the pin, edited, or cloned from a fork counts as ready when it works.
+  `install` moves a clean older checkout forward and never touches the others.
+- Fixed: started from PowerShell 7, the Windows PowerShell 5.1 tools failed with `Get-FileHash` not found.
+- Verified against SwarmUI 0.9.8.4 at 8cc46249; the ComfyUI MCP config pins `comfyui-mcp@1.2.0`
+  (was 1.1.0).
+- Guides rewritten: old measurements, dated verdicts and "do not change" rules are out, reasons are in.
+
 ## v0.19.0 - plans that match the request, budgets from Asset Forge (2026-12-22)
 
 - `comfy-forge plan` and `route` write the command for what was asked, not one fixed line per
