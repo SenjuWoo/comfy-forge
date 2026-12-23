@@ -95,6 +95,14 @@ class AgentContract(unittest.TestCase):
                 # `next` is the one command to run, naming its subcommand, not the whole listing.
                 self.assertRegex(doc["next"], r"^comfy-forge(\.cmd)? plan ", f"{name} {args}: {doc}")
 
+    def test_a_mistyped_lane_gets_a_command_that_works(self):
+        for name, base in BASES.items():
+            r = cli(base, "workflwo", "--json")
+            if "workflow --help" in r.stdout:
+                self.assertEqual(cli(base, "workflow", "--help").returncode, 0, name)
+            else:
+                self.assertNotIn("workflow -Json", r.stdout, name)
+
     @unittest.skipUnless(BRIDGE.is_file(), "this forge ships its own MCP server")
     def test_mcp_bridge_stdio_handshake(self):
         msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize",

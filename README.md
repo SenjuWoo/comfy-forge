@@ -121,7 +121,7 @@ The other lanes are Python tools with `variants`, `check`, `build` and `generate
 | `TOOLS/image_window.py` | repair or extend a large image window by window: `crop` (feathered mask), `sheet` (takes shown in place), `paste` | [docs/IMAGES.md](docs/IMAGES.md) |
 | `TOOLS/Install-3DModels.ps1`, `TOOLS/Install-MusicModels.ps1`, `TOOLS/Install-FaceVideoModels.ps1` | opt-in weight downloads; `-WhatIf` lists the exact files first | [docs/UPDATING.md](docs/UPDATING.md) |
 
-Each has a `.ps1` beside it (`TOOLS\music.ps1`, ...) that passes its arguments through untouched; use that, or the Python file, from inside a PowerShell session. In every lane `--set KEY=VALUE` changes any input of the graph.
+Every lane but `image_window.py` has a `.ps1` beside it (`TOOLS\music.ps1`, ...) that passes its arguments through untouched; use that, or the Python file, from inside a PowerShell session. In the lanes that run a graph (workflow, 3D, music, face video) `--set KEY=VALUE` changes any of its inputs.
 
 ## For agents
 

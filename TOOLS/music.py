@@ -630,7 +630,7 @@ def unique_path(folder, name):
     stem, ext = os.path.splitext(name)
     candidate = os.path.join(folder, name)
     n = 1
-    while os.path.exists(candidate):
+    while os.path.exists(candidate) or os.path.exists(candidate + ".json"):  # its sidecar's name too
         candidate = os.path.join(folder, f"{stem}-{n}{ext}")
         n += 1
     return candidate
@@ -1085,12 +1085,15 @@ def main(argv=None):
 
 
 def usage_fail(message, example, wants_json):
-    """A bad command line: the fault and one command that works on stderr, exit 2. A
-    caller that reads the closing JSON line (every `generate`, any `--json`) gets one."""
-    print(f"error  {message}", file=sys.stderr)
-    print(f"       example: {example}", file=sys.stderr)
-    if wants_json:
-        print(json.dumps({"ok": False, "error": {"message": str(message), "example": example}, "files": [], "warnings": []}))
+    """A bad command line: the fault and one command that works, exit 2. Under --json that is
+    one JSON object and nothing else; a `generate` without it gets the text and the JSON line."""
+    if "--json" not in sys.argv[1:]:
+        print(f"error  {message}", file=sys.stderr)
+        print(f"       example: {example}", file=sys.stderr)
+    if wants_json or "--json" in sys.argv[1:]:
+        print(json.dumps({"ok": False, "usage": True, "error": {"message": str(message), "example": example},
+                          "fix": "correct what the message names; --help lists every option", "next": example,
+                          "files": [], "warnings": []}))
     return 2
 
 

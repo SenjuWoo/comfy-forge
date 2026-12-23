@@ -36,7 +36,7 @@ Each guide opens with its "Rules for agents": read them before the first run of 
 | Install or repair models and node packs | `comfy-forge install`; other weights: `TOOLS\Install-*Models.ps1 -WhatIf`, then `-Set ...`; a workflow's: `workflow fetch` | `docs/UPDATING.md` |
 | Work with Asset Forge / wire an agent to ComfyUI | see the guide / `comfy-forge mcp` | `docs/ASSETFORGE.md` / `README.md` |
 
-Any input of any lane can be set: `-Set key=value` for images (any SwarmUI parameter), `--set KEY=VALUE` everywhere else (any node input). `key=@file` reads the value from a file.
+Any input of a render can be set: `-Set key=value` for images (any SwarmUI parameter), `--set KEY=VALUE` in the workflow, 3D, music and face-video lanes (any node input). `key=@file` reads the value from a file, `key=@@text` is a text that starts with @.
 
 Weights are opt-in downloads: never fetch them without the operator's go-ahead (`-WhatIf`, or `workflow fetch` without `--yes`, lists the files). Render time and what shortens it: `docs/SPEED.md`.
 
@@ -45,7 +45,7 @@ Weights are opt-in downloads: never fetch them without the operator's go-ahead (
 Every generating command ends stdout with one JSON line and writes a `.json` sidecar beside each file. Read the last line.
 
 - `generate -Json`: `files`, `seeds`, `model`, `preset`, `width`, `height`. `workflow run`: `files`, `texts`, `seeds`. `music`: `files`, `seeds`, `takes`. `facevideo`: `files`, `mode`, `prompt_hint`. `model3d`: `model` (the `.glb`), `triangles`, `game_ready`, `game_ready_error`. All: `ok`, `warnings`.
-- A failure is `{"ok": false, "error": {"message", "example"}}`, with `files` for what was already written. A usage error under `-Json` / `--json` is one JSON object, stderr empty, exit 2: `error`, `fix`, and `next`, the command to run.
+- A failure is `{"ok": false, "error": {"message", "example"}}`, with `files` for what was already written. A usage error under `-Json` / `--json` is one JSON object, stderr empty, exit 2: the same `error`, plus `fix` and `next`, the command to run.
 - Exit codes: `comfy-forge` 0 done, 1 refused or failed, 2 usage. The Python lanes 0 done, 1 failed, 2 bad arguments, 3 no backend. `model3d --game-ready` exits 1 when only that last step failed; `model` still names the sculpt.
 
 Nobody looks at the picture, the mesh or the song for you: open the file before you call it good. A structural check is not a render.

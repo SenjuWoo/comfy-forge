@@ -218,13 +218,27 @@ def media_of(path):
     return next((kind for kind, exts in MEDIA_EXT.items() if ext in exts), None)
 
 
+class Upload(str):
+    """A local file the command line named, uploaded when the graph runs. A type of its own, so
+    nothing written inside a workflow file can ask for a file of this PC."""
+
+
+def typed(name):
+    """The workflow as it goes into a suggested command. A file name is not ours: one a shell
+    could read as more than a name is left for the caller to fill in."""
+    if re.fullmatch(r"[\w./\\:~][\w./\\:~\-]*", name):
+        return name
+    return f'"{name}"' if re.fullmatch(r"[\w./\\:~\[(][\w./\\:~\-+,()\[\] ]*", name) and not name.endswith("\\") else "<the same workflow>"
+
+
 def parse_value(text, spec, key):
     """A command-line value as the type the node declares. A local file is marked for upload."""
-    if text.startswith("@") and os.path.isfile(text[1:]):
-        with open(text[1:], encoding="utf-8-sig") as fh:
-            text = fh.read()
-    if upload_kind(spec) and os.path.isfile(text):
-        return {"__upload__": os.path.abspath(text)}
+    if upload_kind(spec) and os.path.isfile(text[text.startswith("@"):]):
+        return Upload(os.path.abspath(text[text.startswith("@"):]))
+    try:
+        text = wg.read_value(text, key)
+    except wg.ConvertError as e:
+        raise UsageError(str(e))
     picks = wg.choices(spec)
     if picks is not None:
         for same in (lambda p: str(p) == text, lambda p: str(p).lower() == text.lower(),
@@ -389,6 +403,8 @@ class Job:
         self.absent, self.waiting = [], []
         for nid, name, value, picks in absent:
             kind = upload_kind(wg.find_spec(info[self.graph[nid]["class_type"]], name))
+            if isinstance(value, Upload):
+                continue
             if kind:
                 self.waiting.append((f"{nid}.{name}", kind, value))
             else:
@@ -412,7 +428,7 @@ class Job:
     def _assign(self, files):
         """--input: each file goes to the next loader of its kind, in the workflow's order."""
         slots = [(nid, name, upload_kind(spec)) for nid, name, spec, value in settable(self.graph, self.info)
-                 if upload_kind(spec) and not isinstance(value, dict)]
+                 if upload_kind(spec) and not isinstance(value, Upload)]
         for path in files:
             if not os.path.isfile(path):
                 raise UsageError(f"--input not found: {path}")
@@ -421,7 +437,7 @@ class Job:
             if hit is None:
                 raise UsageError(f"--input {path}: this workflow has no free {kind or 'matching'} loader")
             slots.remove(hit)
-            self.graph[hit[0]]["inputs"][hit[1]] = {"__upload__": os.path.abspath(path)}
+            self.graph[hit[0]]["inputs"][hit[1]] = Upload(os.path.abspath(path))
 
     def missing_models(self):
         """[{file, set, folder, url, installed_like}] of model files the backend does not have."""
@@ -509,7 +525,7 @@ def cmd_templates(args):
 
 def brief(value, size=160):
     if isinstance(value, dict):
-        value = value.get("__value__", value.get("__upload__", value))
+        value = value.get("__value__", value)
     return value[:size] + "..." if isinstance(value, str) and len(value) > size else value
 
 
@@ -545,8 +561,8 @@ def cmd_show(args):
     if len(nodes) > len(shown):
         out["more"] = f"{len(nodes) - len(shown)} further node inputs: --full"
     text = ' --prompt "..."' if prompt_inputs(job.graph, info) else ""
-    out["next"] = (f"comfy-forge workflow fetch {args.workflow}" if missing else
-                   f"comfy-forge workflow run {args.workflow}{text}{' --input FILE' * len(job.waiting)} --out out")
+    out["next"] = (f"comfy-forge workflow fetch {typed(args.workflow)}" if missing else
+                   f"comfy-forge workflow run {typed(args.workflow)}{text}{' --input FILE' * len(job.waiting)} --out out")
     if args.json:
         print(json.dumps(out, ensure_ascii=False))
         return 0
@@ -626,8 +642,8 @@ def cmd_build(args):
         warn(problem)
     for node in job.graph.values():
         for name, value in node["inputs"].items():
-            if isinstance(value, dict) and "__upload__" in value:
-                node["inputs"][name] = os.path.basename(value["__upload__"])
+            if isinstance(value, Upload):
+                node["inputs"][name] = os.path.basename(value)
     text = json.dumps(job.graph, indent=2, ensure_ascii=False)
     if not args.out:
         print(text)
@@ -701,6 +717,8 @@ def collect(entry):
 
 def pick_seeds(given, doc, graph, info, count):
     """One seed per run, or None to leave the graph's own."""
+    if given not in (None, "keep", "random") and not given.isdigit():
+        raise UsageError("--seed takes a number from 0 up, `random` or `keep`")
     if not seeds_of(graph, info):
         return [None] * count
     if given is None:
@@ -712,8 +730,6 @@ def pick_seeds(given, doc, graph, info, count):
     if given == "random":
         rng = random.SystemRandom()
         return [rng.randint(0, 2**32 - 1) for _ in range(count)]
-    if not given.isdigit():
-        raise UsageError("--seed takes a number from 0 up, `random` or `keep`")
     return [int(given) + i for i in range(count)]
 
 
@@ -745,15 +761,15 @@ def cmd_run(args):
     if paid and not (args.paid and account):
         problems.append(f"{', '.join(paid)} run on a paid API: --paid with COMFY_ORG_API_KEY set spends that account's credits")
     if problems:
-        hint = f". `comfy-forge workflow fetch {args.workflow}` lists the downloads" if job.missing_models() else ""
+        hint = f". `comfy-forge workflow fetch {typed(args.workflow)}` lists the downloads" if job.missing_models() else ""
         return fail_line(log, "; ".join(problems[:8]) + hint)
     seeds = pick_seeds(args.seed, doc, job.graph, info, args.count)
     written, texts, runs, sent = [], [], [], {}
     try:
         for node in job.graph.values():
             for name, value in node["inputs"].items():
-                if isinstance(value, dict) and "__upload__" in value:
-                    path = value["__upload__"]
+                if isinstance(value, Upload):
+                    path = str(value)
                     if path not in sent:
                         sent[path] = upload(base, path)
                     node["inputs"][name] = sent[path]
@@ -849,7 +865,7 @@ def cmd_fetch(args):
     doc, label, _item = open_workflow(args.workflow, lambda: Library(base))
     rows, plan = [], []
     for model in Job(doc, args, info).missing_models():
-        url = (model["url"] or "").split("?")[0]
+        url = urllib.parse.quote((model["url"] or "").split("?")[0], safe=":/%+@,()~")
         size, digest = published(url) if url else (None, None)
         file, folder = re.split(r"[\\/]", model["file"])[-1], model["folder"].replace("\\", "/").strip("/")
         row = {"file": file, "folder": folder, "url": url or None, "gb": round(size / 1e9, 2) if size else None}
@@ -867,7 +883,7 @@ def cmd_fetch(args):
     total = round(sum(p["Bytes"] for p in plan) / 1e9, 2)
     out = {"ok": True, "workflow": label, "missing": rows, "download_gb": total, "downloaded": False}
     if plan and not args.yes:
-        out["next"] = f"once the owner of this PC agrees to {total} GB: comfy-forge workflow fetch {args.workflow} --yes"
+        out["next"] = f"once the owner of this PC agrees to {total} GB: comfy-forge workflow fetch {typed(args.workflow)} --yes"
     elif plan:
         shell = powershell()
         if not shell:

@@ -549,6 +549,20 @@ def prune(graph, roots):
     return {nid: graph[nid] for nid in graph if nid in keep}
 
 
+def read_value(text, key):
+    """KEY=@file is that file's text, KEY=@@text is a text that starts with @."""
+    if text.startswith("@@"):
+        return text[1:]
+    if not text.startswith("@"):
+        return text
+    try:
+        with open(text[1:], encoding="utf-8-sig") as fh:
+            return fh.read()
+    except (OSError, UnicodeDecodeError) as e:
+        why = "is not a text file" if isinstance(e, UnicodeDecodeError) else "was not found"
+        raise ConvertError(f"--set {key}: the file {text[1:]} {why} (write @@ for a text that starts with @)")
+
+
 def patch(graph, pairs):
     """Set node inputs of an API graph from KEY=VALUE texts, without a node catalog.
 
@@ -567,9 +581,7 @@ def patch(graph, pairs):
         if not hits:
             known = sorted({f"{n['class_type']}.{i}" for n in graph.values() for i, v in n["inputs"].items() if not is_link(v)})
             raise ConvertError(f"--set {key}: this graph has no such input; it has {', '.join(known)}")
-        if text.startswith("@") and os.path.isfile(text[1:]):
-            with open(text[1:], encoding="utf-8-sig") as fh:
-                text = fh.read()
+        text = read_value(text, key)
         for nid, name in hits:
             value = text
             if not isinstance(graph[nid]["inputs"].get(name), str):

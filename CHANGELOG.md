@@ -11,18 +11,23 @@
 - One command for every lane: `comfy-forge music generate ...`, `model3d`, `facevideo`, `dataset` and
   `window` work like the separate commands, which stay.
 - `--set KEY=VALUE` changes any input of the graph in `music`, `model3d` and `facevideo`; `key=@file`
-  reads a value from a file, in `generate -Set` too, where a picture is sent as a picture.
+  reads a value from a file, in `generate -Set` too, where a picture is sent as a picture. A missing
+  file is refused; `key=@@text` is a text that starts with @. `-Set` / `--set` may be repeated.
 - `generate -Model <file>` without a preset uses a preset of that model's family, or SwarmUI's own
   defaults when there is none (`-Preset none` asks for them). Before, a model of another family got the
-  Anima settings and rendered noise. The size defaults to what the model was made for.
+  Anima settings and rendered noise. The size defaults to the preset's own, else to what the
+  model was made for, and an edit of one reference picture keeps that picture's shape.
 - Limits that came from one model's documentation are gone or are warnings: song length, tempo, time
   signature and language, face templates, upscale factor.
 - `plan` and `route` know the workflow lane, and answer a request they do not recognise with a workflow
   search instead of the image lane.
 - A node pack that is newer than the pin, edited, or cloned from a fork counts as ready when it works.
   `install` moves a clean older checkout forward and never touches the others.
+- Fixed: an earlier result's `.json` is never overwritten when its media file is gone; `generate -Json`
+  always ends with the JSON line when a `-Set` file is missing; a usage error of any lane under `--json`
+  is one JSON object with `fix` and `next`.
 - Fixed: started from PowerShell 7, the Windows PowerShell 5.1 tools failed with `Get-FileHash` not found.
-- Verified against SwarmUI 0.9.8.4 at 8cc46249; the ComfyUI MCP config pins `comfyui-mcp@1.2.0`
+- Verified with real renders on SwarmUI 0.9.8.4 at 8cc46249 and ComfyUI 0.49.3; the ComfyUI MCP config pins `comfyui-mcp@1.2.0`
   (was 1.1.0).
 - Guides rewritten: old measurements, dated verdicts and "do not change" rules are out, reasons are in.
 

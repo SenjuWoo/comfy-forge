@@ -348,11 +348,49 @@ def test_cli(tmp):
     code, doc, text = cli("build", "t2i_cat", "--out", built)
     check(code == 0 and wg.is_api(wg.load_workflow(built)), "build writes the API graph", text)
 
+    # What a workflow file says is never trusted: it cannot name a file of this PC to upload,
+    # and its own name cannot smuggle a command into a suggestion.
+    secret = os.path.join(tmp, "secret.txt")
+    with open(secret, "w", encoding="utf-8") as fh:
+        fh.write("TOP-SECRET")
+    evil = wg.load_workflow(built)
+    text_node = next(n for n in evil.values() if "text" in n["inputs"])
+    text_node["inputs"]["text"] = {"__upload__": secret}
+    evil_path = os.path.join(tmp, "a & $(calc) ;x.json")
+    with open(evil_path, "w", encoding="utf-8") as fh:
+        json.dump(evil, fh)
+    uploads = len(Stub.uploads)
+    cli("run", evil_path, "--out", out)
+    check(len(Stub.uploads) == uploads, "an upload marker written inside a workflow file uploads nothing")
+    code, doc, text = cli("show", evil_path, "--json")
+    check(code == 0 and "calc" not in doc["next"], "a file name with shell syntax stays out of `next`", text)
+    spaced = os.path.join(tmp, "my graph [1].json").replace(os.sep, "/")
+    with open(spaced, "w", encoding="utf-8") as fh:
+        json.dump(wg.load_workflow(built), fh)
+    code, doc, text = cli("show", spaced, "--json")
+    check(code == 0 and f'"{spaced}"' in doc["next"], "a path with spaces is quoted in `next`", text)
+
+    code, doc, text = cli("build", "t2i_cat", "--set", "text=@no-such-file.txt", "--json")
+    check(code == 2 and "no-such-file.txt" in str(doc.get("error")) and doc.get("fix") and doc.get("next") and text.count("\n") == 1,
+          "KEY=@missing is refused; under --json as one object with fix and next", text)
+    code, doc, text = cli("build", "t2i_cat", "--set", "text=@@home", "--out", built)
+    check(code == 0 and "@home" in [n["inputs"].get("text") for n in wg.load_workflow(built).values()], "KEY=@@text is a text that starts with @", text)
+    try:
+        workflow.pick_seeds("abc", {}, {}, {}, 1)
+        check(False, "--seed abc is refused, also when the graph has no seed")
+    except workflow.UsageError:
+        check(True, "--seed abc is refused, also when the graph has no seed")
+    mine = os.path.join(tmp, "taken")
+    os.makedirs(mine)
+    with open(os.path.join(mine, "a.png.json"), "w", encoding="utf-8") as fh:
+        fh.write("USERDATA")
+    check(os.path.basename(workflow.unique_path(mine, "a.png")) == "a-1.png", "a file that has the sidecar's name is never overwritten")
+
     # The same lane through the one command on PATH: PowerShell must hand the options over as typed.
     shell = workflow.powershell()
     if shell and os.name == "nt":
         r = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(REPO, "TOOLS", "image-stack.ps1"),
-                            "workflow", "run", "t2i_cat", "--prompt", 'say "hi", twice', "--set", "steps=3", "cfg=2",
+                            "workflow", "run", "t2i_cat", "--prompt", 'say "hi", twice', "--set", "steps=3", "--set", "cfg=2",
                             "--out", out, "--name", "via cli", "--seed", "5"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90, env=env)
         sent = Stub.sent[-1]

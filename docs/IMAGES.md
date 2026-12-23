@@ -36,7 +36,7 @@ Nothing has to be running first. When SwarmUI does not answer, `generate` starts
 | `-Transparent` | remove the background; the PNG has an alpha channel | `removebackground` |
 | `-Tileable` | make the image repeat without a seam (see the limit below) | `seamlesstileable` |
 | `-Upscale 1.5` | a second pass at a larger size | `refinerupscale` |
-| `-Set key=value,...` | any other SwarmUI parameter by its id; `key=@file` reads the value from a file | as given |
+| `-Set key=value,...` | any other SwarmUI parameter by its id; `key=@file` reads the value from a file, `key=@@text` is a text that starts with @; may be repeated | as given |
 | `-Out <folder>` | where the files go (default `out\`) | |
 | `-Json` | end the output with one JSON line | |
 | `-NoStart` | do not start the backend | |

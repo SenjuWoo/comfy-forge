@@ -37,7 +37,7 @@ Without the PATH command: `python TOOLS/workflow.py <verb>` or `TOOLS\workflow.p
 | `--prompt "..."` | the text that describes the result, when the workflow has one such box |
 | `--input FILE ...` | pictures, videos, sounds or 3D files; each goes to the next loader of its kind |
 | `--set KEY=VALUE ...` | any input. KEY is a name `show` prints (`duration`, `57.text`), a node title or class with an input (`KSampler.steps`), or an input name alone, which sets it on every node that has it. One `--set` takes several pairs |
-| `--set text=@file.txt` | the value from a text file, for long prompts and quotes |
+| `--set text=@file.txt` | the value from a text file, for long prompts and quotes (`@@text` is a text that starts with @) |
 | `--enable NODE`, `--bypass NODE` | switch on a node the workflow has switched off, or pass one by |
 | `--seed N\|random\|keep`, `--count N` | seeds count up from the first; `keep` is the default for an API graph or a sidecar |
 

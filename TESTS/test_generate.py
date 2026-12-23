@@ -320,6 +320,13 @@ def run(b):
     code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "FLUX3 Klein - Edit 1.5MP", "-Set", f"promptimages=@{ref}", "-Json")
     check(code == 0 and size() == (1616, 912), "an edit of one reference picture keeps its shape at the preset's area", f"{size()} {text}")
 
+    for bad in ("promptimages=@nope.png", "prompt=@nope.txt"):
+        code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Set", bad, "-Json")
+        check(code == 1 and "nope" in str((last_json(text) or {}).get("error")), f"-Set {bad}: refused with the JSON line", text)
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Set", "steps=9", "-Set", "cfgscale=2,seamlesstileable=false", "--set", "clipstop=2", "-Json")
+    sent = b.requests()[-1]
+    check(code == 0 and [str(sent.get(k)) for k in ("steps", "cfgscale", "clipstop")] == ["9", "2", "2"], "-Set may be given more than once", f"{sent} {text}")
+
     # --- every option under SwarmUI's own parameter id --------------------------
     init = os.path.join(b.root, "init image.png")
     mask = os.path.join(b.root, "mask.png")

@@ -103,7 +103,6 @@ param(
   [switch]$Transparent,
   [switch]$Tileable,
   [object]$Upscale = 0,
-  [string[]]$Set = @(),
   [switch]$Json,
   [switch]$NoStart,
   [object]$Wait = 300,
@@ -143,8 +142,19 @@ param(
   [string]$Only = '',
   # Anything that matched no parameter lands here and is reported by name.
   [Parameter(ValueFromRemainingArguments = $true)]
-  [string[]]$Rest = @()
+  [object[]]$Rest = @()
 )
+
+# -Set is read here and not bound above, because PowerShell stops before the script when an
+# option comes twice, and `--set a=1 --set b=2` is how the lanes' own options are written.
+[string[]]$Set = @()
+$setValues = $false
+$Rest = @(foreach ($word in $Rest) {
+    if ("$word" -match '^--?set:?$') { $setValues = $true }
+    elseif ("$word" -match '^-\D') { $setValues = $false; $word }
+    elseif ($setValues) { $Set += @($word | ForEach-Object { "$_" }) }
+    else { $word }
+  })
 
 $ErrorActionPreference = 'Stop'
 $BoundParams = $PSBoundParameters                 # inside a function that name means the function's own
@@ -189,9 +199,13 @@ function Fail($Message, [string]$Example = '') {
   # With -Json the last line is always JSON, so a caller that reads the closing line
   # learns why there is no result without parsing the text above it.
   if ($Json) {
-    Write-Output (ConvertTo-AsciiJson ([ordered]@{
-          ok = $false; verb = $Verb
-          error = [ordered]@{ message = "$Message"; example = $(if ($Example) { $Example } else { $null }) } }))
+    $line = ConvertTo-AsciiJson ([ordered]@{
+        ok = $false; verb = $Verb
+        error = [ordered]@{ message = "$Message"; example = $(if ($Example) { $Example } else { $null }) } })
+    # Written past the pipeline: a refusal inside `$x = Some-Function` would end up in $x.
+    # Only a caller inside a PowerShell session reads this script through its pipeline.
+    if (@([Environment]::GetCommandLineArgs() | Where-Object { (Split-Path -Leaf $_ -ErrorAction SilentlyContinue) -eq 'image-stack.ps1' }).Count) { [Console]::Out.WriteLine($line) }
+    else { Write-Output $line }
   }
   exit 1
 }
@@ -1798,6 +1812,8 @@ function Select-PresetModel($Files, [string]$PresetName, [string]$Preferred = ''
 function Resolve-SetValue([string]$Key, [string]$Value) {
   # `-Set key=@file`: a picture is sent as SwarmUI takes one (a data URL; several joined
   # with | for a list such as promptimages), any other file as its text.
+  # `@@text` is a text that starts with @.
+  if ($Value.StartsWith('@@')) { return $Value.Substring(1) }
   if (-not $Value.StartsWith('@')) { return $Value }
   $parts = @($Value.Split('|') | ForEach-Object { $_.Trim().TrimStart('@') })
   if (@($parts | Where-Object { $_ -notmatch '\.(png|jpe?g|webp)$' }).Count) {
@@ -2376,6 +2392,7 @@ $usageNext = @{
 }
 function Get-UsageNext([string]$For) {
   if ($usageNext.ContainsKey($For)) { return $usageNext[$For] }
+  if ($toolLanes.Contains($For)) { return "comfy-forge $For --help" }
   return "comfy-forge $For -Json"
 }
 if ($toolLanes.Contains($Verb)) {
