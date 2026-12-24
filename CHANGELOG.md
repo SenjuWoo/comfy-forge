@@ -6,6 +6,8 @@
   ComfyUI MCP server installs its browser panel, a node pack, into your ComfyUI the first time it
   starts. An entry written by an older version keeps working and is not changed; run
   `comfy-forge mcp -Write -Agent <config>` again to renew it. `docs/UPDATING.md` says how to keep the panel.
+- `generate` waits up to a minute for SwarmUI to open a session, as for every other step of a render. It gave
+  up after ten seconds, so a server that was busy at that moment ended the render.
 
 ## v0.21.0 - a finished 3D model says how to look at it (2026-12-23)
 

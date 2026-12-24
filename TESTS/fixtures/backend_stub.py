@@ -228,6 +228,17 @@ class Handler(BaseHTTPRequestHandler):
         if not path.startswith("/API/"):
             return self.reply({"error": "unknown route"}, 404)
         if route == "GetNewSession":
+            # A file named `slow-session` holds which of the next sessions takes 11 seconds.
+            slow = os.path.join(st.record, "slow-session")
+            if os.path.exists(slow):
+                with open(slow, encoding="ascii") as fh:
+                    left = int(fh.read()) - 1
+                if left > 0:
+                    with open(slow, "w", encoding="ascii") as fh:
+                        fh.write(str(left))
+                else:
+                    os.remove(slow)
+                    time.sleep(11)
             return self.reply({"session_id": "stub-session"})
         if route == "GetCurrentStatus":
             # A file named `busy` in the record folder stands for a render in flight.
