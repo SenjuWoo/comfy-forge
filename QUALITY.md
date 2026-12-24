@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.21.0
-Commit: ffbe34db55c0
+Commit: f784dee6aa9b
 Date: 2026-12-23
 Assessor: the session that built 0.21.0 for what changed in it (look commands, MCP pin); the renders and measurements below are from 0.20.0 and were not repeated
 Verdict: usable-with-gaps
