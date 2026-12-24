@@ -325,7 +325,7 @@ flowchart TD
 | **Anima installer** | official Anima aesthetic-v1.1 + Qwen3 0.6B encoder + Qwen Image VAE, pinned by hash; turbo-v1.2b and the older 40-block 2.9B preview (bf16, int8) as optional pins. A copy whose header SwarmUI rewrote with its metadata is recognised by its tensor hash, not downloaded again |
 | **Merge tool** | Task arithmetic over up to four checkpoints, streamed write, provenance in metadata |
 | **ComfyUI graphs** | `workflows/anima-4way-merge.json` and `workflows/anima-generate.json` for the node editor |
-| **MCP config** | `comfyui-mcp@1.2.5` pinned, compact tool mode, pointed at the port that is actually listening |
+| **MCP config** | `comfyui-mcp@1.2.5` pinned, compact tool mode, pointed at the port that is actually listening; the server's browser panel is not installed into your ComfyUI |
 
 ## Verified, and not
 

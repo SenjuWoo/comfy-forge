@@ -358,6 +358,9 @@ try {
   if ($r.Exit -eq 0 -and $text -match '"comfyui"' -and $text -match '"other"') {
     Pass 'mcp -Write adds the server and keeps the others'
   } else { Fail "mcp -Write: exit=$($r.Exit) $($r.Text.Trim())" }
+  if ($text -match '"COMFYUI_MCP_PANEL_AUTOINSTALL":\s*"0"') {
+    Pass 'mcp -Write keeps the server from installing its panel into ComfyUI'
+  } else { Fail 'mcp -Write left the panel auto-install on' }
   if ($text.Contains('caf' + $accent) -and $bytes[0] -eq 0x7B) {
     Pass 'mcp -Write keeps non-ASCII text and adds no BOM'
   } else { Fail 'mcp -Write changed the text encoding of the config' }
@@ -459,6 +462,8 @@ $r = Invoke-Cli @('mcp', '-Json')
 $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
 if ($r.Exit -eq 0 -and $j -and $j.mcpServers.comfyui.command -eq 'npx') { Pass 'mcp -Json is JSON only' }
 else { Fail "mcp -Json: exit=$($r.Exit) $($r.Text.Trim())" }
+if ($j -and $j.mcpServers.comfyui.env.COMFYUI_MCP_PANEL_AUTOINSTALL -ceq '0') { Pass 'mcp -Json switches the panel auto-install off' }
+else { Fail 'mcp -Json leaves the panel auto-install on' }
 
 # The lane, and a command that does what was asked: `next` used to be one fixed line per
 # lane, so a song with vocals came back --instrumental and an edit without -InitImage.
