@@ -2322,6 +2322,9 @@ function Show-Mcp {
         args    = @('-y', (Get-McpPackage), '--comfyui-url', "http://127.0.0.1:$cp")
         env     = [ordered]@{
           COMFYUI_MCP_TOOL_MODE = 'compact'
+          # Without this the server installs its browser panel, a node pack, into the
+          # user's ComfyUI on its first start. An agent does not need that panel.
+          COMFYUI_MCP_PANEL_AUTOINSTALL = '0'
         }
       }
     }

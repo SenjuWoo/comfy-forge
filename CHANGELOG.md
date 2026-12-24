@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.21.1 - the ComfyUI MCP entry leaves your ComfyUI alone (2026-12-24)
+
+- The config `comfy-forge mcp` prints and writes now has `COMFYUI_MCP_PANEL_AUTOINSTALL=0`. Without it the
+  ComfyUI MCP server installs its browser panel, a node pack, into your ComfyUI the first time it
+  starts. An entry written by an older version keeps working and is not changed; run
+  `comfy-forge mcp -Write -Agent <config>` again to renew it. `docs/UPDATING.md` says how to keep the panel.
+
 ## v0.21.0 - a finished 3D model says how to look at it (2026-12-23)
 
 - `model3d` ends with the commands that show the result from every side: `assetforge look` with seven

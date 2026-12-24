@@ -1,6 +1,6 @@
 # STATE
 
-**Version** - 0.21.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+**Version** - 0.21.1 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
 **Goal** - the generative lane for an agent that writes only text and code: whatever the local
@@ -42,7 +42,7 @@ folder (last 10 kept) and is recorded in `backend.json` there. The state folder 
 - A general video template through `workflow` (no such weights here; the Wan face video is the only video run).
 - The five split ACE-Step 1.5 music variants, and the `trellis2` 3D variant (weights not installed).
 - The four-way merge graph end to end in CI (needs the donor set and a GPU).
-- The printed look commands on a freshly generated mesh: 0.21.0 was tested against stand-ins for ComfyUI and
+- The printed look commands on a freshly generated mesh: they were tested against stand-ins for ComfyUI and
   Asset Forge, and `eyeproof model` needs a bundle version that has it.
 - Face video with the 1B Sapiens2 checkpoint, crowds or strongly tilted full-frame inputs.
 
