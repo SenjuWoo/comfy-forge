@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.21.1
-Commit: b668ac3b2f81
+Commit: 08ad0c1589ae
 Date: 2026-12-24
 Assessor: the sessions that built 0.21.0 (look commands, MCP pin) and 0.21.1 (panel auto-install off in the MCP entry) for what changed in them; the renders and measurements below are from 0.20.0 and were not repeated
 Verdict: usable-with-gaps

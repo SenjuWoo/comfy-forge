@@ -271,7 +271,10 @@ def run(b):
 
     # --- model resolution -------------------------------------------------------
     before = len(b.requests())
+    with open(os.path.join(b.record, "slow-session"), "w", encoding="ascii") as fh:
+        fh.write("3")  # after the two of the readiness checks
     code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Model", "Deep")
+    check(code == 0 and not os.path.exists(os.path.join(b.record, "slow-session")), "a server that is slow to open the session does not end the render", text)
     check(code == 0 and b.requests()[-1]["model"] == "Anima/Anime/3.8B/Deep.safetensors", "-Model takes a bare file name", text)
     code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Model", "dup")
     check(code == 1 and "matches 2" in text, "a -Model name that fits two files is refused, not guessed", text)

@@ -371,9 +371,9 @@ function Test-SwarmUp([int]$P) {
   catch { return $false }
 }
 
-function New-SwarmSession([int]$P) {
+function New-SwarmSession([int]$P, [int]$TimeoutSec = 10) {
   $r = Invoke-RestMethod -Uri "http://127.0.0.1:$P/API/GetNewSession" -Method Post `
-    -ContentType 'application/json' -Body '{}' -TimeoutSec 10 -UseBasicParsing
+    -ContentType 'application/json' -Body '{}' -TimeoutSec $TimeoutSec -UseBasicParsing
   return $r.session_id
 }
 
@@ -1952,7 +1952,7 @@ function Invoke-Generate {
   }
   elseif ((Get-SwarmBackendState $port) -eq 'loading') { Wait-SwarmBackend $port $null '' }
 
-  $session = New-SwarmSession $port
+  $session = New-SwarmSession $port 60   # as long as every other request of a render
   $models = Get-SwarmModels $port $session 'Stable-Diffusion'
   if (-not $chosenPreset) {
     # Nobody asked for the default preset by name: keep it only for a model it fits.
