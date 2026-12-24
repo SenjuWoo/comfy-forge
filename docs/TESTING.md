@@ -66,6 +66,14 @@ python TESTS\test_mcp_handshake.py --workflow
 
 That enqueues through the MCP tool and waits for the job to produce an image.
 
+A new `comfyui-mcp` release can be checked without a GPU: the test's stand-in for ComfyUI answers the
+handshake, the tool list and a stats call. No render is proven that way.
+
+```powershell
+Start-Process python -ArgumentList 'TESTS\fixtures\backend_stub.py --port 7999 --record out\stub' -WindowStyle Hidden
+$env:COMFYUI_PORT = '7999'; python TESTS\test_mcp_handshake.py
+```
+
 The image and 3D lanes are proven by using them:
 
 ```powershell

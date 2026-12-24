@@ -76,6 +76,10 @@ def main(argv=None):
 
     env = dict(os.environ)
     env["COMFYUI_MCP_TOOL_MODE"] = "compact"
+    # On start the server installs its own node pack into the ComfyUI it finds and looks
+    # for a newer release of itself. A test changes neither.
+    env["COMFYUI_MCP_PANEL_AUTOINSTALL"] = "0"
+    env["COMFYUI_MCP_AUTOUPDATE"] = "0"
     cmd = ["npx.cmd" if os.name == "nt" else "npx", "-y", PACKAGE]
     if port:
         # comfyui-mcp ignores COMFYUI_HOST/COMFYUI_PORT and defaults to 8188;

@@ -10,6 +10,7 @@
 4. `--prompt` renders one picture first and adds framing words for a single object on a plain background; `--raw-prompt` sends the text as written.
 5. A model that is newer than these variants runs through the workflow lane: `comfy-forge workflow templates "image to 3d" --media 3d`, then `game-ready.ps1` on its `.glb`.
 6. Rigging and animation are not here.
+7. A model is not finished until somebody has seen every side of it. Each run ends with the commands for that (`look` in the JSON line); open the pictures they write. With one picture the back and the sides are the model's guess, and the run says so: they are where a mesh goes wrong while its front looks right.
 
 ## One command
 
@@ -55,7 +56,11 @@ Where the templates come from: `presets/3d/NOTICE.md`.
 2. Uploads the picture and runs the template file, converted to ComfyUI's API format. The branch a template switch does not take is removed, so Pixal3D never asks for the TRELLIS.2 file. Preview nodes are not run.
 3. Saves the `.glb` to `--out` (default `out/3d`) with a `.json` sidecar, and repairs the few zero-length normals the mesh nodes leave on degenerate triangles, so the file is valid glTF.
 4. With `--game-ready`, runs Asset Forge's `mesh-gameready` on it. An unknown budget or an impossible number stops the run before anything is rendered.
-5. Ends with one JSON line: `model`, `triangles`, `game_ready`, `game_ready_triangles`, `game_ready_error`, `files`.
+5. Says how to look at the result, as text and as `look` in the JSON line and the sidecar:
+   - `commands`: `assetforge look FILE --views q34,front,side,back,q34back,top,bottom` draws the sides (Asset Forge), and `eyeproof model FILE --reference PICTURE` measures what the front view hides: a projected picture, smears, holes, parts through parts (the Ultimate AI Starter Bundle; its older versions have no `model` command). A turnaround sheet is not passed as a reference, because it shows four sides at once.
+   - `guessed` and `note`: the sides no picture showed.
+   - `record`: the `assetforge review` command that stores the verdict, and the folder to run it in. It is `null` when Asset Forge keeps no open look check for the file: without `--game-ready`, or with a version that asks for none after `mesh-gameready`. Then write down what you saw where the model is used.
+6. Ends with one JSON line: `model`, `triangles`, `game_ready`, `game_ready_triangles`, `game_ready_error`, `look`, `files`.
 
 `--preset`, `--image-model`, `--negative` and `--image-seed` go to the picture that `--prompt` renders. `--seed N` replaces every sampler seed of the 3D run; without it the template's fixed seeds are used and the same picture gives the same mesh.
 

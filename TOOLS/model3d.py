@@ -756,7 +756,8 @@ def check_game_ready(args, log):
 
 
 def game_ready(glb, args, log):
-    """Asset Forge mesh-gameready through TOOLS/game-ready.ps1; returns the written path."""
+    """Asset Forge mesh-gameready through TOOLS/game-ready.ps1; returns the written path and, when
+    Asset Forge keeps an open look check for it, the command that answers that check."""
     shell = powershell()
     if not shell:
         raise BackendError("PowerShell was not found, so TOOLS/game-ready.ps1 cannot run")
@@ -769,10 +770,33 @@ def game_ready(glb, args, log):
     lines = [line for line in (run.stdout + run.stderr).splitlines() if line.strip()]
     if run.returncode != 0 or not os.path.isfile(dest):
         raise BackendError("game-ready failed: " + (" | ".join(lines[-3:]) if lines else f"exit {run.returncode}"))
+    record = None
     for line in lines:
         if line.startswith(("cap ", "PASS", "FAIL", "WARN")):
             log(f"     {line}")
-    return dest
+        elif line.startswith("record "):
+            record = {"command": line[7:].strip(), "folder": os.path.join(REPO, "out", "gameready")}
+    return dest, record
+
+
+# The same list is in TOOLS/game-ready.ps1; TESTS/test_model3d.py keeps the two equal.
+EVERY_SIDE = "q34,front,side,back,q34back,top,bottom"
+
+
+def look_steps(model, seen, picture, record):
+    """What only eyes can settle: the commands that show every side, and which sides had no picture.
+
+    One good view proves one camera, and the side nobody photographed is the one that goes wrong."""
+    guessed = [view for view in VIEW_NAMES if view not in seen]
+    note = None
+    if len(seen) == 1:
+        note = "only one picture was used: the back and the sides were guessed by the model"
+    elif guessed:
+        note = f"no picture showed the {' or the '.join(guessed)}: guessed by the model"
+    return {"file": model, "guessed": guessed, "note": note,
+            "commands": [f'assetforge look "{model}" --views {EVERY_SIDE}',
+                         f'eyeproof model "{model}"' + (f' --reference "{picture}"' if picture else "")],
+            "record": record}
 
 
 # ---------------------------------------------------------------------------
@@ -876,19 +900,33 @@ def run_generate(args, out_stream=sys.stdout):
         log(f"ok   rendered    in {elapsed:.0f}s")
         if summary and summary.get("bytes", 0) < 10000:
             return fail_line(log, f"{models[0]} is suspiciously small ({summary.get('bytes')} bytes)", written)
-        ready, ready_error = None, None
+        ready = ready_error = look = record_look = None
         if args.game_ready:
             if not models:
                 ready_error = "--game-ready needs a .glb; this run wrote only a splat"
             else:
                 try:
-                    ready = game_ready(models[0], args, log)
+                    ready, record_look = game_ready(models[0], args, log)
                     log(f"ok   game-ready  {ready} {glb_summary(ready)}")
                 except BackendError as e:
                     # The model itself exists and is kept; only the last step failed.
                     ready_error = str(e)
             if ready_error:
                 log(f"FAIL {ready_error}")
+        if models:
+            # A turnaround sheet shows four sides and is no picture of one: it is not a reference.
+            sheet_used = spec["input"] == "views" and not views
+            seen = list(views or (VIEW_NAMES if sheet_used else VIEW_NAMES[:1]))
+            picture = None if sheet_used else os.path.abspath(views["front"] if views else image_path)
+            look = look_steps(ready or models[0], seen, picture, record_look)
+            log("..   look        nobody has looked at it yet: open every side before you call it good")
+            for command in look["commands"]:
+                log(f"     {command}")
+            if look["note"]:
+                log(f"     {look['note']}")
+            if record_look:
+                log(f"..   record      {record_look['command']}")
+                log(f"     run it in {record_look['folder']}; use --verdict fail when a side is wrong")
     except BackendError as e:
         return fail_line(log, str(e), written)
     except (urllib.error.URLError, OSError) as e:
@@ -902,7 +940,7 @@ def run_generate(args, out_stream=sys.stdout):
         "model": models[0] if models else None, "splat": splats[0] if splats else None,
         "game_ready": ready, "game_ready_error": ready_error, "triangles": summary.get("triangles"),
         "game_ready_triangles": glb_summary(ready).get("triangles") if ready else None,
-        "image": os.path.abspath(image_path) if image_path else None,
+        "image": os.path.abspath(image_path) if image_path else None, "look": look,
     }
     record = dict(result, tool="comfy-forge model3d", tool_version=tool_version(),
                   views={v: os.path.abspath(p) for v, p in (views or {}).items()} or None,
