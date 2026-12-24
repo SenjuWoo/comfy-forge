@@ -124,7 +124,31 @@ if (-not $rel) { Fail 'Asset Forge finished without a primary mesh; its job reco
 $produced = Join-Path $project ($rel -replace '/', '\')
 if (-not (Test-Path -LiteralPath $produced)) { Fail "Asset Forge reported $produced, but that file is not there" }
 Copy-Item -LiteralPath $produced -Destination $Out -Force
+$Out = (Get-Item -LiteralPath $Out).FullName
 Write-Host "wrote $Out"
 foreach ($step in $report.job.steps) {
   Write-Host ("{0} {1} {2}" -f $step.status, $step.name, $step.detail)
 }
+
+# The checks above measure the file. Whether it looks right from every side takes eyes, so
+# say how to look, and how to answer the look check when this Asset Forge left one open.
+Write-Host ('look   assetforge look "{0}" --views q34,front,side,back,q34back,top,bottom' -f $Out)
+Write-Host ('look   eyeproof model "{0}"' -f $Out)
+$asset = [string]$report.asset.id
+if ($asset) {
+  $open = @()
+  Push-Location -LiteralPath $project
+  $ErrorActionPreference = 'Continue'   # 5.1 turns a native stderr line into an exception otherwise
+  try {
+    $answer = (& $py -m assetforge review $asset --json 2>$null) -join "`n"
+    if ($LASTEXITCODE -eq 0) { $open = @(($answer | ConvertFrom-Json).open | Where-Object { $_ }) }
+  } catch { $open = @() } finally {
+    $ErrorActionPreference = 'Stop'
+    Pop-Location
+  }
+  if ($open.Count) {
+    Write-Host ('record assetforge review {0} --verdict pass --by NAME --note "what you saw"' -f $asset)
+    Write-Host "       run it in $project; use --verdict fail when a side is wrong"
+  }
+}
+exit 0

@@ -13,6 +13,8 @@ What this proves:
   - a mesh with zero-length normals leaves this tool as valid glTF
   - --game-ready hands the mesh to the Asset Forge beside it with its own budgets
   - docs/GAME-READY.md and the generation lock state the budgets of the installed Asset Forge
+  - every finished model comes with the commands that show all its sides, the sides no picture
+    showed are named, and an open look check of Asset Forge comes with the command that answers it
 """
 import array
 import json
@@ -280,12 +282,16 @@ import json, pathlib, shutil, sys
 if sys.argv[1] == "init":
     pathlib.Path(sys.argv[2], "assetforge.json").write_text("{}")
     sys.exit(0)
+if sys.argv[1] == "review":
+    checks = pathlib.Path("open.json")
+    print(json.dumps({"schema": 1, "asset": sys.argv[2], "open": json.loads(checks.read_text()) if checks.exists() else []}))
+    sys.exit(0)
 pathlib.Path("call.json").write_text(json.dumps(sys.argv[1:]))
 source = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("mesh="))
 out = pathlib.Path("assets/one/outputs")
 out.mkdir(parents=True, exist_ok=True)
 (out / "m-gameready.glb").write_bytes(pathlib.Path(source).read_bytes() + b"ready")
-print(json.dumps({"asset": {"primary": {"mesh": "assets/one/outputs/m-gameready.glb"}},
+print(json.dumps({"asset": {"id": "one", "primary": {"mesh": "assets/one/outputs/m-gameready.glb"}},
                   "job": {"steps": [{"status": "PASS", "name": "collapse", "detail": "ok"}]}}))
 """,
 }
@@ -386,6 +392,26 @@ def hand_off(root, picture, env, record):
           "a budget only the installed Asset Forge knows, --tris and --texture all reach it", str(call))
     check("cap 250000 triangles" in out and "textures up to 8192" in out and not result.get("warnings"),
           "a texture size over the budget is used as given", out + err)
+    look = result.get("look") or {}
+    check(look.get("commands") == [f'assetforge look "{ready}" --views {model3d.EVERY_SIDE}',
+                                   f'eyeproof model "{ready}" --reference "{os.path.abspath(picture)}"']
+          and look.get("record") is None and all(line in out for line in look["commands"]),
+          "the look commands name the game-ready mesh; no open look check, no record command", str(look))
+
+    project = os.path.join(home, "out", "gameready")
+    with open(os.path.join(project, "open.json"), "w", encoding="utf-8") as fh:
+        json.dump([{"id": "MESH-VISUAL", "artifact": "m-gameready.glb", "detail": "nobody looked"}], fh)
+    code, out, err = tool(base, env, script=script)
+    kept = (json.loads(out.strip().splitlines()[-1]).get("look") or {}).get("record") or {}
+    check(code == 0 and kept.get("command", "").startswith("assetforge review one --verdict pass --by ")
+          and os.path.samefile(kept["folder"], project) and kept["command"] in out,
+          "an open look check comes with the command that answers it and the folder to run it in", out + err)
+    run = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                          os.path.join(home, "TOOLS", "game-ready.ps1"), "-Input", ready],
+                         capture_output=True, text=True, errors="replace", env=env, timeout=120)
+    check(run.returncode == 0 and f"-gameready-gameready.glb\" --views {model3d.EVERY_SIDE}\n" in run.stdout
+          and "look   eyeproof model " in run.stdout and "record assetforge review one " in run.stdout,
+          "game-ready.ps1 on its own names the same sides and the same check", run.stdout + run.stderr)
 
     def ask(*args):
         run = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
@@ -450,6 +476,11 @@ def cli(root, picture):
               and os.path.dirname(model) == os.path.abspath(dest), "the model is saved under the run's name", model)
         check(result.get("triangles") == 12 and result.get("files") == [model] and result.get("game_ready") is None,
               "the closing JSON line names the file and its triangle count; previews are not downloaded", str(result))
+        look = result.get("look") or {}
+        check(look.get("file") == model and look.get("guessed") == ["left", "back", "right"]
+              and "only one picture was used" in str(look.get("note")) and look["note"] in out
+              and look["commands"][1].endswith(f'--reference "{os.path.abspath(picture)}"'),
+              "one picture: the run says that the back and the sides were guessed, and how to look at them", str(look))
         side = json.load(open(model + ".json", encoding="utf-8")) if os.path.isfile(model + ".json") else {}
         check(side.get("tool") == "comfy-forge model3d" and side.get("image") == os.path.abspath(picture)
               and side.get("prompt_id"), "a sidecar records what the model was made from", str(side)[:200])
@@ -471,6 +502,16 @@ def cli(root, picture):
         last = [r["body"]["prompt"] for r in rows if r["route"] == "prompt"][-1]
         cond = [n["inputs"] for n in last.values() if n["class_type"] == "Pixal3DMultiViewConditioning"][0]
         check(code == 0 and "front" in cond and "left" in cond and "back" not in cond, "--views sends the views that were given", out + err)
+        look = (json.loads(out.strip().splitlines()[-1]) if code == 0 else {}).get("look") or {}
+        check(look.get("guessed") == ["back", "right"] and "the back or the right" in str(look.get("note")),
+              "two views: only the sides without a picture are called guessed", str(look))
+        sheet = os.path.join(root, "sheet.png")
+        with open(sheet, "wb") as fh:
+            fh.write(backend_stub.png(1024, 256))
+        code, out, err = tool(["generate", "--variant", "pixal3d-multi", "--image", sheet, "--out", dest], env)
+        look = (json.loads(out.strip().splitlines()[-1]) if code == 0 else {}).get("look") or {}
+        check(look.get("guessed") == [] and look.get("note") is None and look["commands"][1].endswith('.glb"'),
+              "a turnaround sheet: nothing is called guessed, and the sheet is not a reference picture", out + err)
         code, out, err = tool(["generate", "--variant", "trellis2", "--image", picture, "--out", dest], env)
         check(code == 1 and "trellis_2_int8_convrot.safetensors" in out, "a variant whose model is missing fails before queueing", out + err)
         hand_off(root, picture, env, record)

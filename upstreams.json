@@ -8,6 +8,8 @@
       "source": "Devildonia/HaDeS-Anima-Suite",
       "tested": "3c0a60363fab44828270128f6180e9066342c904",
       "adopt": "config/dependencies.lock.json",
+      "hold": "Reviewed up to 0.5.0 plus 4 commits (2eea604a): the merger, block merger and saver keep their names and inputs, no new requirement in its pyproject, no network code; it fixes merges of models of different depth and repeated merges. Not pinned because docs/UPDATING.md asks for a node registration and a render on a running ComfyUI, and neither was run. Lifts with those two (PLAN.md O06).",
+      "hold_at": "2eea604ad65e57ba6451b467acd5e7669be651ae",
       "note": "ComfyUI node pack cloned at the pinned commit; docs/UPDATING.md says how to re-pin."
     },
     {
@@ -38,7 +40,7 @@
       "id": "comfyui-mcp",
       "kind": "npm",
       "source": "comfyui-mcp",
-      "tested": "1.2.0",
+      "tested": "1.2.5",
       "adopt": "config/dependencies.lock.json",
       "note": "Launched through npx by the opt-in MCP command."
     },

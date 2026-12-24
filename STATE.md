@@ -1,6 +1,6 @@
 # STATE
 
-**Version** - 0.20.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+**Version** - 0.21.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
 **Goal** - the generative lane for an agent that writes only text and code: whatever the local
@@ -8,8 +8,9 @@ SwarmUI/ComfyUI can make (image, video, song, 3D model, any workflow), with no w
 start, and a clean hand-off to Asset Forge. It also keeps that stack installed, merges checkpoints, and
 prepares LoRA datasets. No training, no upload. No list, preset or limit in it may stop a newer model.
 
-**NEXT ACTION** - nothing open that an agent can do alone: the `PLAN.md` rows need the operator (a
-download or a clean machine). Before new work: `lesson-inbox/`, `comfy-forge doctor`, and whether
+**NEXT ACTION** - `PLAN.md` O06 and O07 with the graphics card free: load the newer
+`hades-anima-suite` in a running ComfyUI and render, then pin it, and render once through the pinned
+`comfyui-mcp`. The other rows need the operator (a download or a clean machine). Before new work: `lesson-inbox/`, `comfy-forge doctor`, and whether
 `upstreams.json` has moved.
 
 **Last known-good** - the newest release tag. What was run and seen for this version is in `QUALITY.md`.
@@ -41,6 +42,8 @@ folder (last 10 kept) and is recorded in `backend.json` there. The state folder 
 - A general video template through `workflow` (no such weights here; the Wan face video is the only video run).
 - The five split ACE-Step 1.5 music variants, and the `trellis2` 3D variant (weights not installed).
 - The four-way merge graph end to end in CI (needs the donor set and a GPU).
+- The printed look commands on a freshly generated mesh: 0.21.0 was tested against stand-ins for ComfyUI and
+  Asset Forge, and `eyeproof model` needs a bundle version that has it.
 - Face video with the 1B Sapiens2 checkpoint, crowds or strongly tilted full-frame inputs.
 
 **Dead ends** - sanitizing only `/` in generated names: SwarmUI already strips `/` and

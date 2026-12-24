@@ -53,6 +53,8 @@ number as `--tris`. For baking, leave `--game-ready` out and use the sculpt.
   Asset Forge the model is still made and kept, `game_ready_error` says why the last step
   did not run, and the exit code is 1.
 - A `.spz` is a splat preview, not a mesh. Pass the `.glb`.
+- The checks measure the file, not its looks. Both commands end with how to see every side, and with
+  the `assetforge review` command for the verdict when Asset Forge left that check open: [3D-MODELS.md](3D-MODELS.md).
 
 The budget is the better way to a smaller file than the generator's 700,000-triangle decimate value:
 the 4096 textures are baked from that sculpt.

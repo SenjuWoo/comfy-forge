@@ -44,11 +44,11 @@ Weights are opt-in downloads: never fetch them without the operator's go-ahead (
 
 Every generating command ends stdout with one JSON line and writes a `.json` sidecar beside each file. Read the last line.
 
-- `generate -Json`: `files`, `seeds`, `model`, `preset`, `width`, `height`. `workflow run`: `files`, `texts`, `seeds`. `music`: `files`, `seeds`, `takes`. `facevideo`: `files`, `mode`, `prompt_hint`. `model3d`: `model` (the `.glb`), `triangles`, `game_ready`, `game_ready_error`. All: `ok`, `warnings`.
+- `generate -Json`: `files`, `seeds`, `model`, `preset`, `width`, `height`. `workflow run`: `files`, `texts`, `seeds`. `music`: `files`, `seeds`, `takes`. `facevideo`: `files`, `mode`, `prompt_hint`. `model3d`: `model` (the `.glb`), `triangles`, `game_ready`, `game_ready_error`, `look`. All: `ok`, `warnings`.
 - A failure is `{"ok": false, "error": {"message", "example"}}`, with `files` for what was already written. A usage error under `-Json` / `--json` is one JSON object, stderr empty, exit 2: the same `error`, plus `fix` and `next`, the command to run.
 - Exit codes: `comfy-forge` 0 done, 1 refused or failed, 2 usage. The Python lanes 0 done, 1 failed, 2 bad arguments, 3 no backend. `model3d --game-ready` exits 1 when only that last step failed; `model` still names the sculpt.
 
-Nobody looks at the picture, the mesh or the song for you: open the file before you call it good. A structural check is not a render.
+Nobody looks at the picture, the mesh or the song for you: open the file before you call it good. For a mesh run the commands in `look`: they show every side, and the sides no picture showed are guessed. A structural check is not a render.
 
 ## Boundaries
 

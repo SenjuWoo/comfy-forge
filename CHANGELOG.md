@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.21.0 - a finished 3D model says how to look at it (2026-12-23)
+
+- `model3d` ends with the commands that show the result from every side: `assetforge look` with seven
+  views, and `eyeproof model` with the picture it was made from. They are printed and are in the JSON
+  line and the sidecar as `look`. `TOOLS\game-ready.ps1` prints them too.
+- When only one picture was used, the run says that the back and the sides were guessed by the model.
+  With two or three views it names the sides that had no picture.
+- When Asset Forge leaves a look check open for the game-ready mesh, the run prints the
+  `assetforge review` command that stores the verdict, and the folder to run it in. Asset Forge 0.32.1
+  leaves none after `mesh-gameready`, so `look.record` is `null` with it.
+- The opt-in ComfyUI MCP config pins `comfyui-mcp@1.2.5` (was 1.2.0). Checked without a GPU:
+  handshake, the same tool list, and a call against the test suite's stand-in for ComfyUI. A render
+  through it was not run.
+- The MCP handshake test no longer lets that server install its browser panel into the ComfyUI it
+  finds. `docs/UPDATING.md` names that node pack and the setting that keeps it out.
+- `hades-anima-suite` stays on its tested commit. The changes up to 0.5.0 were read and fit; the pin
+  moves after its nodes have loaded and rendered in a running ComfyUI.
+
 ## v0.20.0 - any ComfyUI workflow, and no limits set by one model version (2026-12-23)
 
 - New lane `comfy-forge workflow` (`TOOLS/workflow.py`): search the template library of the installed

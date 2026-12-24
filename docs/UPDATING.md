@@ -26,6 +26,7 @@ uninstalling is by hand. What it can have put on a machine, and where:
 | Anima model files and presets | `<SwarmUI>\Models\...` and `<SwarmUI>\dlbackend\comfy\ComfyUI\models\...` (names in `presets/anima-manifest.json`) | `install` |
 | A replaced checkpoint kept as backup | next to the model, `*.replaced-<date>-<id>` | `install` |
 | Node packs `hades-anima-suite`, `RES4LYF` | `<ComfyUI>\custom_nodes\` | `install` |
+| Node pack `comfyui-agent-panel` | `<ComfyUI>\custom_nodes\` | not comfy-forge: the ComfyUI MCP server installs it by itself when it starts, unless its `env` has `COMFYUI_MCP_PANEL_AUTOINSTALL=0` |
 | Python modules for the merge and the node packs | the frontend's own python (`image-stack.ps1 python`) | `install` |
 | 3D and music weights | `<ComfyUI>\models\...` (lists: `Install-3DModels.ps1 -WhatIf`, `Install-MusicModels.ps1 -WhatIf`); an interrupted download as `<file>.stage-<id>\` beside it | the weight installers with `-Set` |
 | Merged checkpoints | `<SwarmUI>\Models\Stable-Diffusion\Anima\Anima-4way-*.safetensors`, linked or copied into ComfyUI's `checkpoints` or `diffusion_models` | `merge` |

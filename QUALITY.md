@@ -4,10 +4,10 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 0.20.0
-Commit: ffbe34db55c0
+Version: 0.21.0
+Commit: f784dee6aa9b
 Date: 2026-12-23
-Assessor: the session that built 0.20.0, on real renders it opened and measured, plus a separate read-only check of the diff and the documented commands by a second agent
+Assessor: the session that built 0.21.0 for what changed in it (look commands, MCP pin); the renders and measurements below are from 0.20.0 and were not repeated
 Verdict: usable-with-gaps
 Bar: ComfyUI's own editor and API scripts, and SwarmUI's API, as a driver for an agent: everything the installed ComfyUI can run, one call, a file and a JSON line back, no window
 
@@ -18,7 +18,7 @@ Bar: ComfyUI's own editor and API scripts, and SwarmUI's API, as a driver for an
 | Robustness (errors, edge cases, bad input, other mods/apps) | 4 | cmd: an agent that had only the guides tried to break it and found 8 defects (a workflow file could upload a local file, a repeated `--set` crashed, a typo hint that failed, and five smaller); all fixed, each with a regression test that fails on the old code where the old code was wrong. cmd: `doctor` health ok; the node packs, checksum and lineage gates in the suite |
 | Code and data health (structure, no dead or copied leftovers) | 3 | file: conversion and graph edits live once in `workflow_graph.py` and all lanes use them; `image-stack.ps1` is still one script of about 2,500 lines |
 | Install, docs and packaging (a stranger can use it) | 3 | cmd: release build, repository contract and lock validator pass; guides rewritten against the code. A clean-machine install has never been run |
-| Evidence (what was really run or seen, not assumed) | 4 | cmd: `comfy-forge verify -Json` with the backend up: 34 of 34, none unverified; `integration_live.py`, `integration_music.py` (flash, aio: same seed, identical samples), `test_mcp_handshake.py --workflow` on comfyui-mcp 1.2.0 |
+| Evidence (what was really run or seen, not assumed) | 4 | cmd: `comfy-forge verify -Json` with the backend up: 34 of 34, none unverified; `integration_live.py`, `integration_music.py` (flash, aio: same seed, identical samples), `test_mcp_handshake.py --workflow` on comfyui-mcp 1.2.0, all with 0.20.0. For 0.21.0: `test_model3d.py` (look commands, guessed sides, record command, each against stand-ins), the comfyui-mcp 1.2.5 handshake without a GPU, and the full gate on GitHub CI |
 
 Scores: 1 broken, 2 works in part, 3 works with clear gaps, 4 good with small
 gaps, 5 matches the bar. A 4 or 5 needs evidence from running, seeing or
@@ -27,11 +27,13 @@ than the lowest score allows.
 
 ## Weakest points
 - A clean-machine install (SwarmUI from zero, or a standalone ComfyUI) has never been run.
+- The look commands are proven as text and against stand-ins; no mesh was generated and judged with them.
 - No general video template has been run through `workflow`: the weights are not on this PC.
 - Nobody has listened to the songs; they are checked for level and silence only.
 - `image-stack.ps1` is one large script; a change there has a wide blast radius, held by the CLI and contract suites.
 
 ## Not checked
+- hades-anima-suite 0.5.0 in a running ComfyUI (its changes were only read), and a render through comfyui-mcp 1.2.5.
 - trellis2 and the five split ACE-Step 1.5 variants: weights not installed here.
 - PowerShell 7 as the host, and Python 3.15, outside CI.
 - Workflows that use node packs which are not installed here: only their conversion was compared.
