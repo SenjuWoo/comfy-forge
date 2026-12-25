@@ -46,6 +46,11 @@ def main():
         check(f"{rel} names comfyui-mcp {version} only", found <= {version}, str(sorted(found)))
     fallback = re.search(r"function Get-McpPackage \{.*?\$version = '([^']+)'", cli, re.S)
     check("the CLI's fallback MCP version is the lock's", bool(fallback) and fallback.group(1) == version)
+    # ComfyUI 0.50.0 deprecates its API routes without /api; the page's own files (/templates) stay bare.
+    routes = r"system_stats|object_info|queue|history|view|prompt|upload/\w+|models|workflow_templates|interrupt|free"
+    bare = [f"{rel}: {m.group(0)}" for rel in (f"TOOLS/{n}" for n in sorted(os.listdir(os.path.join(ROOT, "TOOLS"))) if n.endswith((".py", ".ps1")))
+            for m in re.finditer(rf'(?:\b(?:base|url)\s*\+\s*f?["\']|\{{(?:self\.)?(?:base|url)\}}|127\.0\.0\.1:\$(?:\w+|\([^)]*\)))/(?:{routes})\b', read(rel))]
+    check("every ComfyUI call goes to /api", not bare, str(bare))
     # One Node.js minimum for that package, in every hint and in the README.
     node_min = set()
     for rel in ("TOOLS/image-stack.ps1", "README.md"):

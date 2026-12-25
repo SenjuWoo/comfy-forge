@@ -212,9 +212,9 @@ class Stub(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path == "/system_stats":
+        if self.path == "/api/system_stats":
             return self.send(200, {"system": {"comfyui_version": "0.44.0-stub"}})
-        if self.path == "/object_info":
+        if self.path == "/api/object_info":
             files = ["ace_step_1.5_turbo_aio.safetensors", "ace_music_v1_flash_int8_convrot.safetensors"] if Stub.visible else []
             classes = {c: {"input": {"required": {}}} for c in
                        ("TextEncodeAceStepAudio1.5", "ModelSamplingAuraFlow", "ConditioningZeroOut", "KSampler",
@@ -223,15 +223,15 @@ class Stub(BaseHTTPRequestHandler):
                         "EmptyAceMusicFlashLatentAudio")}
             classes["CheckpointLoaderSimple"] = {"input": {"required": {"ckpt_name": [files]}}}
             return self.send(200, classes)
-        if self.path == "/queue":
+        if self.path == "/api/queue":
             return self.send(200, {"queue_running": [], "queue_pending": []})
-        if self.path.startswith("/history/"):
+        if self.path.startswith("/api/history/"):
             pid = self.path.rsplit("/", 1)[1]
             name, _seconds = Stub.jobs[pid]
             return self.send(200, {pid: {"status": {"status_str": "success"},
                                          "outputs": {"16": {"audio": [{"filename": name, "subfolder": "audio",
                                                                        "type": "output"}]}}}})
-        if self.path.startswith("/view?"):
+        if self.path.startswith("/api/view?"):
             name = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)["filename"][0]
             seconds = next(sec for n, sec in Stub.jobs.values() if n == name)
             return self.send(200, flac_bytes(seconds), "audio/flac")
@@ -239,6 +239,8 @@ class Stub(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path != "/api/prompt":
+            return self.send(404, {})
         graph = body["prompt"]
         Stub.submitted.append(graph)
         pid = f"stub-{len(Stub.submitted)}"

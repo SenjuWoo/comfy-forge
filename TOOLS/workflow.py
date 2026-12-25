@@ -83,7 +83,7 @@ def load_catalog(args, log, live=False):
         base, stats = ensure_backend(args.url, not getattr(args, "no_start", False), log)
     if not stats:
         return None, None, None, None
-    info = http_json(base + "/object_info", timeout=180)
+    info = http_json(base + "/api/object_info", timeout=180)
     try:
         os.makedirs(os.path.dirname(CACHE), exist_ok=True)
         part = f"{CACHE}.{os.getpid()}"
@@ -133,7 +133,7 @@ class Library:
                 self.items.setdefault(item["name"], dict(item, group=group.get("title"), type=group.get("type")))
         if base:
             try:
-                packs = http_json(base + "/workflow_templates")
+                packs = http_json(base + "/api/workflow_templates")
             except (OSError, ValueError):
                 packs = {}
             for pack, names in packs.items() if isinstance(packs, dict) else []:
@@ -614,11 +614,11 @@ def cmd_models(args):
     base, stats = ensure_backend(args.url, not args.no_start, to_stderr)
     if not stats:
         return no_catalog(args)
-    names = [args.folder] if args.folder else [f for f in http_json(base + "/models") if f not in ("custom_nodes", "configs")]
+    names = [args.folder] if args.folder else [f for f in http_json(base + "/api/models") if f not in ("custom_nodes", "configs")]
     files = {}
     for folder in names:
         try:
-            files[folder] = http_json(f"{base}/models/{urllib.parse.quote(folder)}")
+            files[folder] = http_json(f"{base}/api/models/{urllib.parse.quote(folder)}")
         except urllib.error.HTTPError:
             raise UsageError(f"the backend has no model folder {folder!r}; `workflow models` lists them")
     files = {k: v for k, v in files.items() if v or args.folder}
@@ -667,7 +667,7 @@ def upload(base, path):
     body += (f'--{boundary}\r\nContent-Disposition: form-data; name="image"; '
              f'filename="comfy-forge-{hashlib.sha1(data).hexdigest()[:16]}{ext}"\r\n'
              "Content-Type: application/octet-stream\r\n\r\n").encode() + data + f"\r\n--{boundary}--\r\n".encode()
-    req = urllib.request.Request(base + "/upload/image", data=body,
+    req = urllib.request.Request(base + "/api/upload/image", data=body,
                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     try:
         with urllib.request.urlopen(req, timeout=600) as r:
@@ -783,7 +783,7 @@ def cmd_run(args):
             if paid:
                 payload["extra_data"] = {"api_key_comfy_org": account}
             try:
-                reply = http_json(base + "/prompt", payload)
+                reply = http_json(base + "/api/prompt", payload)
             except urllib.error.HTTPError as e:
                 return fail_line(log, "the backend rejected the graph: " + refusal(e.read()), written)
             for line in node_errors(reply):
@@ -808,7 +808,7 @@ def cmd_run(args):
                 if item.get("type") == "temp":  # a preview: ComfyUI's own name for it is random
                     name = slug(args.name or label) + os.path.splitext(name)[1]
                 dest = os.path.abspath(unique_path(args.out, name))
-                save_bytes(dest, http_bytes(f"{base}/view?{query}", timeout=900))
+                save_bytes(dest, http_bytes(f"{base}/api/view?{query}", timeout=900))
                 with open(dest + ".json", "w", encoding="utf-8") as fh:
                     json.dump(record, fh, indent=1, ensure_ascii=False)
                     fh.write("\n")

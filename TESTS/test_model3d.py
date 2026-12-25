@@ -457,7 +457,7 @@ def cli(root, picture):
     try:
         for _ in range(100):
             try:
-                urllib.request.urlopen(url + "/system_stats", timeout=1).read()
+                urllib.request.urlopen(url + "/api/system_stats", timeout=1).read()
                 break
             except OSError:
                 time.sleep(0.1)

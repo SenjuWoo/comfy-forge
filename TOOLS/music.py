@@ -283,7 +283,7 @@ def http_bytes(url, timeout=300):
 
 def backend_up(base, timeout=5):
     try:
-        stats = http_json(base + "/system_stats", timeout=timeout)
+        stats = http_json(base + "/api/system_stats", timeout=timeout)
         return stats if isinstance(stats, dict) and "system" in stats else None
     except Exception:
         return None
@@ -511,7 +511,7 @@ def visible_options(info, node, field):
 
 def preflight(base, graph, variant):
     """Return a list of problems that would make the backend reject this graph."""
-    info = http_json(base + "/object_info", timeout=60)
+    info = http_json(base + "/api/object_info", timeout=60)
     problems = []
     for node in sorted({n["class_type"] for n in graph.values()}):
         if node not in info:
@@ -526,7 +526,7 @@ def preflight(base, graph, variant):
 def queue_position(base, prompt_id):
     """0 while running, n while n jobs are ahead, None when unknown."""
     try:
-        q = http_json(base + "/queue", timeout=10)
+        q = http_json(base + "/api/queue", timeout=10)
     except Exception:
         return None
     if any(item[1] == prompt_id for item in q.get("queue_running", []) if len(item) > 1):
@@ -544,7 +544,7 @@ def wait_for(base, prompt_id, timeout, log):
     failures = 0
     while time.time() - start < timeout:
         try:
-            history = http_json(f"{base}/history/{prompt_id}", timeout=30)
+            history = http_json(f"{base}/api/history/{prompt_id}", timeout=30)
             failures = 0
         except (urllib.error.URLError, OSError) as e:
             # A backend deep in a heavy step (a 700,000-triangle bake) can be slow to
@@ -845,7 +845,7 @@ def run_generate(args, out_stream=sys.stdout):
         submitted = []
         for seed, (graph, _lm) in zip(seeds, graphs):
             try:
-                res = http_json(base + "/prompt", {"prompt": graph, "client_id": uuid.uuid4().hex})
+                res = http_json(base + "/api/prompt", {"prompt": graph, "client_id": uuid.uuid4().hex})
             except urllib.error.HTTPError as e:
                 return fail_line(log, f"/prompt rejected the graph: {e.read()[:600]!r}")
             pid = res.get("prompt_id")
@@ -868,7 +868,7 @@ def run_generate(args, out_stream=sys.stdout):
             for item in files:
                 query = urllib.parse.urlencode({"filename": item["filename"], "subfolder": item.get("subfolder", ""),
                                                 "type": item.get("type", "output")})
-                data = http_bytes(f"{base}/view?{query}")
+                data = http_bytes(f"{base}/api/view?{query}")
                 dest = os.path.abspath(unique_path(args.out, os.path.basename(item["filename"])))
                 save_bytes(dest, data)
                 info = audio_summary(dest)

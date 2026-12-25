@@ -249,7 +249,7 @@ def test_cli_against_stub():
                                       ["wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors"])))
         for _ in range(100):
             try:
-                urllib.request.urlopen(f"http://127.0.0.1:{port}/system_stats", timeout=1).read()
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/system_stats", timeout=1).read()
                 break
             except OSError:
                 time.sleep(0.1)
@@ -304,7 +304,7 @@ def test_live_registration():
     if not base:
         print("UNVERIFIED: no backend answered on 8188/7820-7825; registration not checked live")
         return False
-    info = facevideo.http_json(base + "/object_info", timeout=120)
+    info = facevideo.http_json(base + "/api/object_info", timeout=120)
     lock = json.loads(read("config/dependencies.lock.json"))
     packs = {p["name"]: p for p in lock.get("node_packs", [])}
     for name in ("ComfyUI-Sapiens2", "ComfyUI-SYSTMS-Pose"):

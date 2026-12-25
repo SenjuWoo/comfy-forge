@@ -268,7 +268,7 @@ def preflight(base, graph, info=None):
     once for every variant); without it this asks the backend.
     """
     if info is None:
-        info = http_json(base + "/object_info", timeout=120)
+        info = http_json(base + "/api/object_info", timeout=120)
     problems = []
     for cls in sorted({n["class_type"] for n in graph.values()}):
         if cls not in info:
@@ -311,7 +311,7 @@ def upload_bytes(base, data, ext):
         f'--{boundary}\r\nContent-Disposition: form-data; name="overwrite"\r\n\r\ntrue\r\n'.encode(),
         f"--{boundary}--\r\n".encode(),
     ]
-    req = urllib.request.Request(base + "/upload/image", data=b"".join(parts),
+    req = urllib.request.Request(base + "/api/upload/image", data=b"".join(parts),
                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     try:
         with urllib.request.urlopen(req, timeout=120) as r:
@@ -352,7 +352,7 @@ def download(base, item, dest):
     q = urllib.parse.urlencode({"filename": item["filename"],
                                  "subfolder": item.get("subfolder", ""),
                                  "type": item.get("type", "output")})
-    data = http_bytes(f"{base}/view?{q}")
+    data = http_bytes(f"{base}/api/view?{q}")
     save_bytes(dest, data)
     return len(data)
 
@@ -453,7 +453,7 @@ def cmd_check(args):
     def problems_of(name):
         try:
             if not info:
-                info.update(http_json(base + "/object_info", timeout=120))
+                info.update(http_json(base + "/api/object_info", timeout=120))
             return preflight(base, _dummy_graph(name), info)
         except (ConvertError, OSError, urllib.error.URLError, ValueError) as e:
             return [str(e)]
@@ -545,7 +545,7 @@ def cmd_generate(args):
                 print(f"error  {p}", file=sys.stderr)
             return fail_json(problems[0])
         try:
-            res = http_json(base + "/prompt", {"prompt": graph, "client_id": uuid.uuid4().hex}, timeout=60)
+            res = http_json(base + "/api/prompt", {"prompt": graph, "client_id": uuid.uuid4().hex}, timeout=60)
         except urllib.error.HTTPError as e:
             return fail_json(f"the backend refused the graph: {e.read()[:600]!r}")
         pid = res.get("prompt_id")

@@ -64,13 +64,13 @@ def main():
     base = args.url.rstrip("/")
 
     try:
-        stats = get(base + "/system_stats")
+        stats = get(base + "/api/system_stats")
     except Exception as e:
         print(f"UNVERIFIED: no ComfyUI at {base} ({e.__class__.__name__})")
         return 3
     print(f"ok   backend     ComfyUI {stats.get('system', {}).get('comfyui_version', '?')}")
 
-    info = get(base + "/object_info", timeout=60)
+    info = get(base + "/api/object_info", timeout=60)
     print(f"ok   nodes       {len(info)} registered")
 
     required = ["CheckpointLoaderSimple", "CLIPTextEncode", "KSampler",
@@ -133,7 +133,7 @@ def main():
               "inputs": {"filename_prefix": "comfy-forge-integration", "images": ["6", 0]}},
     }
     try:
-        res = post(base + "/prompt", {"prompt": prompt, "client_id": uuid.uuid4().hex})
+        res = post(base + "/api/prompt", {"prompt": prompt, "client_id": uuid.uuid4().hex})
     except Exception as e:
         body = getattr(e, "read", lambda: b"")()
         print(f"FAIL /prompt rejected the graph: {body[:400]!r}")
@@ -147,7 +147,7 @@ def main():
     deadline = time.time() + args.timeout
     entry = None
     while time.time() < deadline:
-        hist = get(base + f"/history/{pid}")
+        hist = get(base + f"/api/history/{pid}")
         if pid in hist:
             entry = hist[pid]
             break
@@ -168,7 +168,7 @@ def main():
     q = urllib.parse.urlencode({"filename": img["filename"],
                                 "subfolder": img.get("subfolder", ""),
                                 "type": img.get("type", "output")})
-    data = fetch(f"{base}/view?{q}")
+    data = fetch(f"{base}/api/view?{q}")
     print(f"ok   image       {img['filename']} ({len(data)} bytes)")
     if len(data) < 5000:
         print("FAIL the returned image is suspiciously small")

@@ -391,7 +391,7 @@ function Get-ComfyUIPort {
   foreach ($p in $open) {
     if ($orphans.ContainsKey($p)) { continue }
     try {
-      $r = Invoke-RestMethod -Uri "http://127.0.0.1:$p/system_stats" -TimeoutSec 5 -UseBasicParsing
+      $r = Invoke-RestMethod -Uri "http://127.0.0.1:$p/api/system_stats" -TimeoutSec 5 -UseBasicParsing
       if ($r.system) { $found = $p; break }
     }
     catch { }
@@ -667,7 +667,7 @@ function Get-BackendJobCount($Rec) {
   $cp = Get-ComfyUIPort
   if ($cp) {
     try {
-      $q = Invoke-RestMethod -Uri "http://127.0.0.1:$cp/queue" -TimeoutSec 10 -UseBasicParsing
+      $q = Invoke-RestMethod -Uri "http://127.0.0.1:$cp/api/queue" -TimeoutSec 10 -UseBasicParsing
       $count = [Math]::Max($count, @($q.queue_running).Count + @($q.queue_pending).Count)
     }
     catch { }
@@ -1447,7 +1447,7 @@ function Get-DependencyLock {
 function Get-McpPackage {
   # The pinned npm package, from the lock. The fallback is what the lock held when
   # this file was written; TESTS/test_repo_contract.py keeps the two the same.
-  $version = '1.2.5'
+  $version = '1.2.7'
   $lock = Get-DependencyLock
   if ($lock) { foreach ($p in @($lock.npm_packages)) { if ($p.name -eq 'comfyui-mcp' -and $p.version) { $version = "$($p.version)" } } }
   return "comfyui-mcp@$version"

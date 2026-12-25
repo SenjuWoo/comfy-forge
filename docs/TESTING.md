@@ -67,10 +67,12 @@ python TESTS\test_mcp_handshake.py --workflow
 That enqueues through the MCP tool and waits for the job to produce an image.
 
 A new `comfyui-mcp` release can be checked without a GPU: the test's stand-in for ComfyUI answers the
-handshake, the tool list and a stats call. No render is proven that way.
+handshake, the tool list and a stats call. No render is proven that way. `--bare-routes` lets the stand-in
+answer addresses without `/api`, which this server still uses for some calls; without it they are a 404, so that a
+test fails when one of our own tools uses one.
 
 ```powershell
-Start-Process python -ArgumentList 'TESTS\fixtures\backend_stub.py --port 7999 --record out\stub' -WindowStyle Hidden
+Start-Process python -ArgumentList 'TESTS\fixtures\backend_stub.py --port 7999 --record out\stub --bare-routes' -WindowStyle Hidden
 $env:COMFYUI_PORT = '7999'; python TESTS\test_mcp_handshake.py
 ```
 

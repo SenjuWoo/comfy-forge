@@ -48,7 +48,7 @@ def post(url, payload, timeout=180):
 def wait_for(base, pid, timeout, what):
     deadline = time.time() + timeout
     while time.time() < deadline:
-        hist = get(base + "/history/" + pid)
+        hist = get(base + "/api/history/" + pid)
         if pid in hist:
             return hist[pid]
         time.sleep(5)
@@ -278,7 +278,7 @@ def main():
     run_id = uuid.uuid4().hex[:8]
 
     try:
-        info = get(base + "/object_info", timeout=90)
+        info = get(base + "/api/object_info", timeout=90)
     except Exception as e:
         print("UNVERIFIED: no ComfyUI at %s (%s)" % (base, e.__class__.__name__))
         return 3
@@ -334,7 +334,7 @@ def main():
         return 0
 
     print("note submitting the shipped merge graph (loads five models)")
-    pid = post(base + "/prompt", {"prompt": prompt, "client_id": "comfy-forge"})["prompt_id"]
+    pid = post(base + "/api/prompt", {"prompt": prompt, "client_id": "comfy-forge"})["prompt_id"]
     print("ok   submitted %s" % pid)
     entry = wait_for(base, pid, args.timeout, "the merge")
     check_error(entry, "merge")
@@ -385,7 +385,7 @@ def main():
         created.append(visible)
         print("ok   visible   %s (%s)" % (visible, how))
 
-        info2 = get(base + "/object_info/UNETLoader", timeout=60)
+        info2 = get(base + "/api/object_info/UNETLoader", timeout=60)
         unets = info2["UNETLoader"]["input"]["required"]["unet_name"][0]
         if not any(os.path.basename(visible) in str(u) for u in unets):
             print("FAIL the merged checkpoint is not visible to UNETLoader")
@@ -421,7 +421,7 @@ def main():
             "8": {"class_type": "SaveImage", "inputs": {
                 "filename_prefix": "comfy-forge-4way-%s-render" % run_id, "images": ["7", 0]}},
         }
-        pid2 = post(base + "/prompt", {"prompt": render, "client_id": "comfy-forge"})["prompt_id"]
+        pid2 = post(base + "/api/prompt", {"prompt": render, "client_id": "comfy-forge"})["prompt_id"]
         entry2 = wait_for(base, pid2, args.timeout, "the reload render")
         check_error(entry2, "render")
         img = next((x for o in entry2.get("outputs", {}).values()
@@ -437,7 +437,7 @@ def main():
                                     "subfolder": img.get("subfolder", ""),
                                     "type": img.get("type", "output")})
         try:
-            with urllib.request.urlopen(base + "/view?" + q, timeout=120) as r:
+            with urllib.request.urlopen(base + "/api/view?" + q, timeout=120) as r:
                 data = r.read()
         except Exception as e:
             print("FAIL the preview download failed (%s); it stays registered for cleanup: %s"

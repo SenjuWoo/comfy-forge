@@ -4,15 +4,17 @@ One process answers both APIs on one port:
 
   SwarmUI   POST /API/GetNewSession, GetCurrentStatus, ListModels,
             GenerateText2Image, TriggerRefresh, ShutdownServer; GET /View/...
-  ComfyUI   GET /system_stats, /object_info, /history/<id>, /view, /queue;
-            POST /upload/image, /prompt
+  ComfyUI   GET /api/system_stats, /api/object_info, /api/history/<id>, /api/view, /api/queue;
+            POST /api/upload/image, /api/prompt. Without /api they are deprecated since
+            ComfyUI 0.50.0 and are refused here, unless --bare-routes is given (the
+            comfyui-mcp server still calls some of them that way)
 
 Every request body is appended to <record>/requests.jsonl so a test can read what
 the tool under test really sent. It also plays SwarmUI's launcher and ComfyUI's
 main.py: unknown arguments (--launch_mode none, --listen, --disable-auto-launch)
 are accepted and ignored.
 
-    python backend_stub.py --port 7999 --record DIR [--loading-seconds 1.5]
+    python backend_stub.py --port 7999 --record DIR [--loading-seconds 1.5] [--bare-routes]
 
 Environment (used when it is started through a fake launch-windows.bat):
   COMFY_FORGE_TEST_PORT, COMFY_FORGE_TEST_RECORD, COMFY_FORGE_TEST_FAIL=1 (exit 3 at once)
@@ -135,6 +137,7 @@ def object_info(state):
 
 class Handler(BaseHTTPRequestHandler):
     state: "State | None" = None      # assigned in main() before the server serves
+    bare_routes = False
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *_):
@@ -151,12 +154,19 @@ class Handler(BaseHTTPRequestHandler):
     def body(self):
         return self.rfile.read(int(self.headers.get("Content-Length") or 0))
 
+    def route(self, path):
+        """A ComfyUI route without its /api prefix; one that came without it is unknown here."""
+        if path.startswith("/api/"):
+            return path[4:]
+        bare = path.startswith(("/system_stats", "/object_info", "/queue", "/history/", "/view", "/upload/image", "/prompt"))
+        return "/no-api-prefix" + path if bare and not self.bare_routes else path
+
     def do_GET(self):
         st = self.state
         assert st is not None          # set in main() before the server serves
         st.mark_started()
         url = urllib.parse.urlsplit(self.path)
-        path = urllib.parse.unquote(url.path)
+        path = self.route(urllib.parse.unquote(url.path))
         query = urllib.parse.parse_qs(url.query)
         if path == "/system_stats":
             return self.reply({"system": {"comfyui_version": "stub"}})
@@ -200,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
         st = self.state
         assert st is not None          # set in main() before the server serves
         st.mark_started()
-        path = urllib.parse.urlsplit(self.path).path
+        path = self.route(urllib.parse.urlsplit(self.path).path)
         raw = self.body()
         if path == "/upload/image":
             marker = b'filename="'
@@ -278,8 +288,10 @@ def main():
     p.add_argument("--port", type=int, default=int(os.environ.get("COMFY_FORGE_TEST_PORT") or 0))
     p.add_argument("--record", default=os.environ.get("COMFY_FORGE_TEST_RECORD") or ".")
     p.add_argument("--loading-seconds", type=float, default=float(os.environ.get("COMFY_FORGE_TEST_LOADING") or 0))
+    p.add_argument("--bare-routes", action="store_true")
     args, _ignored = p.parse_known_args()
     Handler.state = State(args.record, args.loading_seconds)
+    Handler.bare_routes = args.bare_routes
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print(f"Starting webserver on http://localhost:{server.server_address[1]}", flush=True)
     server.serve_forever()
