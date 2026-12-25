@@ -43,7 +43,7 @@ def detect_port():
             if s.connect_ex(("127.0.0.1", port)) != 0:
                 continue
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/system_stats", timeout=5) as r:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/system_stats", timeout=5) as r:
                 if "system" in json.loads(r.read().decode()):
                     return port
         except Exception:
@@ -165,7 +165,7 @@ def main(argv=None):
         # Use the loader's real id ("Anima\woomix..."), not a bare filename:
         # a name the loader cannot resolve is a test bug, not a backend failure.
         import urllib.request as _ur
-        with _ur.urlopen(f"http://127.0.0.1:{port}/object_info/CheckpointLoaderSimple", timeout=20) as r:
+        with _ur.urlopen(f"http://127.0.0.1:{port}/api/object_info/CheckpointLoaderSimple", timeout=20) as r:
             oi = json.loads(r.read().decode())
         ckpts = oi["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"][0]
         ckpt = next((c for c in ckpts if want_ckpt in str(c)), None)
@@ -203,21 +203,23 @@ def main(argv=None):
         import time
         import urllib.request
         deadline = time.time() + 300
-        image = None
+        image, why = None, "no answer within 300 s"
         while time.time() < deadline:
             try:
                 with urllib.request.urlopen(
-                        f"http://127.0.0.1:{port}/history/{pid}", timeout=20) as r:
+                        f"http://127.0.0.1:{port}/api/history/{pid}", timeout=20) as r:
                     hist = json.loads(r.read().decode())
             except Exception:
                 hist = {}
             if pid in hist:
                 outs = hist[pid].get("outputs", {})
                 image = next((i for o in outs.values() for i in o.get("images", [])), None)
+                why = next((m[1].get("exception_message", "") for m in hist[pid].get("status", {}).get("messages", [])
+                            if m[0] == "execution_error"), "the job ended without an image")
                 break
             time.sleep(2)
         if not image:
-            print("FAIL the MCP-submitted job produced no image within 300s")
+            print("FAIL the MCP-submitted job produced no image: " + " ".join(why.split())[:300])
             return 1
         print(f"ok   rendered      {image['filename']}")
         print("MCP: PASS (workflow executed)")

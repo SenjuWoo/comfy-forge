@@ -499,7 +499,7 @@ def run(b):
     check(code == 0 and listening(b.port) and bool(rec) and rec.get("kind") == "ComfyUI",
           "with no SwarmUI, start launches a standalone ComfyUI", text)
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{b.port}/system_stats", timeout=5) as r:
+        with urllib.request.urlopen(f"http://127.0.0.1:{b.port}/api/system_stats", timeout=5) as r:
             up = "system" in json.loads(r.read())
     except OSError:
         up = False

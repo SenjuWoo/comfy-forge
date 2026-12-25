@@ -135,23 +135,23 @@ class Stub(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
-        if path == "/system_stats":
+        if path == "/api/system_stats":
             return self.reply({"system": {"comfyui_version": "stub"}})
-        if path == "/object_info":
+        if path == "/api/object_info":
             return self.reply(INFO)
-        if path == "/queue":
+        if path == "/api/queue":
             return self.reply({"queue_running": [], "queue_pending": []})
-        if path == "/models":
+        if path == "/api/models":
             return self.reply(["checkpoints", "loras", "custom_nodes"])
-        if path == "/models/checkpoints":
+        if path == "/api/models/checkpoints":
             return self.reply(["base.safetensors", "other.safetensors"])
-        if path == "/models/loras":
+        if path == "/api/models/loras":
             return self.reply([])
-        if path == "/workflow_templates":
+        if path == "/api/workflow_templates":
             return self.reply({"blur-pack": ["soft example"]})
         if path == "/api/workflow_templates/blur-pack/soft example.json":
             return self.reply(boxed())
-        if path.startswith("/history/"):
+        if path.startswith("/api/history/"):
             index = int(path.rsplit("-", 1)[1])
             graph = Stub.sent[index]
             if Stub.fail_run:
@@ -161,16 +161,18 @@ class Stub(BaseHTTPRequestHandler):
             stem = next(n["inputs"]["filename_prefix"] for n in graph.values() if n["class_type"] == "SaveImage")
             return self.reply({f"p-{index}": {"status": {"status_str": "success"}, "outputs": {"8": {"images": [
                 {"filename": f"{stem.rsplit('/', 1)[-1]}_{index:05d}_.png", "subfolder": "", "type": "output"}]}}}})
-        if path == "/view":
+        if path == "/api/view":
             return self.reply(png(Stub.sent[-1]))
         return self.reply({}, 404)
 
     def do_POST(self):
         raw = self.rfile.read(int(self.headers["Content-Length"]))
-        if self.path == "/upload/image":
+        if self.path == "/api/upload/image":
             name = raw.split(b'filename="', 1)[1].split(b'"', 1)[0].decode()
             Stub.uploads.append(name)
             return self.reply({"name": name, "subfolder": "", "type": "input"})
+        if self.path != "/api/prompt":
+            return self.reply({}, 404)
         graph = json.loads(raw)["prompt"]
         errors = {}
         for nid, item in graph.items():

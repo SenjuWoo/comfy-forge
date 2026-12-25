@@ -1,11 +1,11 @@
 {
   "//": "Tested revisions: what a fresh install gets, and what an older clean checkout moves to. Another commit still works as far as ComfyUI loads it; status names the difference. A new upstream commit is pinned after it has been installed and exercised locally.",
-  "updated": "2026-12-23",
+  "updated": "2026-12-25",
   "verified_on": {
     "windows": "11",
     "gpu": "RTX 4080 SUPER",
-    "comfyui": "0.49.3",
-    "swarmui": "0.9.8.4 (8cc46249, 2026-12-19)"
+    "comfyui": "0.50.0",
+    "swarmui": "0.9.8.4 (2ee59f98, 2026-12-24)"
   },
   "node_packs": [
     {
@@ -94,8 +94,8 @@
   "npm_packages": [
     {
       "name": "comfyui-mcp",
-      "version": "1.2.5",
-      "notes": "Pinned npm package. Reads COMFYUI_URL / --comfyui-url; ignores COMFYUI_HOST and COMFYUI_PORT. 1.2.1 to 1.2.5 change its browser panel, RunPod deploys and model packs; the stdio tools comfy-forge uses are unchanged (same catalog as 1.2.0; handshake and a stats call against TESTS/fixtures/backend_stub.py). On its first start beside a running local ComfyUI it installs its own node pack, comfyui-agent-panel, unless COMFYUI_MCP_PANEL_AUTOINSTALL=0 is in its env. upload_image output to a loopback/LAN URL needs COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD=1 since 0.52.214; comfy-forge does not use it. Needs Node ^22.14 or >=24."
+      "version": "1.2.7",
+      "notes": "Pinned npm package. Reads COMFYUI_URL / --comfyui-url; ignores COMFYUI_HOST and COMFYUI_PORT. 1.2.1 to 1.2.7 change its browser panel, RunPod deploys and model packs; the stdio tools comfy-forge uses are unchanged (same 41 tools and catalog; a stats call and a render through it on ComfyUI 0.50.0). On its first start beside a running local ComfyUI it installs its own node pack, comfyui-agent-panel, unless COMFYUI_MCP_PANEL_AUTOINSTALL=0 is in its env. upload_image output to a loopback/LAN URL needs COMFYUI_MCP_ALLOW_PRIVATE_UPLOAD=1 since 0.52.214; comfy-forge does not use it. Needs Node ^22.14 or >=24."
     }
   ],
   "models": {

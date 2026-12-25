@@ -459,7 +459,7 @@ def upload_image(base, path):
         f'--{boundary}\r\nContent-Disposition: form-data; name="overwrite"\r\n\r\ntrue\r\n'.encode(),
         f"--{boundary}--\r\n".encode(),
     ]
-    req = urllib.request.Request(base + "/upload/image", data=b"".join(parts),
+    req = urllib.request.Request(base + "/api/upload/image", data=b"".join(parts),
                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     try:
         with urllib.request.urlopen(req, timeout=120) as r:
@@ -475,7 +475,7 @@ def upload_image(base, path):
 # ---------------------------------------------------------------------------
 def preflight(base, graph, variant):
     """Problems that would make the backend reject this graph."""
-    info = http_json(base + "/object_info", timeout=120)
+    info = http_json(base + "/api/object_info", timeout=120)
     problems = []
     for cls in sorted({n["class_type"] for n in graph.values()}):
         if cls not in info:
@@ -861,7 +861,7 @@ def run_generate(args, out_stream=sys.stdout):
                 log(f"FAIL {p}")
             return fail_line(log, problems[-1])
         try:
-            res = http_json(base + "/prompt", {"prompt": graph, "client_id": uuid.uuid4().hex})
+            res = http_json(base + "/api/prompt", {"prompt": graph, "client_id": uuid.uuid4().hex})
         except urllib.error.HTTPError as e:
             return fail_line(log, f"/prompt rejected the graph: {e.read()[:900]!r}")
         pid = res.get("prompt_id")
@@ -877,7 +877,7 @@ def run_generate(args, out_stream=sys.stdout):
             query = urllib.parse.urlencode({"filename": item["filename"], "subfolder": item.get("subfolder", ""),
                                             "type": item.get("type", "output")})
             dest = os.path.abspath(unique_path(out_dir, os.path.basename(item["filename"])))
-            save_bytes(dest, http_bytes(f"{base}/view?{query}", timeout=900))
+            save_bytes(dest, http_bytes(f"{base}/api/view?{query}", timeout=900))
             written.append(dest)
         models = [p for p in written if p.lower().endswith(MODEL_EXT)]
         splats = [p for p in written if p.lower().endswith(SPLAT_EXT)]

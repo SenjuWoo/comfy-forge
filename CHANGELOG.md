@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.21.2 - ready for ComfyUI 0.50.0 (2026-12-25)
+
+- Every lane calls ComfyUI under `/api`. ComfyUI 0.50.0 warns that the same addresses without it will be
+  removed, and a SwarmUI from 2026-12-24 on expects that version. Older ComfyUI versions have both, so nothing
+  changes for them.
+- Tested with SwarmUI at 2ee59f98 and its ComfyUI 0.50.0: start, an image, the shipped test graph, the pose
+  nodes, the template list and a render through the MCP server.
+- The opt-in ComfyUI MCP config pins `comfyui-mcp@1.2.7` (was 1.2.5). It has the same tools. An older
+  entry keeps working.
+- The MCP render test says why a job failed. It said "no image within 300s" also when the server had refused at once.
+
 ## v0.21.1 - the ComfyUI MCP entry leaves your ComfyUI alone (2026-12-24)
 
 - The config `comfy-forge mcp` prints and writes now has `COMFYUI_MCP_PANEL_AUTOINSTALL=0`. Without it the

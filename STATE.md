@@ -1,6 +1,6 @@
 # STATE
 
-**Version** - 0.21.1 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+**Version** - 0.21.2 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
 **Goal** - the generative lane for an agent that writes only text and code: whatever the local
@@ -8,9 +8,8 @@ SwarmUI/ComfyUI can make (image, video, song, 3D model, any workflow), with no w
 start, and a clean hand-off to Asset Forge. It also keeps that stack installed, merges checkpoints, and
 prepares LoRA datasets. No training, no upload. No list, preset or limit in it may stop a newer model.
 
-**NEXT ACTION** - `PLAN.md` O06 and O07 with the graphics card free: load the newer
-`hades-anima-suite` in a running ComfyUI and render, then pin it, and render once through the pinned
-`comfyui-mcp`. The other rows need the operator (a download or a clean machine). Before new work: `lesson-inbox/`, `comfy-forge doctor`, and whether
+**NEXT ACTION** - `PLAN.md` O06 with the graphics card free: load the newer
+`hades-anima-suite` in a running ComfyUI, merge and render, then pin it. The other rows need the operator (a download or a clean machine). Before new work: `lesson-inbox/`, `comfy-forge doctor`, and whether
 `upstreams.json` has moved.
 
 **Last known-good** - the newest release tag. What was run and seen for this version is in `QUALITY.md`.
