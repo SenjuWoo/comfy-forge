@@ -40,7 +40,7 @@
       "id": "comfyui-mcp",
       "kind": "npm",
       "source": "comfyui-mcp",
-      "tested": "1.2.7",
+      "tested": "1.3.0",
       "adopt": "config/dependencies.lock.json",
       "note": "Launched through npx by the opt-in MCP command."
     },
