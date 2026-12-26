@@ -325,7 +325,7 @@ flowchart TD
 | **Anima installer** | official Anima aesthetic-v1.1 + Qwen3 0.6B encoder + Qwen Image VAE, pinned by hash; turbo-v1.2b and the older 40-block 2.9B preview (bf16, int8) as optional pins. A copy whose header SwarmUI rewrote with its metadata is recognised by its tensor hash, not downloaded again |
 | **Merge tool** | Task arithmetic over up to four checkpoints, streamed write, provenance in metadata |
 | **ComfyUI graphs** | `workflows/anima-4way-merge.json` and `workflows/anima-generate.json` for the node editor |
-| **MCP config** | `comfyui-mcp@1.2.7` pinned, compact tool mode, pointed at the port that is actually listening; the server's browser panel is not installed into your ComfyUI |
+| **MCP config** | `comfyui-mcp@1.3.0` pinned, compact tool mode, pointed at the port that is actually listening; the server's browser panel is not installed into your ComfyUI |
 
 ## Verified, and not
 
@@ -349,7 +349,7 @@ on anything unverified.
 | Workflow lane | background removal, depth map, photo to mesh, text generation and the shipped `workflows/anima-generate.json`, each run through `workflow run` on a real backend; the conversion compared with the editor's own export on 448 shipped templates (13 differ: nodes that were not installed, or editor-only behaviour) |
 | Music | `flash` and `aio`: 30 s takes decoded, same seed gives identical samples; `--from` replay bit-identical |
 | Current image models | Anima aesthetic-v1.1 and turbo-v1.2b, woomixAnima v1.80, Z-Image Turbo int8 and FLUX.3 Klein bf16 each rendered through `generate` |
-| MCP | `comfyui-mcp@1.2.7`: the same 41 tools and catalog as 1.2.5, a stats call and a picture rendered through it on a real ComfyUI 0.50.0 (`test_mcp_handshake.py --workflow`) |
+| MCP | `comfyui-mcp@1.3.0`: the same 41 tools and catalog as 1.2.7, a stats call and a picture rendered through it on a real ComfyUI 0.50.0 (`test_mcp_handshake.py --workflow`) |
 | AssetForge `comfy-generate` | run end to end through this repo |
 
 Not verified: hosts other than Windows, standalone ComfyUI installs on a clean machine (the

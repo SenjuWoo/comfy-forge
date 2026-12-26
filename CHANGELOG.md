@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.21.3 - ComfyUI MCP 1.3.0 (2026-12-25)
+
+- The opt-in ComfyUI MCP config pins `comfyui-mcp@1.3.0` (was 1.2.7): the same 41 tools. It sends a ComfyUI
+  login only to the address it was started with or to this computer, also after a redirect. An older entry
+  keeps working.
+
 ## v0.21.2 - ready for ComfyUI 0.50.0 (2026-12-25)
 
 - Every lane calls ComfyUI under `/api`. ComfyUI 0.50.0 warns that the same addresses without it will be
