@@ -48,7 +48,15 @@ from music import (WARNINGS, BackendError, UsageError, ensure_backend, fail_line
 from workflow_graph import ConvertError  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CACHE = os.environ.get("COMFY_FORGE_CATALOG") or os.path.join(tempfile.gettempdir(), "comfy-forge", "object_info.json")
+def state_folder():
+    """comfy-forge's own folder, in the order of comfy-root-lib.ps1; the temp folder is cleaned by Windows."""
+    if os.environ.get("COMFY_FORGE_STATE_DIR"):
+        return os.environ["COMFY_FORGE_STATE_DIR"]
+    local = os.path.join(os.environ.get("LOCALAPPDATA") or "", "comfy-kit")
+    return local if os.environ.get("LOCALAPPDATA") and os.path.isdir(local) else os.path.join(os.path.expanduser("~"), ".comfy-kit")
+
+
+CACHE = os.environ.get("COMFY_FORGE_CATALOG") or os.path.join(state_folder(), "object_info.json")
 MEDIA_EXT = {
     "image": (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".exr", ".avif"),
     "video": (".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v"),
@@ -62,7 +70,7 @@ FOLDERS = {"ckpt_name": "checkpoints", "unet_name": "diffusion_models", "clip_na
            "bg_removal_name": "background_removal", "audio_encoder_name": "audio_encoders", "gligen_name": "gligen"}
 SEED_NAMES = ("seed", "noise_seed")
 PICKLES = (".ckpt", ".pt", ".pth", ".bin")
-EXAMPLE = 'python TOOLS/workflow.py run image_z_image_turbo --prompt "a red fox in snow" --out out'
+EXAMPLE = 'comfy-forge workflow run image_z_image_turbo --prompt "a red fox in snow" --out out'
 
 
 # ---------------------------------------------------------------------------
@@ -492,6 +500,9 @@ def cmd_templates(args):
         raise BackendError("no template library: this ComfyUI ships none, and no backend answered")
     hits = library.search(" ".join(args.words), args.media, args.paid)
     info = load_catalog(args, to_stderr)[2] if stats or os.path.isfile(CACHE) else None
+    if args.ready and info is None:
+        raise BackendError("which templates are ready is not known yet: the backend's node and model list was never read. "
+                           "Run `comfy-forge start` once, or leave --ready out")
     rows = []
     for _score, item in hits:
         if len(rows) >= args.limit:

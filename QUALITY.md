@@ -4,15 +4,16 @@ How good the current version really is, scored from evidence. "Done" means the
 tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
-Version: 0.21.3
-Commit: 6d786838956c
-Date: 2026-12-25
+Version: 0.22.0
+Commit: 72e3a63e01a2
+Date: 2026-12-29
 Assessor: 0.21.3 only moves the MCP pin to 1.3.0 (gate, a render through it, an independent check); before that the session that built 0.21.2 (ComfyUI routes under `/api`, MCP pin) for what changed in it, with an independent review whose finding is fixed; the wider renders and measurements below are from 0.20.0 and were not repeated
 Verdict: usable-with-gaps
 Bar: ComfyUI's own editor and API scripts, and SwarmUI's API, as a driver for an agent: everything the installed ComfyUI can run, one call, a file and a JSON line back, no window
 
 | Dimension | Score | Evidence |
 |---|---|---|
+| Edits by instruction and model discovery (0.22.0) | 4 | cmd: against the stand-in backend `-Edit` sends the picture to the FLUX.3 Klein model and no init image; run: `plan` for six requests, `capabilities` lists the models in `diffusion_models`, `doctor` 767 bytes instead of 7,467. Not checked: a real edit render on this version. |
 | Works as asked (every requested feature, end to end) | 4 | run: through the installed `comfy-forge` command on SwarmUI 8cc46249 and ComfyUI 0.49.3: a 1344x768 Anima image, a Z-Image render with no preset named, a FLUX.3 Klein edit of a reference picture, a 30 s song, prompt to 3D to a 25,498-triangle mesh, face pose video and a Wan 2.2 face clip (81 frames), a multi-view mesh and an Idol splat with its orbit video; `workflow run` on five templates or files (cut-out, depth, photo to mesh, text, the shipped Anima graph). compare: 448 shipped templates converted against the editor's own export, 13 differ (nodes not installed, editor-only behaviour). For 0.21.2 on SwarmUI 2ee59f98 and ComfyUI 0.50.0: start, a 1024x1024 image through `generate`, the shipped test graph, `facevideo` with registration, `workflow templates --ready`. Not run: a general video template; music, 3D and a face clip on ComfyUI 0.50.0 |
 | Output quality (look, feel, sound, craft against the bar) | 3 | seen: fox, blacksmith, scarf edit, cut-out, depth map and axe mesh from two sides, all coherent and on-prompt; the landmark dots sit on eyes, brows, nose and lips and one eye closes mid-wink. Measured: the song at -14.1 LUFS, true peak -0.2 dBFS, no silence. Not listened to by a person |
 | Robustness (errors, edge cases, bad input, other mods/apps) | 4 | cmd: an agent that had only the guides tried to break it and found 8 defects (a workflow file could upload a local file, a repeated `--set` crashed, a typo hint that failed, and five smaller); all fixed, each with a regression test that fails on the old code where the old code was wrong. cmd: `doctor` health ok; the node packs, checksum and lineage gates in the suite |

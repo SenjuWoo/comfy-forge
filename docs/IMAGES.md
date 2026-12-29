@@ -13,8 +13,10 @@ Nothing has to be running first. When SwarmUI does not answer, `generate` starts
 1. `generate` picks the model: `-Model` (a full name or a bare file name), else the preset's own, else `COMFY_FORGE_MODEL` when it is of the preset's family, else the first model SwarmUI lists for that family. It prints the choice. A name that fits two files is refused.
 2. A preset is sampler settings for one family: Anima settings on an SDXL model give noise. `-Model` without `-Preset` picks a preset of that model's family, and SwarmUI's own defaults when there is none; `-Preset none` asks for those defaults.
 3. `-Set key=value` sends any SwarmUI parameter by its id (`ListT2IParams` in SwarmUI's API lists them); `key=@file` sends a picture or a text file, `promptimages=@a.png|@b.png` several pictures. `aspectratio=16:9` (any `W:H`) becomes the matching width and height at the area of `-Width` x `-Height`; the closing line says the size.
-4. A job this verb has no option for (a control map, a segmentation, a video, a model SwarmUI does not load) is a ComfyUI workflow: [WORKFLOWS.md](WORKFLOWS.md).
-5. The presets and the model table are what was tested, not a ranking to keep: when a newer model does the job better, use it.
+4. To change something in a picture ("make the jacket red", "remove the sign") use `-Edit <file>`: it goes to an instruction-edit model. `-InitImage` repaints the whole picture and is for restyles, rough paint-overs and masked repairs.
+5. A control picture (pose, lines, depth) goes in with `-Set controlnetmodel=<name>,controlnetstrength=0.8,controlnetimageinput=@pose.png`; `ListModels` with subtype `ControlNet` names the installed ones. For Anima that is `anima-lllite-any-test-like-v2`, and `anima-lllite-inpainting-v2` with `-InitImage` and `-Mask` helps it fill a masked hole.
+6. A job this verb has no option for (a segmentation, a video, a model SwarmUI does not load) is a ComfyUI workflow: [WORKFLOWS.md](WORKFLOWS.md).
+7. The presets and the model table are what was tested, not a ranking to keep: when a newer model does the job better, use it.
 
 ## Options
 

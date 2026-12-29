@@ -1,6 +1,8 @@
 # STATE
 
-**Version** - 0.21.3 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
+Latest change, 0.22.0 (2026-12-29): see the top of `CHANGELOG.md`; evidence in `QUALITY.md`. The open rows of the audit of that day are in the bundle's `PLAN.md` (T01).
+
+**Version** - 0.22.0 (`VERSION`; the top `CHANGELOG.md` heading and the release tag
 must match, `TESTS/Test-Release.ps1`).
 
 **Goal** - the generative lane for an agent that writes only text and code: whatever the local

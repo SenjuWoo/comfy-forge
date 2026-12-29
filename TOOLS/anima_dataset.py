@@ -89,9 +89,9 @@ OUR_TOOL_NAMES = (TOOL_NAME, "comfy-kit anima_dataset")
 # archive's trigger.txt as its caption.
 RESERVED_STEMS = ("trigger", "dataset-manifest")
 EXAMPLES = {
-    "build": 'python TOOLS/anima_dataset.py --images "<folder>" --mode convert --trigger <token> --zip <name>.zip',
-    "inspect": 'python TOOLS/anima_dataset.py inspect --images "<folder>"',
-    "validate": 'python TOOLS/anima_dataset.py validate "<folder-or-zip>"',
+    "build": 'comfy-forge dataset --images "<folder>" --mode convert --trigger <token> --zip <name>.zip',
+    "inspect": 'comfy-forge dataset inspect --images "<folder>"',
+    "validate": 'comfy-forge dataset validate "<folder-or-zip>"',
 }
 
 
@@ -788,7 +788,7 @@ def refuse_limit_over_dataset(args, images: list[str]) -> None:
             "folder, manifest and archive: their sources are only past the limit. Run the "
             "trial into its own folder, or leave --limit out."
             % (args.limit, len(cut), args.out, ", ".join(cut[:3]) + (" ..." if len(cut) > 3 else "")),
-            'python TOOLS/anima_dataset.py --images "%s" --out "%s-trial" --limit %d ...'
+            'comfy-forge dataset --images "%s" --out "%s-trial" --limit %d ...'
             % (args.images, args.out.rstrip("\\/"), args.limit))
 
 
@@ -1502,7 +1502,7 @@ def inspect_folder(folder: str, near: bool = True, near_limit: int = 4000) -> di
     baked = [tag for tag, count in common if captioned >= 5 and count >= captioned * 0.8]
 
     mode = "convert" if not missing_caption else "auto"
-    command = 'python TOOLS/anima_dataset.py --images "%s" --mode %s --trigger <token> --zip <name>.zip' % (folder, mode)
+    command = 'comfy-forge dataset --images "%s" --mode %s --trigger <token> --zip <name>.zip' % (folder, mode)
     advice = []
     if missing_caption:
         advice.append("%d image(s) have no caption: --mode auto tags them (needs the tagger), "
@@ -1866,7 +1866,7 @@ def check_paths(args) -> None:
     """Refuse, before anything is read or written, every --out and --zip that would put
     a source file or a file this tool did not write at risk."""
     images, out = args.images, args.out
-    example = 'python TOOLS/anima_dataset.py --images "%s" --out "<new folder>" ...' % images
+    example = 'comfy-forge dataset --images "%s" --out "<new folder>" ...' % images
     if same_path(out, images):
         raise Refused("--out must differ from --images; sources are read-only", example)
     if is_inside(images, out):

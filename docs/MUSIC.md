@@ -149,10 +149,10 @@ levels and encodes it, and `export --target minecraft|godot|roblox` packages it.
 
 ## What it does not do
 
-* **Cover, repaint, extend and stem extraction.** ComfyUI's native support is text-to-music. The
-  official launch post said cover and repaint were not yet supported, these templates contain none,
-  and ComfyUI 0.49.2's Flash graph has none either (its template note lists them as not possible). Third-party custom nodes claim more; they are
-  a separate, unreviewed install and are not used here.
+* **Cover, repaint, extend and stems, through this verb.** A cover that keeps the melody is a ComfyUI
+  template: `comfy-forge workflow templates "music cover"` lists them (`audio_ace_music_flash_cover`,
+  `audio_yue2_music_cover`) and `workflow show` what they download. Repainting a part, extending a song
+  and separating stems is Asset Forge's `audio-music-edit`.
 * **Reference-audio timbre.** ComfyUI has an experimental `Set Reference Audio` node; it is not wired in.
 * **The LLM-assisted template** (`audio_ace_step_1_5_split_llm.json`) writes the prompt with a Gemini
   cloud node, which needs an account and sends your text off the machine. It is not shipped.
