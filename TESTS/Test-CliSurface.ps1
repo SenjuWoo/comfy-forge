@@ -157,9 +157,9 @@ $doc = $null
 try { $doc = $r.Text | ConvertFrom-Json } catch { }
 $badArea = @()
 if ($doc -and $doc.health) { $badArea = @($doc.health.problems | Where-Object { @('toolchain', 'discovery', 'payload') -notcontains $_.area -or -not $_.fix -or -not $_.problem }) }
-if ($r.Exit -eq 0 -and $doc -and $doc.lanes -and $doc.version -and $null -ne $doc.health.ok -and @($doc.health.checked.PSObject.Properties).Count -eq 3 -and
+if ($r.Exit -eq 0 -and $doc -and $doc.ready -and $r.Text.Length -lt 6000 -and $doc.version -and $null -ne $doc.health.ok -and @($doc.health.checked.PSObject.Properties).Count -eq 3 -and
     -not $badArea.Count -and ($doc.health.ok -eq (-not @($doc.health.problems | Where-Object { $_.severity -eq 'error' }).Count))) {
-  Pass 'doctor exits 0 with the capabilities JSON and a health verdict: problems split by cause, each with its fix'
+  Pass 'doctor exits 0 with a short health verdict: problems split by cause, each with its fix, and the lanes that are ready'
 } else {
   Fail "doctor exit=$($r.Exit) is not a clean health report: $($r.Text.Trim())"
 }
@@ -211,7 +211,7 @@ try {
   try { $doc = $r.Text | ConvertFrom-Json } catch { }
   $hit = @()
   if ($doc -and $doc.health) { $hit = @($doc.health.problems | Where-Object { $_.area -eq 'discovery' -and $_.check -eq 'install record' -and $_.fix }) }
-  if ($r.Exit -eq 0 -and $doc -and $doc.lanes -and $doc.install_record.readable -eq $false -and $doc.install_record.error -and $hit.Count) {
+  if ($r.Exit -eq 0 -and $doc -and $doc.ready -and $doc.install_record.readable -eq $false -and $doc.install_record.error -and $hit.Count) {
     Pass 'doctor exits 0 and reports an unreadable install record in the JSON, as a discovery problem with its fix'
   } else {
     Fail "doctor with an unreadable install record: exit=$($r.Exit) $($r.Text.Trim())"

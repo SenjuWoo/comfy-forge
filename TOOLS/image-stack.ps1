@@ -2595,6 +2595,8 @@ switch ($Verb) {
         foreach ($lane in $report.lanes.Keys) { $ready[$lane] = $report.lanes[$lane].ready }
         Write-Output (ConvertTo-AsciiJson ([ordered]@{
               tool = 'comfy-forge'; version = $report.version; root = $Root; health = $report.health; ready = $ready
+              install_record = $report.install_record
+              gpu = [ordered]@{ available = $report.gpu.available; error = $report.gpu.error }
               running = [ordered]@{ swarmui = $report.backend.swarmui.url; comfyui = $report.backend.comfyui.url }
               full = 'capabilities lists the lanes and their commands; doctor -Full prints both' }))
       }
