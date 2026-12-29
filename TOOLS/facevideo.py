@@ -69,7 +69,7 @@ MODES = {"pose": "systms_pose_fx.json", "morph": "systms_keypose_morph.json", "v
 FACEFX_TEMPLATES = ["eyebrow_wave_wink", "mouth_wave", "rodent_chew_circle", "strong_wink",
                     "soundwave_ripple", "bass_shockwave", "audio_eq_face", "vocal_vibrato_trill",
                     "crossed_eyes_goofy", "wall_eyed_derp", "rubber_vortex", "inhale_squash_pop"]
-EXAMPLE = 'python TOOLS/facevideo.py pose --image portrait.png --out out/facevideo'
+EXAMPLE = 'comfy-forge facevideo pose --image portrait.png --out out/facevideo'
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
 CHECKPOINT = "sapiens2_0.4b_pose.safetensors"
 
@@ -663,6 +663,9 @@ def make_parser():
     b.add_argument("--set", action="extend", nargs="+", metavar="NODE.INPUT=VALUE", help='set any node input of the graph (the backend checks it); `build` prints the graph; repeatable')
     b.add_argument("--name", default="facevideo")
     b.add_argument("--out", dest="out_file", default=None, help="graph file (default: stdout)")
+    for sp in sub.choices.values():     # every lane takes --json; these print the paths they wrote either way
+        if "--json" not in sp._option_string_actions:
+            sp.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
     return ap
 
 

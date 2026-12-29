@@ -92,7 +92,7 @@ powershell -ExecutionPolicy Bypass -File TOOLS\image-stack.ps1 stop             
 |---|---|
 | `status` | Frontend, models, server, ComfyUI port, node packs, music, 3D and face-video lanes, each with a fix line |
 | `capabilities` | The same as one compact JSON object, for a program to read (brief, under 8 KB; `-Full` for everything) |
-| `doctor` | That JSON as a health check: `health.ok`, and every problem by cause (toolchain, discovery, payload) with the command that fixes it. Always exits 0 |
+| `doctor` | A short health check: `health.ok`, which lanes are ready, and every problem by cause (toolchain, discovery, payload) with the command that fixes it. Always exits 0 |
 | `plan "<request>"` / `route -Prompt "<request>"` | Which lane and command fit a request, with its guide, as JSON |
 | `verify` | Every local check with one verdict; `-Quick`, `-Only <pattern>`, `-Json` (ends with a `failures` list) |
 | `start` / `stop` | Start SwarmUI headless and wait until its ComfyUI backend can render / stop the backend `start` launched (never one you started, never one mid-render without `-Force`) |
@@ -191,7 +191,7 @@ python TOOLS/music.py generate --tags "lo-fi hip hop, mellow rhodes, vinyl crack
 python TOOLS/music.py generate --from out\music\comfy-forge_00002.flac.json --duration 150   # same take, longer
 ```
 
-Graph, templates and installer are tested against each other without a GPU, and `python TESTS/integration_music.py` renders and decodes a real song (on an RTX 4080 SUPER 30 s of music takes about 10 to 20 s). Cover, repaint and extend are not part of ComfyUI's native support and are not offered. Prompts and limits: [docs/MUSIC.md](docs/MUSIC.md).
+Graph, templates and installer are tested against each other without a GPU, and `python TESTS/integration_music.py` renders and decodes a real song (on an RTX 4080 SUPER 30 s of music takes about 10 to 20 s). A cover of a song is a ComfyUI template (`comfy-forge workflow templates "music cover"`); repaint, extend and stems are Asset Forge's `audio-music-edit`. Prompts and limits: [docs/MUSIC.md](docs/MUSIC.md).
 
 ## Face video: portrait pose video and clips
 
@@ -325,7 +325,7 @@ flowchart TD
 | **Anima installer** | official Anima aesthetic-v1.1 + Qwen3 0.6B encoder + Qwen Image VAE, pinned by hash; turbo-v1.2b and the older 40-block 2.9B preview (bf16, int8) as optional pins. A copy whose header SwarmUI rewrote with its metadata is recognised by its tensor hash, not downloaded again |
 | **Merge tool** | Task arithmetic over up to four checkpoints, streamed write, provenance in metadata |
 | **ComfyUI graphs** | `workflows/anima-4way-merge.json` and `workflows/anima-generate.json` for the node editor |
-| **MCP config** | `comfyui-mcp@1.3.0` pinned, compact tool mode, pointed at the port that is actually listening; the server's browser panel is not installed into your ComfyUI |
+| **MCP config** | `comfyui-mcp@1.3.3` pinned, compact tool mode, pointed at the port that is actually listening; the server's browser panel is not installed into your ComfyUI |
 
 ## Verified, and not
 
@@ -349,7 +349,7 @@ on anything unverified.
 | Workflow lane | background removal, depth map, photo to mesh, text generation and the shipped `workflows/anima-generate.json`, each run through `workflow run` on a real backend; the conversion compared with the editor's own export on 448 shipped templates (13 differ: nodes that were not installed, or editor-only behaviour) |
 | Music | `flash` and `aio`: 30 s takes decoded, same seed gives identical samples; `--from` replay bit-identical |
 | Current image models | Anima aesthetic-v1.1 and turbo-v1.2b, woomixAnima v1.80, Z-Image Turbo int8 and FLUX.3 Klein bf16 each rendered through `generate` |
-| MCP | `comfyui-mcp@1.3.0`: the same 41 tools and catalog as 1.2.7, a stats call and a picture rendered through it on a real ComfyUI 0.50.0 (`test_mcp_handshake.py --workflow`) |
+| MCP | `comfyui-mcp@1.3.3` (handshake and tool list; 1.3.0 for the rest): the same 41 tools and catalog as 1.2.7, a stats call and a picture rendered through it on a real ComfyUI 0.50.0 (`test_mcp_handshake.py --workflow`) |
 | AssetForge `comfy-generate` | run end to end through this repo |
 
 Not verified: hosts other than Windows, standalone ComfyUI installs on a clean machine (the

@@ -128,7 +128,7 @@ MAX_LYRICS = 4096
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-EXAMPLE = 'python TOOLS/music.py generate --tags "lofi hip hop, mellow piano" --duration 30 --out out'
+EXAMPLE = 'comfy-forge music generate --tags "lofi hip hop, mellow piano" --duration 30 --out out'
 
 
 class UsageError(Exception):
@@ -1059,6 +1059,9 @@ def make_parser():
     g.add_argument("--lm-temperature", type=float, default=None)
     g.add_argument("--lm-top-p", type=float, default=None)
     g.add_argument("--lm-top-k", type=int, default=None)
+    for sp in sub.choices.values():     # every lane takes --json; these print the paths they wrote either way
+        if "--json" not in sp._option_string_actions:
+            sp.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
     return p
 
 

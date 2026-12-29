@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.22.0 - Edits by instruction (2026-12-29)
+
+- **`generate -Edit photo.png -Prompt "make the jacket red"`** sends the picture to the installed instruction-edit model, with its preset. Until now an edit request went to a repaint on the image model. `plan` routes edits there, and photo requests to an installed photo preset.
+- `plan` names the ComfyUI templates that do what no lane does: a cover of a song, textures for a mesh, a material from a photo, 4x upscaling. Sound and speech requests go to Asset Forge's `audio-sfx` and `audio-voice`.
+- `status`, `capabilities` and `doctor` see models in `diffusion_models` and `unet` too, and the folders SwarmUI's settings name.
+- `doctor` answers in under 1 KB (`-Full` for everything), `presets -Json` lists names (`-Name` or `-Full` for the settings), and every printed command runs from any folder.
+- `workflow templates --ready` says when the backend's list was never read, and keeps that list where Windows does not clean it up.
+- Every lane accepts `--json`. ComfyUI MCP moves to 1.3.3 (only its browser panel changed).
+
 ## v0.21.3 - ComfyUI MCP 1.3.0 (2026-12-25)
 
 - The opt-in ComfyUI MCP config pins `comfyui-mcp@1.3.0` (was 1.2.7): the same 41 tools. It no longer sends a

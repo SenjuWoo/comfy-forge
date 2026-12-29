@@ -27,6 +27,9 @@
     presets [-Name <preset>]      list presets, or show one preset's settings
     generate -Prompt <text> [-Preset <name>] [-Model <name>] [-Negative <text>] [-NegativeAppend <text>]
              [-Width n -Height n] [-Seed n] [-Count n] [-Steps n] [-Cfg n] [-Out <dir>]
+             [-Edit <file>[,<file>]]     change a picture by instruction ("make the jacket red"):
+                                 the pictures go to an instruction-edit model, picked with its
+                                 preset when neither is named
              [-InitImage <file> [-Creativity 0..1] [-Mask <file>]]   image to image, inpaint
              [-Lora name[:weight],...] [-Transparent] [-Tileable] [-Upscale 1.5]
              [-Set key=value,...] [-Json] [-NoStart]
@@ -53,8 +56,8 @@
                                  a JSON agent config (the old file is kept as a backup)
     python                        print the interpreter this stack uses (the one
                                  that has torch); exit 1 when none is found
-    doctor [-Full]                the capabilities JSON plus `health`: problems by cause
-                                 (toolchain, discovery, payload), each with its fix.
+    doctor [-Full]                `health`: problems by cause (toolchain, discovery, payload),
+                                 each with its fix, and which lanes are ready.
                                  Always exits 0; read `health.ok`
     route -Prompt <request>       which lane fits a request: its command, its guide and
                                  what to avoid, as JSON
@@ -93,6 +96,7 @@ param(
   # Added to the negative prompt (the preset's, or -Negative's) instead of replacing it.
   [string]$NegativeAppend = '',
   [string]$InitImage = '',
+  [string[]]$Edit = @(),
   # The numbers below bind as [object] and are checked after the verb (Assert-NumberParams):
   # a typed [int] turned `-Width abc` into a PowerShell binding error before this script
   # ran, with no JSON line and no example. They are real numbers again after the check.
@@ -753,6 +757,34 @@ function Convert-PresetParams($paramMap) {
 # ---------------------------------------------------------------------------
 # Verbs
 # ---------------------------------------------------------------------------
+function Get-DiskModels {
+  # Every model SwarmUI offers for a render, named as it lists them: its checkpoint folder and
+  # the folders for models that come without their encoders (Program.cs of SwarmUI).
+  $swarm = Get-SwarmRoot
+  if (-not $swarm) { return @() }
+  $set = @{ ModelRoot = 'Models'; SDModelFolder = 'Stable-Diffusion' }
+  $file = Join-Path $swarm 'Data\Settings.fds'
+  if (Test-Path -LiteralPath $file -PathType Leaf) {
+    foreach ($line in [IO.File]::ReadAllLines($file)) {
+      if ($line -match '^\s*(ModelRoot|SDModelFolder):\s*(\S.*?)\s*$') { $set[$Matches[1]] = $Matches[2] }
+    }
+  }
+  $seen = [ordered]@{}
+  foreach ($base in $set.ModelRoot.Split(';')) {
+    if (-not [IO.Path]::IsPathRooted($base)) { $base = Join-Path $swarm $base }
+    foreach ($leaf in @($set.SDModelFolder.Split(';')) + @('tensorrt', 'diffusion_models', 'unet')) {
+      $dir = if ([IO.Path]::IsPathRooted($leaf)) { $leaf } else { [IO.Path]::Combine($base, $leaf) }
+      if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
+      $dir = (Resolve-Path -LiteralPath $dir).Path.TrimEnd('\')
+      foreach ($m in @(Get-ChildItem -LiteralPath $dir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.safetensors', '.sft', '.gguf', '.ckpt' })) {
+        $rel = $m.FullName.Substring($dir.Length + 1) -replace '\\', '/'
+        if (-not $seen.Contains($rel)) { $seen[$rel] = [pscustomobject]@{ name = $rel; Length = $m.Length } }
+      }
+    }
+  }
+  return @($seen.Values)
+}
+
 function Show-Status {
   Say '== image stack status =='
   Use-PortSnapshot
@@ -772,13 +804,12 @@ function Show-Status {
   Ok ("presets  {0} total, {1} Anima" -f @($presets.PSObject.Properties).Count, $animaCount)
 
   if ($swarm) {
-    $modelDir = Join-Path $swarm 'Models\Stable-Diffusion'
-    $anima = @(Get-ChildItem -LiteralPath $modelDir -Recurse -Filter '*.safetensors' -ErrorAction SilentlyContinue)
-    if ($anima.Count) {
-      Ok ("models   {0} checkpoint(s) under Stable-Diffusion" -f $anima.Count)
-      foreach ($m in $anima | Select-Object -First 8) { Say ("         {0}  {1:N1} GB" -f $m.Name, ($m.Length / 1GB)) }
+    $found = @(Get-DiskModels)
+    if ($found.Count) {
+      Ok ("models   {0} image model(s)" -f $found.Count)
+      foreach ($m in $found | Select-Object -First 8) { Say ("         {0}  {1:N1} GB" -f $m.name, ($m.Length / 1GB)) }
     }
-    else { Note 'models   no checkpoints yet' }
+    else { Note 'models   no image model yet' }
   }
 
   $port = if ($Port) { $Port } else { Get-SwarmPort }
@@ -943,14 +974,11 @@ function Get-CapabilitiesReport([switch]$LanesOnly) {
   $ps = 'powershell -NoProfile -ExecutionPolicy Bypass -File'
   $tool = { param($name) '{0} "{1}"' -f $ps, (Join-Path $PSScriptRoot $name) }
   $cli = & $tool 'image-stack.ps1'
-  $pyTool = { param($name) 'python "{0}"' -f (Join-Path $PSScriptRoot $name) }
+  if (Test-CommandExists 'comfy-forge') { $cli = 'comfy-forge' }
+  $pyTool = { param($name) if ($cli -eq 'comfy-forge') { 'comfy-forge ' + ($name -replace '\.py$', '' -replace '^anima_', '') } else { 'python "{0}"' -f (Join-Path $PSScriptRoot $name) } }
 
-  $checkpoints = @()
-  if ($swarm) {
-    $modelDir = Join-Path $swarm 'Models\Stable-Diffusion'
-    $checkpoints = @(Get-ChildItem -LiteralPath $modelDir -Recurse -Filter '*.safetensors' -ErrorAction SilentlyContinue |
-      ForEach-Object { $_.FullName.Substring($modelDir.Length + 1) -replace '\\', '/' })
-  }
+  $diskModels = @(Get-DiskModels)
+  $checkpoints = @($diskModels | ForEach-Object { $_.name })
   # A missing or broken payload file is a `health` problem, not the end of the report.
   $presets = $null
   try { $presets = Read-JsonFile (Join-Path $Root 'presets\presets.json') } catch { }
@@ -991,11 +1019,15 @@ function Get-CapabilitiesReport([switch]$LanesOnly) {
       image   = [ordered]@{
         ready       = [bool]($swarm -and $checkpoints.Count)
         command     = "$cli generate -Prompt ""<text>"" -Out <folder> -Json"
-        does        = @('text to image', 'image to image (-InitImage, -Creativity)', 'inpaint (-Mask)', 'LoRA (-Lora name:weight)',
+        does        = @('text to image', 'change a picture by instruction (-Edit)', 'image to image (-InitImage, -Creativity)', 'inpaint (-Mask)', 'LoRA (-Lora name:weight)',
           'transparent background (-Transparent)', 'tileable texture (-Tileable, UNet models)', 'upscale pass (-Upscale)',
           'any other SwarmUI parameter (-Set key=value)')
         presets     = @($presets.PSObject.Properties).Count
         list_presets = "$cli presets"
+        # What an instruction edit and a photo render take on this machine; null when none is installed.
+        edit_preset  = $(if ($presets) { Select-EditPreset $presets $diskModels } else { $null })
+        photo_preset = $(if ($presets) { @($presets.PSObject.Properties | Where-Object { $_.Name -like 'Z-Image*' -or $_.Name -like 'FLUX3 Klein*' } | Where-Object {
+                $keys = @(Get-PresetKeys $_.Name); $_.Name -notmatch ' - Edit\b' -and @($diskModels | Where-Object { Test-ModelFamily $_ $keys }).Count } | ForEach-Object { $_.Name } | Sort-Object { $_ -notlike 'Z-Image*' })[0] } else { $null })
         checkpoints = $checkpoints
         fix         = $(if (-not $swarm) { 'install SwarmUI and run its launch-windows.bat once, then: ' + "$cli install" } elseif (-not $checkpoints.Count) { "$cli install" } else { $null })
       }
@@ -1125,7 +1157,7 @@ function Get-Health($Report, [string]$Python) {
     $problems += & $add 'discovery' 'frontend' 'no SwarmUI or ComfyUI install was found' 'install SwarmUI and run its launch-windows.bat once, or set SWARMUI_ROOT / COMFYUI_ROOT to the install folder'
   }
   elseif ($Report.backend.swarmui.root -and -not @($Report.lanes.image.checkpoints).Count) {
-    $problems += & $add 'discovery' 'checkpoints' "no checkpoint under $($Report.backend.swarmui.root)\Models\Stable-Diffusion" $Report.lanes.image.fix
+    $problems += & $add 'discovery' 'checkpoints' "no image model under $($Report.backend.swarmui.root)\Models (Stable-Diffusion, diffusion_models, unet)" $Report.lanes.image.fix
   }
   foreach ($p in @(Get-NodePackDrift)) {
     if ($p.State -notin @('locked', 'dirty')) {
@@ -1196,9 +1228,19 @@ function Get-RouteCommand([string]$Lane, $Entry, [string]$Request) {
     }
     'image' {
       $flags = @()
-      if ($t -match '\b(edit|restyle|retouch|inpaint|outpaint|repaint|recolou?r|upscale|enlarge|img2img)\b' -or
+      $picture = $t -match '\b(my|this|that|the|existing|attached)\s+([\w-]+\s+){0,3}(photo|picture|image|portrait|drawing|sketch|screenshot|render)\b'
+      $repaint = $t -match '\b(inpaint|outpaint|repaint|mask|restyle|img2img|upscale|enlarge)\b'
+      if (-not $repaint -and ($t -match '\b(edit|retouch|recolou?r)\b' -or ($picture -and $t -match '\b(change|replace|remove|erase|swap|add|put|turn|make)\b')) -and $Entry.edit_preset) {
+        # The instruction goes to a model that follows one, not to a repaint of the whole picture.
+        $flags += '-Edit <file>'
+        $note = "-Edit takes $($Entry.edit_preset); for a restyle or a loose repaint use -InitImage <file> -Creativity 0.5"
+      }
+      elseif ($t -match '\b(edit|restyle|retouch|inpaint|outpaint|repaint|recolou?r|upscale|enlarge|img2img)\b' -or
         $t -match '\b(my|this|existing|attached)\s+([\w-]+\s+){0,3}(photo|picture|image|portrait|drawing|sketch|screenshot|render|sprite|texture)\b') { $flags += '-InitImage <file>' }
       if ($t -match '\b(inpaint|repaint|mask)\b') { $flags += '-Mask <white-where-repainted.png>' }
+      if (-not $flags.Count -and $Entry.photo_preset -and $t -match '\b(photorealistic|photo-?realistic|photograph|photo of|realistic (photo|portrait)|portrait photo|product photo)\b') {
+        $flags += "-Preset ""$($Entry.photo_preset)"""
+      }
       if ($t -match '\b(transparent|transparency|cut-?out|sprites?)\b|\b(no|without( an?| the)?|remov\w*( an?| the| its)?) background\b') { $flags += '-Transparent' }
       if ($t -match '\b(upscale|enlarge)\b') { $flags += '-Upscale 1.5' }
       if ($t -match '\b(phone wallpaper|9:16|vertical)\b') { $flags += '-Set aspectratio=9:16' }
@@ -1259,14 +1301,39 @@ function Show-Route([string]$Request) {
   # Sort-Object is not stable in Windows PowerShell 5.1: equal scores keep the lane order.
   $ranked = @($ranked | Sort-Object { - $_.score }, { $_.order })
   foreach ($row in $ranked) { $row.Remove('order') }
+  $t = $Request.ToLowerInvariant()
+  # Sounds and voices are Asset Forge's: its recipes pick the best of several takes.
+  $sound = if ($t -match '\b(sfx|foley|sound[\s-]effects?)\b') { 'audio-sfx' } elseif ($t -match '\b(tts|text[\s-]to[\s-]speech|speech|voice-?over|voice[\s-]lines?|narrat\w+|clone)\b' -and $t -notmatch '\btranscrib') { 'audio-voice' } else { $null }
+  if ($sound) {
+    $there = [bool]$report.lanes.model3d.game_ready.available
+    $ranked = @([ordered]@{ lane = 'assetforge'; score = 9; matched = @($sound); ready = $there
+        command = $(if ($sound -eq 'audio-sfx') { 'assetforge run audio-sfx --set "prompt=<sound>" --json' } else { 'assetforge run audio-voice --set "text=<line>" --json' })
+        fix = $(if ($there) { $null } else { 'install Asset Forge beside this folder, or set ASSETFORGE_ROOT' })
+        does = @('several takes, the best one kept, trimmed and levelled') }) + $ranked
+  }
   $search = Get-TemplateSearch $report.lanes.workflow.find $Request
+  # Jobs the lanes only approximate or do not have: name the ComfyUI templates that do them.
+  $templates = @()
+  $only = $t -match '\bcover\b.*\b(song|track|music)\b|\b(song|track|music)\b.*\bcover\b|\b(texture|paint|retexture)\b.*\b(mesh|model|glb)\b|\b(pbr|material|normal map|roughness)\b.*\b(photo|picture|image)\b|\brefine\b.*\b(mesh|model)\b'
+  $beyond = $only -or $t -match '\b(upscale|enlarge)\b|\bvideo\b|\b(pose|depth|line-?art|structure)\b.*\breference\b'
+  if ($report.lanes.workflow.ready -and ($beyond -or -not $ranked.Count -or $ranked[0].lane -eq 'workflow')) {
+    $py = Find-Python
+    if (-not $py) { $py = 'python' }
+    $asked = $search -replace '^.* templates "', '' -replace '"$', ''
+    $before = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+      $answer = ((& $py -P (Join-Path $PSScriptRoot 'workflow.py') templates $asked --json --limit 3 2>$null) -join '') | ConvertFrom-Json
+      $templates = @($answer.templates | ForEach-Object { [ordered]@{ name = $_.name; title = $_.title; size_gb = $_.size_gb; ready = $_.ready; show = "comfy-forge workflow show $($_.name)" } })
+    } catch { $templates = @() } finally { $ErrorActionPreference = $before }
+  }
   Write-Output (ConvertTo-AsciiJson ([ordered]@{
         ok = $true; verb = $Verb; request = $Request; routes = $ranked
         # The best lane's command, or its fix when that lane is not ready yet. A request no
         # lane names is still a search over every workflow the installed ComfyUI ships.
-        next = $(if (-not $ranked.Count) { $search } elseif ($ranked[0].ready -or -not $ranked[0].fix) { $ranked[0].command } else { $ranked[0].fix })
+        next = $(if ($only -and $templates.Count) { $templates[0].show } elseif (-not $ranked.Count) { $search } elseif ($ranked[0].ready -or -not $ranked[0].fix) { $ranked[0].command } else { $ranked[0].fix })
         note = $(if ($ranked.Count) { 'matched by words, best first: a hint, take another lane when it fits better; fill in each <placeholder>; the guide has the options' }
           else { 'no lane is named by this request; `next` searches the ComfyUI workflows for it, `capabilities` lists every lane' })
+        templates = $templates
         any_workflow = $search
         not_covered = $report.not_covered }))
 }
@@ -1447,7 +1514,7 @@ function Get-DependencyLock {
 function Get-McpPackage {
   # The pinned npm package, from the lock. The fallback is what the lock held when
   # this file was written; TESTS/test_repo_contract.py keeps the two the same.
-  $version = '1.3.0'
+  $version = '1.3.3'
   $lock = Get-DependencyLock
   if ($lock) { foreach ($p in @($lock.npm_packages)) { if ($p.name -eq 'comfyui-mcp' -and $p.version) { $version = "$($p.version)" } } }
   return "comfyui-mcp@$version"
@@ -1684,10 +1751,12 @@ function Show-Presets {
   $presets = Read-Presets
   if ($Json) {
     # JSON only: every preset (or the one named) with its family and settings.
+    # The settings come with -Name (or -Full): all of them at once are 16 KB.
     $list = @($presets.PSObject.Properties | Where-Object { -not $Name -or $_.Name -eq $Name } | ForEach-Object {
         $pn = $_.Name
-        [ordered]@{ name = $pn; family = @($script:PresetFamilies.Keys | Where-Object { $pn -like "$_*" })[0]
-          description = $_.Value.description; params = $_.Value.param_map } })
+        $row = [ordered]@{ name = $pn; family = @($script:PresetFamilies.Keys | Where-Object { $pn -like "$_*" })[0] }
+        if ($Name -or $Full) { $row['description'] = $_.Value.description; $row['params'] = $_.Value.param_map }
+        $row })
     if ($Name -and -not $list.Count) { Fail "no preset named '$Name'" 'image-stack.ps1 presets -Json' }
     Write-Output (ConvertTo-AsciiJson ([ordered]@{ count = $list.Count; presets = $list }))
     return
@@ -1782,6 +1851,19 @@ function Select-ModelPreset($Presets, $File, [string]$Default) {
     if ($null -eq $best -or $score -gt $bestScore) { $best = $p.Name; $bestScore = $score }
   }
   return $best
+}
+
+function Get-EditPresets($Presets) {
+  # The presets for changing a picture by instruction say so after the dash: "Family - Edit ...".
+  return @($Presets.PSObject.Properties | Where-Object { $_.Name -match ' - Edit\b' } | ForEach-Object { $_.Name })
+}
+
+function Select-EditPreset($Presets, $Files) {
+  foreach ($name in Get-EditPresets $Presets) {
+    $keys = @(Get-PresetKeys $name)
+    if ($keys.Count -and @($Files | Where-Object { Test-ModelFamily $_ $keys }).Count) { return $name }
+  }
+  return $null
 }
 
 function Select-PresetModel($Files, [string]$PresetName, [string]$Preferred = '', [switch]$Optional) {
@@ -1917,6 +1999,8 @@ function Invoke-Generate {
   if ($Count -lt 1) { Fail '-Count must be 1 or more' }
   if ($Creativity -ne -1 -and ($Creativity -lt 0 -or $Creativity -gt 1)) { Fail '-Creativity is a number from 0 (keep the image) to 1 (ignore it)' }
   if ($Mask -and -not $InitImage) { Fail '-Mask needs -InitImage: the mask says which part of that image to repaint' }
+  $editFiles = @(Split-List $Edit)
+  if ($editFiles.Count -and $InitImage) { Fail '-Edit and -InitImage are two ways to use a picture: -Edit follows an instruction, -InitImage paints over it. Pass one' }
   if ($Upscale -ne 0 -and $Upscale -lt 1) { Fail '-Upscale is a factor of 1 or more, for example 1.5' }
   $extra = [ordered]@{}; $sendExtra = [ordered]@{}
   # A comma separates two pairs only where another key= follows it, so a value
@@ -1927,6 +2011,10 @@ function Invoke-Generate {
     $key = $pair.Substring(0, $at).Trim().ToLowerInvariant()
     $extra[$key] = $pair.Substring($at + 1)
     $sendExtra[$key] = Resolve-SetValue $key $extra[$key]
+  }
+  if ($editFiles.Count) {
+    $extra['promptimages'] = (@($editFiles | ForEach-Object { "@$_" }) -join '|')
+    $sendExtra['promptimages'] = (@($editFiles | ForEach-Object { ConvertTo-DataUrl $_ '-Edit' }) -join '|')
   }
   $loraNames = @(); $loraWeights = @()
   foreach ($item in (Split-List $Lora)) {
@@ -1954,6 +2042,17 @@ function Invoke-Generate {
 
   $session = New-SwarmSession $port 60   # as long as every other request of a render
   $models = Get-SwarmModels $port $session 'Stable-Diffusion'
+  if ($editFiles.Count -and -not $chosenPreset -and -not $Model) {
+    $pick = Select-EditPreset $presets $models
+    if (-not $pick) {
+      Fail ("no instruction-edit model is installed (its presets: $((Get-EditPresets $presets) -join '; ')). " +
+        "`comfy-forge workflow templates ""image edit""` lists others; -InitImage with -Creativity repaints a picture with any model") `
+        'image-stack.ps1 generate -Prompt "make the jacket red" -Edit photo.png -Model <edit model> -Out out -Json'
+    }
+    $script:Preset = $pick; $chosenPreset = $true
+    $entry = $presets.PSObject.Properties | Where-Object { $_.Name -eq $pick } | Select-Object -First 1
+    Note "preset  $pick (picked for -Edit; choose with -Preset)"
+  }
   if (-not $chosenPreset) {
     # Nobody asked for the default preset by name: keep it only for a model it fits.
     $byName = if ($Model) { $Model } elseif ($env:COMFY_FORGE_MODEL) { $env:COMFY_FORGE_MODEL } else { '' }
@@ -2487,7 +2586,21 @@ switch ($Verb) {
     # "Always exits 0" holds even when the report itself cannot be built: the
     # failure is one JSON object with an error field, not a traceback.
     $script:DoctorMode = $true
-    try { Show-Capabilities }
+    try {
+      if ($Full) { Show-Capabilities }
+      else {
+        # Health only; `capabilities` has the lanes.
+        $report = Get-CapabilitiesReport
+        $ready = [ordered]@{}
+        foreach ($lane in $report.lanes.Keys) { $ready[$lane] = $report.lanes[$lane].ready }
+        Write-Output (ConvertTo-AsciiJson ([ordered]@{
+              tool = 'comfy-forge'; version = $report.version; root = $Root; health = $report.health; ready = $ready
+              install_record = $report.install_record
+              gpu = [ordered]@{ available = $report.gpu.available; error = $report.gpu.error }
+              running = [ordered]@{ swarmui = $report.backend.swarmui.url; comfyui = $report.backend.comfyui.url }
+              full = 'capabilities lists the lanes and their commands; doctor -Full prints both' }))
+      }
+    }
     catch {
       Write-Output (ConvertTo-AsciiJson ([ordered]@{
             tool = 'comfy-forge'; root = $Root; error = $_.Exception.Message

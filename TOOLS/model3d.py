@@ -1012,6 +1012,8 @@ def cmd_build(args):
     variant = args.variant or DEFAULT_VARIANT
     views = parse_views(args.views) if args.views else None
     sheet = check_image(args.image, "--image") if args.image and os.path.isfile(args.image) else (1024, 1024)
+    if args.image and not os.path.isfile(args.image):
+        print(f"note: {args.image} is not a file here; the graph expects {os.path.basename(args.image)} in ComfyUI's input folder", file=sys.stderr)
     graph = build_graph(variant, image=os.path.basename(args.image) if args.image else None,
                         views={v: os.path.basename(p) for v, p in views.items()} if views else None,
                         sheet_size=sheet, name=args.name or "model", seed=args.seed)
@@ -1072,10 +1074,13 @@ def make_parser():
     g.add_argument("--no-start", action="store_true", help="do not start a backend when none answers")
     g.add_argument("--out", default=os.path.join("out", "3d"), help="folder for the files (default out/3d)")
     g.add_argument("--timeout", type=int, default=3600, help="seconds to wait for the run")
+    for sp in sub.choices.values():     # every lane takes --json; these print the paths they wrote either way
+        if "--json" not in sp._option_string_actions:
+            sp.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
     return p
 
 
-EXAMPLE = 'python TOOLS/model3d.py generate --prompt "a wooden treasure chest" --name chest --out out --game-ready'
+EXAMPLE = 'comfy-forge model3d generate --prompt "a wooden treasure chest" --name chest --out out --game-ready'
 
 
 def main(argv=None):

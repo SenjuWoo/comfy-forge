@@ -323,6 +323,13 @@ def run(b):
     code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Preset", "FLUX3 Klein - Edit 1.5MP", "-Set", f"promptimages=@{ref}", "-Json")
     check(code == 0 and size() == (1616, 912), "an edit of one reference picture keeps its shape at the preset's area", f"{size()} {text}")
 
+    code, text = b.cli("generate", "-Prompt", "make it red", "-Out", b.out, "-Edit", ref, "-Json")
+    sent = b.requests()[-1]
+    check(code == 0 and (last_json(text) or {}).get("preset") == "FLUX3 Klein - Edit 1.5MP" and "initimage" not in sent
+          and str(sent.get("promptimages")).startswith("data:image/png") and "klein" in str(sent["model"]).lower(),
+          "-Edit sends the picture to the installed instruction-edit model", text)
+    code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Edit", ref, "-InitImage", ref, "-Json")
+    check(code == 1 and "Pass one" in str((last_json(text) or {}).get("error")), "-Edit with -InitImage is refused", text)
     for bad in ("promptimages=@nope.png", "prompt=@nope.txt"):
         code, text = b.cli("generate", "-Prompt", "x", "-Out", b.out, "-Set", bad, "-Json")
         check(code == 1 and "nope" in str((last_json(text) or {}).get("error")), f"-Set {bad}: refused with the JSON line", text)
