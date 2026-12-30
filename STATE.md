@@ -14,7 +14,8 @@ prepares LoRA datasets. No training, no upload. No list, preset or limit in it m
 `hades-anima-suite` in a running ComfyUI, merge and render, then pin it. The other rows need the operator (a download or a clean machine). Before new work: `lesson-inbox/`, `comfy-forge doctor`, and whether
 `upstreams.json` has moved.
 
-**Last known-good** - the newest release tag. What was run and seen for this version is in `QUALITY.md`.
+**Last known-good** - the newest release tag (`v0.22.0` on `265b1d9`: CI 52640853299, CodeQL 52640852232, release-verify
+52641978215, zip sha256 `b5ffd2b6…`, attested, rebuilt byte-identical). What was run and seen for this version is in `QUALITY.md`.
 
 **How to continue** - `AGENTS.md` (commands and contracts), `PLAN.md` (open rows with
 their verify command), `DECISIONS.md` (why), `docs/MAINTAINERS.md` (owners, rules,

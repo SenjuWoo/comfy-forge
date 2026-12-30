@@ -5,7 +5,7 @@ tasks are finished; this file says whether the result is good. Re-assess after
 every release or any change that touches what is scored here.
 
 Version: 0.22.0
-Commit: 72e3a63e01a2
+Commit: 265b1d9413a7
 Date: 2026-12-29
 Assessor: 0.21.3 only moves the MCP pin to 1.3.0 (gate, a render through it, an independent check); before that the session that built 0.21.2 (ComfyUI routes under `/api`, MCP pin) for what changed in it, with an independent review whose finding is fixed; the wider renders and measurements below are from 0.20.0 and were not repeated
 Verdict: usable-with-gaps
