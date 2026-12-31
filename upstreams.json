@@ -8,8 +8,8 @@
       "source": "Devildonia/HaDeS-Anima-Suite",
       "tested": "3c0a60363fab44828270128f6180e9066342c904",
       "adopt": "config/dependencies.lock.json",
-      "hold": "Reviewed up to 0.5.0 plus 4 commits (2eea604a): the merger, block merger and saver keep their names and inputs, no new requirement in its pyproject, no network code; it fixes merges of models of different depth and repeated merges. Not pinned because docs/UPDATING.md asks for a node registration and a render on a running ComfyUI, and neither was run. Lifts with those two (PLAN.md O06).",
-      "hold_at": "2eea604ad65e57ba6451b467acd5e7669be651ae",
+      "hold": "Reviewed up to 0.6.2 plus 4 commits (17de97c3): the merger, block merger and saver keep their names, no new requirement in its pyproject, no network code; it fixes merges of models of different depth, repeated merges and fp8 saves, and adds three nodes. Not pinned because docs/UPDATING.md asks for a node registration and a render on a running ComfyUI, and neither was run. Lifts with those two (PLAN.md O06).",
+      "hold_at": "17de97c3b40a6b5f119ffafd9217dac06fb0df7e",
       "note": "ComfyUI node pack cloned at the pinned commit; docs/UPDATING.md says how to re-pin."
     },
     {
@@ -56,7 +56,7 @@
       "id": "swarmui",
       "kind": "github-commit",
       "source": "mcmonkeyprojects/SwarmUI",
-      "tested": "2ee59f9850466876688d169b9af3083950544102",
+      "tested": "d17b2dc7f79d96c45c2b50cd17029abf79f7de46",
       "adopt": "docs/UPDATING.md",
       "note": "0.9.8.4 at this commit; version also in config/dependencies.lock.json verified_on.swarmui."
     },

@@ -329,7 +329,7 @@ flowchart TD
 
 ## Verified, and not
 
-Tested on Windows 11 with SwarmUI 0.9.8.4 at 2ee59f98 (its bundled ComfyUI 0.50.0 and embedded
+Tested on Windows 11 with SwarmUI 0.9.8.5 at d17b2dc7 (its bundled ComfyUI 0.50.0 and embedded
 Python 3.13, torch 2.14.1+cu130), an RTX 4080 SUPER. On these two versions an image, a render through the MCP
 server, the shipped test graph and the node pack for the pose lane were run again; the other rows are from
 SwarmUI 8cc46249 and ComfyUI 0.49.3. `TOOLS/preflight.ps1` runs every local check and blocks a release
