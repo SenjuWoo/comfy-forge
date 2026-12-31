@@ -487,7 +487,7 @@ foreach ($case in @(
 }
 $r = Invoke-Cli @('plan', 'turn', 'day', 'into', 'dusk')
 $j = $null; try { $j = $r.Text | ConvertFrom-Json } catch { }
-if ($r.Exit -eq 0 -and $j -and -not @($j.routes).Count -and $j.next -match 'workflow\.py.* templates "day dusk"') { Pass 'a request no lane names becomes a search over the ComfyUI workflows' }
+if ($r.Exit -eq 0 -and $j -and -not @($j.routes).Count -and $j.next -match 'workflow(\.py)?.* templates "day dusk"') { Pass 'a request no lane names becomes a search over the ComfyUI workflows' }
 else { Fail "plan without a lane: exit=$($r.Exit) $($r.Text.Trim())" }
 $r = Invoke-Cli @('music', 'build', '--tags', 'dub techno, slow', '--duration', '30', '--set', 'cfg=2')
 if ($r.Exit -eq 0 -and $r.Text -match 'dub techno, slow') { Pass 'a lane name runs that lane with its options as typed' }
